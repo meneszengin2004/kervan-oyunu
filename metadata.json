@@ -1,0 +1,6 @@
+{
+  "name": "Kervan: Selçuklu Tüccarı — 1229",
+  "description": "1229 yılı Anadolu Selçuklu ve İpek Yolu ticaret, kervan ve harita oyunu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
