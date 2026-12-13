@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { C, G } from "./geoData.ts";
+import { C, G, STATES } from "./geoData.ts";
 import {
   EMPIRE_TIERS,
+  HISTORICAL_POP,
+  MUSLIM_STATES,
   computeCityProdCap,
   getCityEconProfile,
   getEmpireTier,
@@ -13,7 +15,7 @@ import {
   stepTradeNetwork,
 } from "./economy.ts";
 
-const CAPS = new Set(["Konya", "Konstantinopolis", "Kahire", "Bağdat", "Şam", "Tebriz", "İznik", "Trabzon", "Tûnus"]);
+const CAPS = new Set(["Konya", "Konstantinopolis", "Kahire", "Bağdat", "Şam", "Tebriz", "Nikaia", "Trabzon", "Tûnus"]);
 const PORTS = [3, 4, 5, 12, 15, 18, 21, 23, 25, 26, 28, 36, 40, 42, 43, 44];
 const PORTS_SET = new Set(PORTS);
 const CTR: Record<string, string[]> = {
@@ -106,4 +108,36 @@ test("save backward compatibility, rival fields, and Android landscape CSS are i
   assert.ok(rtSrc.includes("s.agents=Array.isArray(s.agents)"), "old saves must migrate agents");
   assert.ok(rtSrc.includes("bankrupt"), "rival bankruptcy state must be tracked");
   assert.ok(cssSrc.includes("max-height:540px") || cssSrc.includes("orientation:landscape") || cssSrc.includes("min-width:900px"), "landscape responsive layout rules must remain intact");
+});
+
+test("cross-reference integrity between economy tables and geoData", () => {
+  const cityNames = new Set(C.map((c) => c.n));
+
+  for (const name of Object.keys(HISTORICAL_POP)) {
+    assert.ok(cityNames.has(name), `HISTORICAL_POP city "${name}" must exist in geoData C`);
+  }
+
+  for (const name of CAPS) {
+    assert.ok(cityNames.has(name), `CAPS city "${name}" must exist in geoData C`);
+  }
+
+  for (const st of MUSLIM_STATES) {
+    assert.ok(Object.prototype.hasOwnProperty.call(STATES, st), `MUSLIM_STATES key "${st}" must exist in geoData STATES`);
+  }
+
+  for (const city of C) {
+    assert.ok(Object.prototype.hasOwnProperty.call(STATES, city.st), `city "${city.n}" state "${city.st}" must exist in geoData STATES`);
+  }
+
+  const nikaiaIdx = C.findIndex((c) => c.n === "Nikaia");
+  assert.ok(nikaiaIdx >= 0, "Nikaia must exist in geoData C");
+  const nikaia = getCityEconProfile(nikaiaIdx, CAPS, PORTS_SET, CTR, MOCK_WS);
+  assert.equal(nikaia.name, "Nikaia");
+  assert.equal(nikaia.isEstimate, false);
+  assert.equal(nikaia.population, HISTORICAL_POP.Nikaia.pop);
+  assert.equal(nikaia.specialtyLabel, HISTORICAL_POP.Nikaia.spec);
+
+  const nikaiaCapWithBonus = computeCityProdCap(nikaiaIdx, CAPS, PORTS_SET, CTR);
+  const nikaiaCapWithoutBonus = computeCityProdCap(nikaiaIdx, new Set(), PORTS_SET, CTR);
+  assert.ok(nikaiaCapWithBonus > nikaiaCapWithoutBonus, "Nikaia should receive capital production capacity bonus");
 });

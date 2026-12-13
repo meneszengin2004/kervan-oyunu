@@ -37,7 +37,7 @@ test('computeSmartCargoPlan picks highest guaranteed known arbitrage trade withi
   assert.equal(plan.estProfit, 440);
 });
 
-test('computeSmartCargoPlan respects free capacity 0 or insufficient gold', () => {
+test('computeSmartCargoPlan respects free capacity 0, insufficient gold, or zero stock', () => {
   assert.equal(
     computeSmartCargoPlan({
       at: 0,
@@ -47,6 +47,43 @@ test('computeSmartCargoPlan respects free capacity 0 or insufficient gold', () =
       goodCount: 1,
       buyPrices: [50],
       stock: [10],
+      seen: { '1-0': { p: 120, b: 100, t: 1 } },
+      baseMults: [[1], [1.4]],
+      basePrices: [50],
+    }),
+    null,
+  );
+
+  // freeCap > 0 and stock > 0, but gold cannot afford even 1 unit of cheapest good
+  assert.equal(
+    computeSmartCargoPlan({
+      at: 0,
+      gold: 49,
+      freeCap: 5,
+      cityCount: 2,
+      goodCount: 2,
+      buyPrices: [50, 120],
+      stock: [10, 10],
+      seen: { '1-0': { p: 120, b: 100, t: 1 }, '1-1': { p: 250, b: 220, t: 1 } },
+      baseMults: [
+        [1, 1],
+        [1.4, 1.4],
+      ],
+      basePrices: [50, 120],
+    }),
+    null,
+  );
+
+  // Profitable goods have 0 stock -> must return null instead of qty: 0
+  assert.equal(
+    computeSmartCargoPlan({
+      at: 0,
+      gold: 5000,
+      freeCap: 5,
+      cityCount: 2,
+      goodCount: 1,
+      buyPrices: [50],
+      stock: [0],
       seen: { '1-0': { p: 120, b: 100, t: 1 } },
       baseMults: [[1], [1.4]],
       basePrices: [50],
@@ -122,4 +159,158 @@ test('computeDynastyGrade assigns historical Seljuk rank tiers cleanly', () => {
     waqfCount: 0,
   });
   assert.equal(starter.tier, 'D');
+  assert.equal(starter.title, 'Yolcu Tüccar');
+});
+
+test('computeSmartCargoPlan handles empty seen estimation, gold-capped partial buys, and unprofitable markets', () => {
+  // Empty seen uses baseMults (>= 1.18) and basePrices estimation
+  const speculative = computeSmartCargoPlan({
+    at: 0,
+    gold: 1000,
+    freeCap: 5,
+    cityCount: 2,
+    goodCount: 1,
+    buyPrices: [100],
+    stock: [10],
+    seen: {},
+    baseMults: [[1], [1.4]],
+    basePrices: [100],
+  });
+  assert.ok(speculative);
+  assert.equal(speculative.goodIdx, 0);
+  assert.equal(speculative.targetCityIdx, 1);
+  assert.equal(speculative.qty, 5);
+  assert.equal(speculative.unitSell, 118); // floor(100 * 1.4 * 0.92 * 0.92)
+  assert.equal(speculative.estProfit, 90);
+
+  // Budget caps qty below both freeCap and stock
+  const partial = computeSmartCargoPlan({
+    at: 0,
+    gold: 350,
+    freeCap: 10,
+    cityCount: 2,
+    goodCount: 1,
+    buyPrices: [100],
+    stock: [10],
+    seen: { '1-0': { p: 140, b: 130, t: 1 } },
+    baseMults: [[1], [1]],
+    basePrices: [100],
+  });
+  assert.ok(partial);
+  assert.equal(partial.qty, 3);
+  assert.equal(partial.totalCost, 300);
+  assert.equal(partial.estProfit, 120);
+
+  // All options unprofitable -> null
+  const lossOnly = computeSmartCargoPlan({
+    at: 0,
+    gold: 1000,
+    freeCap: 5,
+    cityCount: 2,
+    goodCount: 1,
+    buyPrices: [100],
+    stock: [10],
+    seen: { '1-0': { p: 90, b: 85, t: 1 } },
+    baseMults: [[1], [1.1]],
+    basePrices: [100],
+  });
+  assert.equal(lossOnly, null);
+});
+
+test('evaluateCityArbitrage handles missing seen data and unprofitable target prices', () => {
+  const noSeen = evaluateCityArbitrage({
+    fromCityIdx: 0,
+    targetCityIdx: 1,
+    inv: [4, 2],
+    avg: [80, 120],
+    gold: 1000,
+    freeCap: 5,
+    fromBuyPrices: [70, 110],
+    fromStock: [10, 10],
+    seen: { '2-0': { p: 200, b: 180, t: 1 } },
+  });
+  assert.equal(noSeen.totalHoldProfit, 0);
+  assert.deepEqual(noSeen.sellLeads, []);
+  assert.equal(noSeen.bestBuyLead, null);
+
+  const unprofitable = evaluateCityArbitrage({
+    fromCityIdx: 0,
+    targetCityIdx: 1,
+    inv: [4],
+    avg: [150],
+    gold: 1000,
+    freeCap: 5,
+    fromBuyPrices: [100],
+    fromStock: [10],
+    seen: { '1-0': { p: 95, b: 90, t: 1 } },
+  });
+  assert.equal(unprofitable.totalHoldProfit, 0);
+  assert.deepEqual(unprofitable.sellLeads, []);
+  assert.equal(unprofitable.bestBuyLead, null);
+});
+
+test('buildCargoManifest handles empty inventory, local best price, and loss-only cargo', () => {
+  const empty = buildCargoManifest({
+    at: 0,
+    inv: [0, 0, 0],
+    avg: [100, 50, 80],
+    localSellPrices: [120, 60, 90],
+    cityCount: 3,
+    seen: { '1-0': { p: 150, b: 140, t: 1 } },
+  });
+  assert.deepEqual(empty, []);
+
+  const localBestAndLoss = buildCargoManifest({
+    at: 0,
+    inv: [4, 3],
+    avg: [100, 200],
+    localSellPrices: [150, 160],
+    cityCount: 3,
+    seen: {
+      '1-0': { p: 130, b: 120, t: 1 },
+      '2-0': { p: 140, b: 130, t: 1 },
+      '1-1': { p: 155, b: 145, t: 1 },
+      '2-1': { p: 150, b: 140, t: 1 },
+    },
+  });
+  assert.equal(localBestAndLoss.length, 2);
+  assert.equal(localBestAndLoss[0].goodIdx, 0);
+  assert.equal(localBestAndLoss[0].bestCityIdx, null);
+  assert.equal(localBestAndLoss[0].bestSell, 150);
+  assert.equal(localBestAndLoss[0].bestUnitGain, 50);
+
+  assert.equal(localBestAndLoss[1].goodIdx, 1);
+  assert.equal(localBestAndLoss[1].bestCityIdx, null);
+  assert.equal(localBestAndLoss[1].localDiff, -40);
+  assert.equal(localBestAndLoss[1].bestUnitGain, -40);
+});
+
+test('computeDynastyGrade covers all intermediate tiers and exact score thresholds', () => {
+  const gradeAt = (score: number) =>
+    computeDynastyGrade({
+      netWorth: score * 120,
+      profit: 0,
+      trips: 0,
+      seenCities: 0,
+      legacyPoints: 0,
+      waqfCount: 0,
+    });
+
+  const cases: Array<[number, 'D' | 'C' | 'B' | 'A' | 'S', string]> = [
+    [159, 'D', 'Yolcu Tüccar'],
+    [160, 'C', 'Kervan Başı'],
+    [419, 'C', 'Kervan Başı'],
+    [420, 'B', 'Usta Ahi'],
+    [849, 'B', 'Usta Ahi'],
+    [850, 'A', 'Sultanî Hâce'],
+    [1599, 'A', 'Sultanî Hâce'],
+    [1600, 'S', 'Baş Bezîrgân'],
+  ];
+
+  for (const [score, tier, title] of cases) {
+    const res = gradeAt(score);
+    assert.equal(res.score, score);
+    assert.equal(res.tier, tier, `score ${score} should be tier ${tier}`);
+    assert.equal(res.title, title, `score ${score} should have title ${title}`);
+  }
 });

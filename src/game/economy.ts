@@ -44,7 +44,7 @@ export function getEmpireTier(netWorth: number, visitedCities: number): EmpireTi
   return cur;
 }
 
-const HISTORICAL_POP: Record<string, { pop: number; spec: string; note: string }> = {
+export const HISTORICAL_POP: Record<string, { pop: number; spec: string; note: string }> = {
   Konstantinopolis: { pop: 180000, spec: "İmparatorluk Limanı & İpek", note: "1229 Latin dönemi deniz ve transit merkezi (tarihsel tahmin)." },
   Kahire: { pop: 165000, spec: "Baharat, Şeker & Nil Ticareti", note: "Eyyubi başkenti; Hint-Akdeniz aktarma üssü (tarihsel tahmin)." },
   Bağdat: { pop: 150000, spec: "İlim, Kâğıt & Doğu Lüksü", note: "Abbasi hilafet merkezi; Dicle ticaret odağı (tarihsel tahmin)." },
@@ -55,7 +55,7 @@ const HISTORICAL_POP: Record<string, { pop: number; spec: string; note: string }
   Kayseri: { pop: 52000, spec: "Deri, Tekstil & Zanaat", note: "Yabanlu Pazarı ve Ahi zanaatlarının merkezi (tarihsel kaynak)." },
   Sivas: { pop: 48000, spec: "Hayvancılık, Maden & Transit", note: "Doğu-batı Anadolu kervan kapısı (tarihsel kaynak)." },
   Trabzon: { pop: 42000, spec: "Karadeniz Limanı & İpek Aktarımı", note: "Tebriz-Karadeniz transit iskelesi (tarihsel kaynak)." },
-  İznik: { pop: 40000, spec: "Çini, Seramik & Saray İhtiyaçları", note: "İznik İmparatorluğu başkenti ve çini ocağı (tarihsel kaynak)." },
+  Nikaia: { pop: 40000, spec: "Çini, Seramik & Saray İhtiyaçları", note: "İznik İmparatorluğu başkenti ve çini ocağı (tarihsel kaynak)." },
   Prusa: { pop: 38000, spec: "İpek Dokuma & Kumaş", note: "Marmara havzası ipek ve tekstil odağı (tarihsel tahmin)." },
   Antalya: { pop: 36000, spec: "Akdeniz Limanı & Kereste", note: "Selçuklu güney tersane ve deniz kapısı (tarihsel kaynak)." },
   Akka: { pop: 45000, spec: "Haçlı Limanı & Şeker/Baharat", note: "Doğu Akdeniz'in en yoğun İtalyan koloni limanı (tarihsel kaynak)." },
@@ -63,10 +63,10 @@ const HISTORICAL_POP: Record<string, { pop: number; spec: string; note: string }
 };
 
 const ALCOHOL_SET = new Set([20, 87, 88, 89, 90, 91]);
-const MUSLIM_STATES = new Set([
+export const MUSLIM_STATES = new Set([
   "seljuk", "ayyubid", "abbasid", "khwarazm", "artuqid", "almohad",
-  "hafsid", "rasulid", "delhi", "kipchak", "mongol", "ilkhanate",
-  "makuria", "alodia", "kilwa", "ghaznavid", "oman", "hasanwayhid",
+  "hafsid", "rasulid", "uyunid", "arab", "delhi", "kipchak",
+  "kilwa", "oman",
 ]);
 
 function isMuslimState(st: string): boolean {
