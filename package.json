@@ -9,7 +9,8 @@
     "build:html": "node scripts/build-html.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx src/game/mechanics.test.ts && tsx src/game/economy.test.ts && tsx src/map/map.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
