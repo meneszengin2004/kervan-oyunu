@@ -522,7 +522,7 @@ function hanTab(){
   TR.forEach((t,i)=>{h+=`<div class="row"><div class="nm"><b>${t.n} anlaşması</b><small>Kalfa itibarı gerekir. ${t.c.map(j=>C[j].n).join(", ")} şehirlerinde lüks mallar +%8</small></div>${S.tr[i]?`<span class="px">Var</span>`:`<button onclick="dl('tr',${i})">1200 altın</button>`}</div>`});
   const sImt=h;h="";
   const sDip=dipHtml(),sLoan=loanHtml(),sVk=vkHtml();
-  h+=`<p class="key">Atölyeler stok üretir. Stoğu alırken temel fiyatın %40’ını ödersin. 🍷 Şaraphane ve 🔥 Çini fırını gibi işleme atölyelerinde hammaddeyi (Üzüm, Kereste) sen getirip yüklersin; mamul bedava alınır ve kâr çok daha yüksektir. İpek atölyen varsa Halı atölyesi %30 hızlanır. Bulunduğun şehir: ${C[S.at].n}.</p><div class="row"><div class="bt bws">${WS.map((t,k)=>`<button onclick="wsBuild(${k})">${t.e} ${t.bn||t.n.split(" ")[0]} (${t.c})</button>`).join("")}</div></div>`;
+  h+=`<p class="key">Atölyeler stok üretir. Stoğu alırken temel fiyatın %40’ını ödersin. 🍷 Şaraphane ve 🔥 Çini fırını gibi işleme atölyelerinde hammaddeyi (Üzüm, Kereste) sen getirip yüklersin; mamul bedava alınır ve kâr çok daha yüksektir. İpek atölyen varsa Halı atölyesi %30 hızlanır. Bulunduğun şehir: ${C[S.at].n}.</p><div class="row"><div class="bt bws">${WS.map((t,k)=>{const ban=isAlcohol(t.g)&&isMuslimCity(S.at);return `<button${ban?" disabled title=\"Müslüman şehirlerde yasak\"":""} onclick="wsBuild(${k})">${t.e} ${t.bn||t.n.split(" ")[0]} (${t.c})</button>`;}).join("")}</div></div>`;
   const localWs=S.ws.filter(w=>w.c===S.at&&Math.floor(w.s)>0).length;if(localWs>1)h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Atölyeleri</b><small>${localWs} atölyede alınacak stok hazır</small></div><button onclick="wsTakeAll()">📦 Tümünü Al</button></div>`;
   S.ws.forEach((w,i)=>{const t=WS[w.k];h+=`<div class="row"><div class="nm">${t.e} <b>${t.n}</b> ${C[w.c].n}<small>Stok <span data-ws="${i}">${Math.floor(w.s)}</span>/30, işçi ${w.w}/5${t.in?`, hammadde <span data-wi="${i}">${Math.floor(w.in||0)}</span>/60 (${t.in[1]} ${G[t.in[0]][0]} → ${t.in[2]} ${G[t.g][0]})`:""}</small></div><div class="bt">${t.in?`<button onclick="wsLoad(${i})">${G[t.in[0]][1]} Yükle</button>`:""}<button onclick="wsHire(${i})">İşçi 300</button><button onclick="wsTake(${i})">Stoğu al</button></div></div>`});
   const sTef=tefHtml(),sIqta=iqtaHtml(),iqCnt=Object.keys(S.iqta||{}).length; return accW("iqta","İktalar (En fazla 5)",sIqta,iqCnt+"/5 • +"+iqtaDayIncome()+" 🪙/gün")+accW("han","Hanlar",sHan,(S.ks||[]).filter(v=>v>0).length+" han • "+(S.ks||[]).reduce((a,v)=>a+(v||0),0)+"/"+C.length*3)+accW("gd","Muhafız ve Sigorta",sGd,"Sv "+S.gd+"/3 • "+(S.ins?"Sigortalı":"Sigorta yok"))+accW("imt","İmtiyaz ve Anlaşmalar",sImt,(S.fm?"Ferman var":"Ferman yok")+" • "+(S.tr||[]).filter(Boolean).length+"/"+TR.length)+accW("dip",null,sDip)+accW("loan",null,sLoan)+accW("tef",null,sTef,S.tef?"Borç "+S.tef.a+" 🪙":((S.tefOut||[]).length?(S.tefOut.length+" aktif tefe"):"Temiz"))+accW("vk",null,sVk)+accW("ws","Atölyeler (En fazla 6)",h,S.ws.length+"/6");
@@ -767,6 +767,7 @@ function wsTick(){const n=Date.now();S.ws.forEach(w=>{
 function wsBuild(k){
   const T=WS[k];if(S.trip)return;
   if(S.ws.length>=6)setLog("En fazla 6 atölyen olabilir.","warn");
+  else if(isAlcohol(T.g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde Şaraphane kurulamaz.","bad");beep(260,.15);return;}
   else if(S.ws.some(x=>x.k===k&&x.c===S.at))setLog("Bu şehirde bu atölye zaten var.","warn");
   else if(S.gold<T.c)setLog("Yetersiz altın: "+T.c+" gerekiyor.","warn");
   else{S.gold-=T.c;S.ws.push({k,c:S.at,w:1,s:0,at:Date.now(),in:0,ia:0,u:0});setLog(T.n+" kuruldu: "+C[S.at].n+".","good");beep(580,.1)}
@@ -1453,7 +1454,7 @@ function dipGift(k){
   else{S.gold-=c;S.dip[k]=Math.min(100,(S.dip[k]||0)+12);S.xp=(S.xp||0)+8;S.nGift=(S.nGift||0)+1;setLog(STATES[k].n+" sarayına elçi gönderildi: ilişki "+dipV(k)+"/100, "+DIPN[dipTier(k)]+".","good");beep(560,.12)}
   save();render();
 }
-const MUSL=["seljuk","artuqid","ayyubid","abbasid","khwarazm"];
+const MUSL=[...MUSLIM_ST];
 const loanType=c=>MUSL.includes(C[c].st)?"mud":"faiz";
 const loanRate=c=>Math.max(.004,(C[c].st==="latin"?.014:C[c].st==="cyprus"?.010:.012)-.001*dipTier(C[c].st));
 const loanLimit=()=>Math.max(300,Math.round(.5*Math.max(0,nw())+400*rl()+300));
