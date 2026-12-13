@@ -119,7 +119,9 @@ const goodWeight=i=>(G_META[i]&&G_META[i].w)||1;
 const isPerishable=i=>!!(G_META[i]&&G_META[i].perish);
 const totalWeight=()=>S.inv.reduce((a,n,i)=>a+(+n||0)*goodWeight(i),0);
 const maxWeight=()=>Math.max(10,Math.round(totalCap()*1.15));
-const demandLabel=r=>r>=1.22?"Kıtlık":r>=1.08?"Yüksek":r<=0.86?"Bol":"Normal";
+const demandLabel=r=>r>=1.30?"🔥 Aşırı Kıtlık":r>=1.16?"⚠️ Kıtlık":r>=1.06?"📈 Yüksek":r<=0.74?"🟢 Aşırı Bolluk":r<=0.88?"📉 Bol":"Normal";
+const cityProdCap=ci=>{const c=C[ci];if(!c)return 1;let k=0.92;if(c.cap)k+=0.28;if(MAJOR_HUBS.has(c.n))k+=0.15;if(PORTS.includes(ci))k+=0.10;return Math.round(Math.min(1.55,Math.max(0.72,k))*100)/100;};
+const stockPressure=(ci,gi)=>{const stk=(S.stock&&S.stock[ci])?S.stock[ci][gi]:null;if(stk===null||stk===undefined)return 1;const mx=Math.max(6,cityMaxStock(ci,gi));const ratio=stk/mx;if(ratio<0.25)return 1+(0.25-ratio)*1.05;if(ratio>1.0)return Math.max(0.75,1-(ratio-1.0)*0.45);return 1;};
 function routeAnalyzeForGood(gi){
   const buyP=pr(S.at,gi),st=S.stock[S.at]?S.stock[S.at][gi]:0;
   if(!buyP||st<=0)return null;
@@ -524,7 +526,7 @@ function hanTab(){
   const sDip=dipHtml(),sLoan=loanHtml(),sVk=vkHtml();
   h+=`<p class="key">Atölyeler stok üretir. Stoğu alırken temel fiyatın %40’ını ödersin. 🍷 Şaraphane ve 🔥 Çini fırını gibi işleme atölyelerinde hammaddeyi (Üzüm, Kereste) sen getirip yüklersin; mamul bedava alınır ve kâr çok daha yüksektir. İpek atölyen varsa Halı atölyesi %30 hızlanır. Bulunduğun şehir: ${C[S.at].n}.</p><div class="row"><div class="bt bws">${WS.map((t,k)=>{const ban=isAlcohol(t.g)&&isMuslimCity(S.at);return `<button${ban?" disabled title=\"Müslüman şehirlerde yasak\"":""} onclick="wsBuild(${k})">${t.e} ${t.bn||t.n.split(" ")[0]} (${t.c})</button>`;}).join("")}</div></div>`;
   const localWs=S.ws.filter(w=>w.c===S.at&&Math.floor(w.s)>0).length;if(localWs>1)h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Atölyeleri</b><small>${localWs} atölyede alınacak stok hazır</small></div><button onclick="wsTakeAll()">📦 Tümünü Al</button></div>`;
-  S.ws.forEach((w,i)=>{const t=WS[w.k];h+=`<div class="row"><div class="nm">${t.e} <b>${t.n}</b> ${C[w.c].n}<small>Stok <span data-ws="${i}">${Math.floor(w.s)}</span>/30, işçi ${w.w}/5${t.in?`, hammadde <span data-wi="${i}">${Math.floor(w.in||0)}</span>/60 (${t.in[1]} ${G[t.in[0]][0]} → ${t.in[2]} ${G[t.g][0]})`:""}</small></div><div class="bt">${t.in?`<button onclick="wsLoad(${i})">${G[t.in[0]][1]} Yükle</button>`:""}<button onclick="wsHire(${i})">İşçi 300</button><button onclick="wsTake(${i})">Stoğu al</button></div></div>`});
+  S.ws.forEach((w,i)=>{const t=WS[w.k],cap=wsCap(w),stTxt=w.s>=cap?"Depo dolu":(t.in&&(w.in||0)<t.in[1]?"Hammadde bekliyor":"Üretiyor");h+=`<div class="row"><div class="nm">${t.e} <b>${t.n}</b> ${C[w.c].n} <small>(${stTxt})</small><small>Stok <span data-ws="${i}">${Math.floor(w.s)}</span>/${cap} • Kapasite %${Math.round(cityProdCap(w.c)*100)} • İşçi ${w.w}/5${t.in?` • Hammadde <span data-wi="${i}">${Math.floor(w.in||0)}</span>/60 (${t.in[1]} ${G[t.in[0]][0]} → ${t.in[2]} ${G[t.g][0]})`:""}</small></div><div class="bt">${t.in?`<button onclick="wsLoad(${i})">${G[t.in[0]][1]} Yükle</button>`:""}<button onclick="wsHire(${i})">İşçi 300</button><button onclick="wsTake(${i})">Stoğu al</button></div></div>`});
   const sTef=tefHtml(),sIqta=iqtaHtml(),iqCnt=Object.keys(S.iqta||{}).length; return accW("iqta","İktalar (En fazla 5)",sIqta,iqCnt+"/5 • +"+iqtaDayIncome()+" 🪙/gün")+accW("han","Hanlar",sHan,(S.ks||[]).filter(v=>v>0).length+" han • "+(S.ks||[]).reduce((a,v)=>a+(v||0),0)+"/"+C.length*3)+accW("gd","Muhafız ve Sigorta",sGd,"Sv "+S.gd+"/3 • "+(S.ins?"Sigortalı":"Sigorta yok"))+accW("imt","İmtiyaz ve Anlaşmalar",sImt,(S.fm?"Ferman var":"Ferman yok")+" • "+(S.tr||[]).filter(Boolean).length+"/"+TR.length)+accW("dip",null,sDip)+accW("loan",null,sLoan)+accW("tef",null,sTef,S.tef?"Borç "+S.tef.a+" 🪙":((S.tefOut||[]).length?(S.tefOut.length+" aktif tefe"):"Temiz"))+accW("vk",null,sVk)+accW("ws","Atölyeler (En fazla 6)",h,S.ws.length+"/6");
 }
 
@@ -742,27 +744,32 @@ function rivHtml(){
 }
 
 const WS=[
-  {n:"Halı atölyesi",e:"🧶",g:0,t:25,c:1500},
-  {n:"İpek atölyesi",e:"🧵",g:1,t:40,c:2500},
-  {n:"Tuzla",e:"🧂",g:4,t:10,c:700},
-  {n:"Çini atölyesi",e:"🏺",g:10,t:50,c:3200},
-  {n:"Zeytinyağı işliği",e:"🌿",g:14,t:22,c:1200},
-  {n:"Sof tezgahı",e:"🧣",g:16,t:30,c:1800},
-  {n:"Şaraphane",e:"🍷",g:20,t:30,c:2200,in:[9,3,2],bn:"Şaraphane"},
-  {n:"Çini fırını (odunla)",e:"🔥",g:10,t:45,c:3000,in:[3,3,1],bn:"Çini fırını"},
-  {n:"Demirci ocağı",e:"⚒️",g:24,t:24,c:1100},
-  {n:"Gümüş işliği",e:"🥈",g:23,t:55,c:3600},
-  {n:"Altın darphanesi",e:"💰",g:22,t:75,c:5500},
+  {n:"Halı atölyesi",e:"🧶",g:0,t:25,c:1500,in:[59,3,2],bn:"Halı (Yün→Halı)"},
+  {n:"İpek dokuma",e:"🧵",g:1,t:36,c:2500,in:[68,2,2],bn:"İpek (İplik→İpek)"},
+  {n:"Tuzla",e:"🧂",g:4,t:12,c:700},
+  {n:"Çini atölyesi",e:"🏺",g:10,t:46,c:3200,in:[84,2,1],bn:"Çini (Çömlek→Çini)"},
+  {n:"Zeytinyağı işliği",e:"🌿",g:14,t:22,c:1200,in:[53,3,2],bn:"Yağ (Zeytin→Zeytinyağı)"},
+  {n:"Sof tezgahı",e:"🧣",g:16,t:28,c:1800,in:[59,3,2],bn:"Sof (Yün→Sof)"},
+  {n:"Şaraphane",e:"🍷",g:20,t:30,c:2200,in:[9,3,2],bn:"Şaraphane (Üzüm→Şarap)"},
+  {n:"Çini fırını (odunla)",e:"🔥",g:10,t:42,c:3000,in:[3,3,1],bn:"Çini fırını (Kereste→Çini)"},
+  {n:"Demirci ocağı",e:"⚒️",g:70,t:24,c:1400,in:[24,2,2],bn:"Demirci (Demir→Alet)"},
+  {n:"Gümüş madeni",e:"🥈",g:23,t:55,c:3600},
+  {n:"Altın ocağı",e:"💰",g:22,t:75,c:5500},
   {n:"Kraliyet darphanesi",e:"👑",g:22,t:48,c:4200,in:[23,2,1],bn:"Darphane (Gümüş→Altın)"},
-  {n:"Tunç dökümhanesi",e:"⚱️",g:8,t:28,c:2600,in:[25,2,3],bn:"Tunç (Kalay→Bakır)"}
+  {n:"Tunç dökümhanesi",e:"⚱️",g:8,t:28,c:2600,in:[25,2,3],bn:"Tunç (Kalay→Bakır)"},
+  {n:"Yünlü dokuma",e:"👘",g:63,t:22,c:1300,in:[59,2,2],bn:"Dokuma (Yün→Kumaş)"},
+  {n:"Katran & ahşap işliği",e:"🛢️",g:82,t:20,c:1050,in:[3,2,2],bn:"Ahşap (Kereste→Katran)"},
+  {n:"Pekmez imalathanesi",e:"🍮",g:56,t:20,c:1150,in:[9,2,3],bn:"Pekmez (Üzüm→Pekmez)"},
+  {n:"Bakırcı atölyesi",e:"🍳",g:71,t:26,c:1600,in:[8,2,2],bn:"Bakırcı (Bakır→Kaplar)"}
 ];
-const wsRate=w=>w.w/WS[w.k].t*(w.k===0&&S.ws.some(x=>x.k===1)?1.3:1)*(1+ctWs(w.c));
+const wsCap=w=>Math.round(30*cityProdCap(w.c));
+const wsRate=w=>w.w/WS[w.k].t*cityProdCap(w.c)*(w.k===0&&S.ws.some(x=>x.k===1)?1.3:1)*(1+ctWs(w.c));
 function wsTick(){const n=Date.now();S.ws.forEach(w=>{
-  const dt=(n-w.at)/1000,T=WS[w.k];w.at=n;
+  const dt=(n-w.at)/1000,T=WS[w.k],cap=wsCap(w);w.at=n;
   if(T.in){
-    const[,inN,outN]=T.in,p=Math.max(0,Math.min(wsRate(w)*dt,(w.in||0)/inN*outN,30-w.s));
+    const[,inN,outN]=T.in,p=Math.max(0,Math.min(wsRate(w)*dt,(w.in||0)/inN*outN,cap-w.s));
     if(p>0){const uc=inN/outN*(w.ia||0);w.u=((w.u||0)*w.s+uc*p)/(w.s+p);w.in=(w.in||0)-p/outN*inN;w.s+=p}
-  }else w.s=Math.min(30,w.s+wsRate(w)*dt);
+  }else w.s=Math.min(cap,w.s+wsRate(w)*dt);
 })}
 function wsBuild(k){
   const T=WS[k];if(S.trip)return;
@@ -1389,7 +1396,7 @@ function save(){
 }
 function saveFlush(){if(_saveT){clearTimeout(_saveT);_saveT=0}saveNow()}
 
-const _basePr=(c,g)=>Math.round(G[g][2]*Math.min(1.85,Math.max(0.55,C[c].m[g]*S.dr[c][g]*evm(c,g)*ssnMult(g))));
+const _basePr=(c,g)=>Math.round(G[g][2]*Math.min(1.95,Math.max(0.50,C[c].m[g]*S.dr[c][g]*stockPressure(c,g)*evm(c,g)*ssnMult(g))));
 const isHaggledHere=()=>!!(S&&S.haggleWin&&S.haggleDay===day()&&S.haggleAt===S.at);
 const pr=(c,g)=>Math.round(_basePr(c,g)*(c===S.at&&isHaggledHere()?.9:1));
 const lv=c=>Math.min(5,Math.floor(((S.vol||{})[c]||0)/60));
@@ -1981,7 +1988,8 @@ function initCityStock(ci,gi){
     const st=C[ci].st;
     return st==="cyprus"?2:(["latin","venice","antioch","jerusalem","nicaea"].includes(st)?1:0);
   }
-  return Math.max(4,Math.round((24-G[gi][3]*10)/(C[ci].m[gi]||1)));
+  const m=C[ci].m[gi]||1,cap=cityProdCap(ci),spec=m<=0.85?1.35:(m>=1.15?0.72:1);
+  return Math.max(3,Math.round((22-G[gi][3]*10)/m*cap*spec));
 }
 function ensureStock(){
   while(S.inv.length<G.length)S.inv.push(0);
@@ -2011,14 +2019,20 @@ function ensureStock(){
 function cityMaxStock(ci,gi){
   if(isAlcohol(gi)&&isMuslimCity(ci))return 0;
   if(gi===20)return initCityStock(ci,20);
-  return Math.max(6,Math.round((28-G[gi][3]*12)/(C[ci].m[gi]||1)));
+  const m=C[ci].m[gi]||1,cap=cityProdCap(ci),spec=m<=0.85?1.40:(m>=1.15?0.75:1);
+  return Math.max(5,Math.round((26-G[gi][3]*11)/m*cap*spec));
 }
 function step(){
   ensureStock();
   S.dr.forEach((r,ci)=>r.forEach((v,i)=>{
-    r[i]=Math.min(1.35,Math.max(.7,v+(1-v)*.1+(Math.random()-.5)*.14));
-    const mx=cityMaxStock(ci,i);
-    if(S.stock[ci][i]<mx&&Math.random()<.45)S.stock[ci][i]=Math.min(mx,S.stock[ci][i]+1+rnd(2));
+    r[i]=Math.min(1.50,Math.max(.58,v+(1-v)*.08+(Math.random()-.5)*.14));
+    const mx=cityMaxStock(ci,i),m=C[ci].m[i]||1,cap=cityProdCap(ci);
+    if(S.stock[ci][i]<mx&&Math.random()<(m<=0.88?0.62:0.42)){
+      const add=m<=0.85?Math.max(1,Math.round((1+rnd(3))*cap)):1+rnd(2);
+      S.stock[ci][i]=Math.min(mx,S.stock[ci][i]+add);
+    }else if(m>=1.15&&S.stock[ci][i]>2&&Math.random()<0.28){
+      S.stock[ci][i]=Math.max(1,S.stock[ci][i]-1);
+    }
   }));
 }
 function buy(g,n){
@@ -2027,7 +2041,7 @@ function buy(g,n){
   if(n<0)n=999;
   ensureStock();
   let k=0,c=0;const d=S.dr[S.at],cap=totalCap(),stk=S.stock[S.at];
-  while(k<n&&L()<cap&&S.gold>=pr(S.at,g)&&stk[g]>0){const p=pr(S.at,g);S.gold-=p;c+=p;S.inv[g]++;stk[g]--;k++;d[g]=Math.min(1.35,d[g]+CF.impact)}
+  const imp=Math.max(CF.impact,0.28/Math.max(6,cityMaxStock(S.at,g)));while(k<n&&L()<cap&&S.gold>=pr(S.at,g)&&stk[g]>0){const p=pr(S.at,g);S.gold-=p;c+=p;S.inv[g]++;stk[g]--;k++;d[g]=Math.min(1.50,d[g]+imp)}
   if(!k)setLog(stk[g]<=0?"Bu pazarda "+G[g][0]+" stoğu tükendi.":"Altın ya da yük yeri yetmiyor.","warn");
   else{(S.tg=S.tg||{})[g]=1;(S.src=S.src||{})[g]=S.at;S.nBuy=(S.nBuy||0)+1;S.avg[g]=(S.avg[g]*(S.inv[g]-k)+c)/S.inv[g];beep(440,.08);setLog(k+" "+G[g][0]+" aldın, ortalama "+Math.round(c/k)+" altın.","good")}
   save();render();
@@ -2037,7 +2051,7 @@ function sell(g,n){
   if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap satışı yasaktır.","bad");beep(260,.15);return}
   if(n<0)n=S.inv[g];
   let k=0,r=0;const d=S.dr[S.at],sm=!!S.smug,caught=sm&&Math.random()<smugRisk(S.at);
-  ensureStock();const stk=S.stock[S.at];while(k<n&&S.inv[g]>0){const p=sm?Math.floor(sp(S.at,g)/(1-tax(S.at,g))):sp(S.at,g);if(!caught){S.gold+=p;stk[g]=Math.min(cityMaxStock(S.at,g)+10,stk[g]+1)}r+=p;S.inv[g]--;k++;if(!caught){S.vol[S.at]=(S.vol[S.at]||0)+1;S.rep=(S.rep||0)+.1;d[g]=Math.max(.7,d[g]-CF.impact)}}
+  ensureStock();const stk=S.stock[S.at],imp=Math.max(CF.impact,0.28/Math.max(6,cityMaxStock(S.at,g)));while(k<n&&S.inv[g]>0){const p=sm?Math.floor(sp(S.at,g)/(1-tax(S.at,g))):sp(S.at,g);if(!caught){S.gold+=p;stk[g]=Math.min(cityMaxStock(S.at,g)+18,stk[g]+1)}r+=p;S.inv[g]--;k++;if(!caught){S.vol[S.at]=(S.vol[S.at]||0)+1;S.rep=(S.rep||0)+.1;d[g]=Math.max(.58,d[g]-imp)}}
   if(!k)setLog("Satacak mal yok.","warn");
   else if(caught){
     const fine=Math.min(S.gold,Math.round(r*.4)),st=C[S.at].st;
@@ -2979,6 +2993,10 @@ function marketHtml(){
     ${plan?`<button class="btn sm" onclick="buyAndGo(${plan.targetCityIdx},${plan.goodIdx},${plan.qty})">Al &amp; Git</button>`:""}
   </div>`;
 
+  // şehir üretim kapasitesi ve uzmanlık şeridi
+  const _specs=G.map((g,i)=>({i,m:curCity.m[i]||1})).filter(x=>x.m<=0.85&&!(isAlcohol(x.i)&&isMuslimCity(S.at))).sort((a,b)=>a.m-b.m).slice(0,3).map(x=>G[x.i][1]+" "+G[x.i][0]);
+  const _needs=G.map((g,i)=>({i,m:curCity.m[i]||1})).filter(x=>x.m>=1.18&&!(isAlcohol(x.i)&&isMuslimCity(S.at))).sort((a,b)=>b.m-a.m).slice(0,2).map(x=>G[x.i][0]);
+  main+=`<div class="key" style="margin:4px 0 6px;font-size:12px">🏭 <b>Üretim Kapasitesi:</b> %${Math.round(cityProdCap(S.at)*100)}${_specs.length?` • <b>Uzmanlık:</b> ${_specs.join(", ")}`:""}${_needs.length?` • <b>İhtiyaç:</b> ${_needs.join(", ")}`:""}</div>`;
   // arama + sıralama + süzgeçler
   main+=`<div class="mkt-tools"><label class="search">${ic("search")}<input id="mktSearchInp" type="search" placeholder="Mal ara (ipek, baharat, tuz…)" value="${mktQuery.replace(/"/g,"&quot;")}" oninput="mktQuery=this.value;render()" aria-label="Pazarda mal ara"></label>
     <select aria-label="Sıralama" onchange="mktSort=this.value;render()"><option value="def"${mktSort==="def"?" selected":""}>Varsayılan</option><option value="cheap"${mktSort==="cheap"?" selected":""}>En ucuz</option><option value="profit"${mktSort==="profit"?" selected":""}>En kârlı satış</option><option value="high"${mktSort==="high"?" selected":""}>En pahalı</option><option value="route"${mktSort==="route"?" selected":""}>En kârlı rota</option></select></div>
@@ -2988,7 +3006,7 @@ function marketHtml(){
   // mal listesi
   const _q=mktQuery.trim().toLocaleLowerCase("tr-TR");
   const list=G.map((g,i)=>{
-    const r=C[S.at].m[i]*S.dr[S.at][i]*evm(S.at,i)*ssnMult(i);
+    const r=C[S.at].m[i]*S.dr[S.at][i]*stockPressure(S.at,i)*evm(S.at,i)*ssnMult(i);
     const sellP=sp(S.at,i),rtA=mktSort==="route"?routeAnalyzeForGood(i):null;
     return{g,i,r,c:r<.92?"lo":r>1.12?"hi":"",sellP,profNet:S.inv[i]>0?(sellP-S.avg[i])*S.inv[i]:-999999,rtScore:rtA?rtA.unitNet:-999999};
   });
