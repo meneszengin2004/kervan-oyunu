@@ -42,17 +42,17 @@ export function computeGraticuleTicks(viewBounds: Bounds, stepDeg = 5): Graticul
   const lons: { deg: number; x: number; label: string }[] = [];
   const lats: { deg: number; y: number; label: string }[] = [];
 
-  for (let lon = 20; lon <= 80; lon += stepDeg) {
+  for (let lon = -10; lon <= 135; lon += stepDeg) {
     const [x] = XYp(lon, 35);
     if (x >= Math.max(16, viewBounds[0] - 80) && x <= Math.min(MAP_W - 16, viewBounds[2] + 80)) {
-      lons.push({ deg: lon, x, label: `${lon}°D` });
+      lons.push({ deg: lon, x, label: lon > 0 ? `${lon}°D` : lon < 0 ? `${-lon}°B` : '0°' });
     }
   }
 
-  for (let lat = 15; lat <= 45; lat += stepDeg) {
+  for (let lat = -10; lat <= 50; lat += stepDeg) {
     const [, y] = XYp(45, lat);
     if (y >= Math.max(16, viewBounds[1] - 80) && y <= Math.min(MAP_H - 16, viewBounds[3] + 80)) {
-      lats.push({ deg: lat, y, label: `${lat}°K` });
+      lats.push({ deg: lat, y, label: lat > 0 ? `${lat}°K` : lat < 0 ? `${-lat}°G` : '0°' });
     }
   }
 

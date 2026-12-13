@@ -65,9 +65,9 @@ const G_META=(()=>{
     69:2.2,70:1.6,71:1.4,
     72:0.4,73:0.4,74:0.3,75:0.5,76:0.4,77:0.5,78:0.4,
     79:1.5,80:0.2,81:0.5,
-    82:1.6,83:0.7,84:1.5,85:0.5,86:0.5
+    82:1.6,83:0.7,84:1.5,85:0.5,86:0.5,87:1.0,88:0.9,89:1.1,90:1.0,91:1.0
   };
-  const perishSet=new Set([6,9,17,37,38,39,40,43,53,57,62,86]);
+  const perishSet=new Set([6,9,17,37,38,39,40,43,53,57,62,86,88]);
   const origByCat={
     food:"Anadolu, Mısır ve Mezopotamya ovaları",
     liv:"Türkmen yaylaları, Bozkır ve Gürcistan",
@@ -84,17 +84,37 @@ const G_META=(()=>{
     sp:"Anadolu, Bizans, Macaristan ve Akdeniz limanları",
     lux:"Saray başkentleri, Venedik ve zengin ticaret merkezleri"
   };
+  const alcO={
+    20:"Kıbrıs (Nikosia) bağları",
+    87:"İznik, Trabzon, Epir ve Akdeniz bağları",
+    88:"Deşt-i Kıpçak bozkırları",
+    89:"Macaristan, Bulgaristan, Gürcistan ve Kilikya",
+    90:"Macaristan, Bulgaristan, Gürcistan ve Habeşistan",
+    91:"Gucerat ve Yadava (Hindu) kıyıları"
+  };
+  const alcD={
+    20:"Venedik, Konstantinopolis ve saray ziyafetleri (Müslüman ülkelerde yasak)",
+    87:"Bizans, Venedik ve Hristiyan limanları (Müslüman ülkelerde yasak)",
+    88:"Kıpçak obaları ve kuzey pazarları (Müslüman ülkelerde yasak)",
+    89:"Hristiyan hanları ve Balkan şehirleri (Müslüman ülkelerde yasak)",
+    90:"Avrupa sarayları ve manastırlar (Müslüman ülkelerde yasak)",
+    91:"Hint limanları ve Hristiyan merkezleri (Müslüman ülkelerde yasak)"
+  };
   return G.map((g,i)=>{
     const cat=(G_CATS.find(c=>c.g&&c.g.has(i))||{}).id||"raw";
     return {
       w:wMap[i]||1.0,
       perish:perishSet.has(i)?1:0,
-      rar:g[3]?(g[2]>=400?"Çok Nadir":"Nadir"):(g[2]>=120?"Bölgesel":"Yaygın"),
-      orig:origByCat[cat]||"Bölgesel üretim",
-      dem:demByCat[cat]||"Genel pazar talebi"
+      rar:i===20?"Aşırı Nadir":(g[3]?(g[2]>=400?"Çok Nadir":"Nadir"):(g[2]>=120?"Bölgesel":"Yaygın")),
+      orig:alcO[i]||origByCat[cat]||"Bölgesel üretim",
+      dem:alcD[i]||demByCat[cat]||"Genel pazar talebi"
     };
   });
 })();
+const ALCOHOL_SET=new Set([20,87,88,89,90,91]);
+const MUSLIM_ST=new Set(["seljuk","artuqid","ayyubid","abbasid","khwarazm","rasulid","uyunid","oman","arab","delhi","kilwa","almohad"]);
+const isAlcohol=i=>ALCOHOL_SET.has(i);
+const isMuslimCity=ci=>!!(C[ci]&&MUSLIM_ST.has(C[ci].st));
 const goodWeight=i=>(G_META[i]&&G_META[i].w)||1;
 const isPerishable=i=>!!(G_META[i]&&G_META[i].perish);
 const totalWeight=()=>S.inv.reduce((a,n,i)=>a+(+n||0)*goodWeight(i),0);
@@ -105,7 +125,7 @@ function routeAnalyzeForGood(gi){
   if(!buyP||st<=0)return null;
   let best=null;
   for(let ci=0;ci<C.length;ci++){
-    if(ci===S.at)continue;
+    if(ci===S.at||(isAlcohol(gi)&&isMuslimCity(ci)))continue;
     const sn=S.seen&&S.seen[ci+"-"+gi];
     const estSell=sn?sn.p:Math.floor(G[gi][2]*(C[ci].m[gi]||1)*0.90);
     const unitNet=estSell-buyP;
@@ -132,8 +152,11 @@ const FAIR_HUBS=[0,1,2,12,16,23,26,32,33,36,37,62,72,73,111,112,120];
 const isFair=c=>S.fair&&S.fair.c===c&&S.fair.until>=day();
 
 function genDeal(){
-  const rares=G.map((g,i)=>g[3]?i:-1).filter(i=>i>=0);
-  const gi=rares[rnd(rares.length)], c=rnd(C.length), qty=2+rnd(3);
+  const rares=G.map((g,i)=>g[3]&&i!==20?i:-1).filter(i=>i>=0);
+  const gi=rares[rnd(rares.length)];
+  let c=rnd(C.length);
+  if(isAlcohol(gi)&&isMuslimCity(c)){const nm=C.map((_,i)=>i).filter(i=>!isMuslimCity(i));c=nm[rnd(nm.length)]}
+  const qty=2+rnd(3);
   const price=Math.round(G[gi][2]*0.68);
   S.deal={c,g:gi,qty,price,d:day(),done:0};
 }
@@ -174,7 +197,7 @@ const ADJ=C.map(()=>[]);
 LAND_E.forEach(([u,v])=>{ADJ[u].push({to:v,sea:0});ADJ[v].push({to:u,sea:0})});
 SEA_E.forEach(([u,v])=>{ADJ[u].push({to:v,sea:1});ADJ[v].push({to:u,sea:1})});
 
-const PORTS=[3,4,5,12,15,18,21,23,25,26,28,36,40,42,43,44,55,59,60,61,67,71,72,73,74,75,76,83,84,85,87,88,90,91,95,97,99,100,110,114,120,121,131,133,134,135];
+const PORTS=[133,134,135,3,4,5,12,15,18,21,23,25,26,28,36,40,42,43,44,55,59,60,61,67,71,72,73,74,75,76,83,84,85,87,88,90,91,95,97,99,100,110,114,120,121,131,137,140,141,144,145,147,148,151,153,154,165,166,167,168,174,175,176,177,179,180];
 const KEY="kervan_selcuklu_v8";
 
 let S,tab="m",rs=0,hc=0,cfT=0,sel=null,dd=0,mapGood=-1,hanOpen=0,mktFilter="all",mktQuery="",mktSort="def",mktOpen=-1,mktQty=1,mapLegend=false,isPaused=false,dynastySummary=null,_pauseAt=0;
@@ -956,7 +979,7 @@ function newDay(){
   if(!S.fair&&Math.random()<.28){const fc=FAIR_HUBS[rnd(FAIR_HUBS.length)];S.fair={c:fc,until:day()+2};setLog("🎪 "+C[fc].n+" şehrinde Büyük Panayır kuruldu! 3 gün boyunca gümrük yarıya iner ve satışlar +%8 artar.","good");}
   if(yr()>=1243&&!S.mg){S.mg=1;S.cv.forEach(c=>{c.cargo[1]=Math.floor(c.cargo[1]/2)});setLog("Kösedağ, 1243: Moğollar Selçuklu ordusunu yendi. Gümrük ve yol riski arttı, kervanların yükü yarıya indi.","bad")}
   if(Math.random()<.15){S.wx={m:1.3,until:day()+1+rnd(2)};setLog("Kar ve fırtına: yolculuklar %30 uzayacak.","warn")}
-  if(Math.random()<.45){const c=rnd(C.length),g=rnd(G.length),up=Math.random()<.5;S.ev.push({c,g,m:up?1.4:.7,until:day()+2+rnd(3)});setLog(C[c].n+": "+G[g][0]+(up?" kıtlığı, fiyatlar yükseldi.":" bolluğu, fiyatlar düştü."),"info")}
+  if(Math.random()<.45){const c=rnd(C.length);let g=rnd(G.length);if(isAlcohol(g)&&isMuslimCity(c))g=rnd(20);const up=Math.random()<.5;S.ev.push({c,g,m:up?1.4:.7,until:day()+2+rnd(3)});setLog(C[c].n+": "+G[g][0]+(up?" kıtlığı, fiyatlar yükseldi.":" bolluğu, fiyatlar düştü."),"info")}
   else if(Math.random()<.32){
     const c=rnd(C.length),kind=rnd(4);
     if(kind===0){[5,49,50,51,52].forEach(gi=>gi<G.length&&S.ev.push({c,g:gi,m:1.35,until:day()+3}));setLog("☀️ "+C[c].n+" çevresinde kuraklık: tahıl ve bakliyat fiyatları yükseldi.","warn")}
@@ -1402,7 +1425,21 @@ const TAXS={
   hungary:{n:"Tuz ve Geçit Resmi",r:.08,lx:.02,d:"Macar Krallığı Tuna ve Erdel kervan harcı"},
   makuria:{n:"Baqt & Nil Resmi",r:.07,lx:.01,d:"Nubya Nil geçidi ve fildişi-altın harcı"},
   alodia:{n:"Soba Pazar Harcı",r:.07,lx:.01,d:"Mavi ve Beyaz Nil kavşağı kervan resmi"},
-  ethiopia:{n:"Aksum & Kızıldeniz Resmi",r:.08,lx:.02,d:"Habeş yaylası altın, misk ve buhur gümrüğü"}
+  ethiopia:{n:"Aksum & Kızıldeniz Resmi",r:.08,lx:.02,d:"Habeş yaylası altın, misk ve buhur gümrüğü"},
+  kilwa:{n:"Sevahil Öşrü",r:.06,lx:.01,d:"Swahili kıyısı altın, fildişi ve Hint Okyanusu ticaret resmi"},
+  almohad:{n:"Uşr ve Mağrib Gümrüğü",r:.07,lx:.01,d:"Mağrib ve Endülüs kervanları ile Cebelitarık ve İfrikiye liman resmi"},
+  song:{n:"Shibosi Gümrüğü",r:.09,lx:.02,d:"Güney Song deniz ticareti ve porselen-ipek ihraç resmi"},
+  jin:{n:"Kuzey Gümrük Resmi",r:.10,lx:.02,d:"Sarı Irmak havzası ve İç Asya sınır ticareti vergisi"},
+  kakatiya:{n:"Dekkan Pazar Resmi",r:.09,lx:.01,d:"Varangal maden, pamuk ve baharat kervanı vergisi"},
+  chola:{n:"Nagaram Liman Resmi",r:.08,lx:.01,d:"Malabar ve Koromandel kıyısı baharat ve inci gümrüğü"},
+  tibet:{n:"Yayla Kervan Resmi",r:.07,lx:.01,d:"Himalaya ve Tibet platosu misk, yün ve tuz kervanı resmi"},
+  castile:{n:"Portazgo Resmi",r:.08,lx:.01,d:"Kastilya ve León yol ve pazar geçiş vergisi"},
+  portugal:{n:"Lizbon Liman Resmi",r:.08,lx:.01,d:"Atlas Okyanusu ve Tagus ağzı deniz ticareti vergisi"},
+  aragon:{n:"Lezda Gümrüğü",r:.08,lx:.01,d:"Barselona ve Balear deniz ticareti vergisi"},
+  sicily:{n:"Doana Gümrüğü",r:.09,lx:.02,d:"II. Friedrich dönemi Sicilya ve Güney İtalya krallık resmi"},
+  papal:{n:"Roma Yol Resmi",r:.09,lx:.01,d:"Papalık toprakları kervan ve hacı geçiş vergisi"},
+  genoa:{n:"Compera Gümrüğü",r:.07,lx:.01,d:"Ceneviz Cumhuriyeti Akdeniz ve Karadeniz ticaret resmi"},
+  florence:{n:"Gabella Gümrüğü",r:.08,lx:.01,d:"Toskana ve Arno vadisi yün, ipek ve bankacılık resmi"}
 };
 const dipV=k=>Math.floor((S.dip||{})[k]||0);
 const dipTier=k=>{const v=dipV(k);return v>=90?3:v>=60?2:v>=30?1:0};
@@ -1663,7 +1700,12 @@ const ENG=[
  "Ağaç reçinesi; tütsü, vernik ve gemi bakımında kullanılan hafif ama kıymetli bir orman ürünüydü.",
  "Su küpleri ve erzak kapları için üretilen pişmiş çömlekler, günlük yaşamın en yaygın zanaat malıydı.",
  "İs, mazı ve zamktan yapılan kalıcı kâtip mürekkebi, medrese ve divan merkezlerinde yüksek kâr bırakırdı.",
- "Adaçayı, kekik ve doğadan toplanan şifalı otlar, darüşşifaların ve aktarların temel ilacıydı."
+ "Adaçayı, kekik ve doğadan toplanan şifalı otlar, darüşşifaların ve aktarların temel ilacıydı.",
+ "İznik, Trabzon ve Ege bağlarından çıkan yıllanmış şaraplar, Bizans ve Latin limanlarında yüksek rağbet görür; Müslüman ülkelerde satılmaz.",
+ "Deşt-i Kıpçak bozkırlarında kısrak sütünden mayalanan kımız, bozkır beylerinin ve kuzey kervanlarının geleneksel içkisidir.",
+ "Macaristan, Balkanlar ve Kafkas hanlarında arpadan mayalanan bira, kuzey yollarının en yaygın içeceğidir.",
+ "Bal ve dağ otlarıyla mayalanan hidromel (bal şarabı), Avrupa ve Kafkas saraylarında kıymetli bir içkidir.",
+ "Gucerat ve Dekkan kıyılarında hurma özü ve pirinçten damıtılan geleneksel Hint içkisi, yalnızca Hindu ve liman pazarlarında bulunur."
 ];
 const ENS={
  seljuk:["Anadolu Selçuklu Devleti","I. Alaeddin Keykubad döneminde (1220-1237) kervansaraylar ve Alanya, Sinop gibi liman şehirleriyle ticaretin altın çağı yaşandı."],
@@ -1700,7 +1742,21 @@ const ENS={
  hungary:["Macaristan Krallığı","Tuna boyundaki Belgrad ve Erdel kapısı Braşov ile Orta Avrupa'nın gümüş, tuz ve maden ticaretini elinde tutardı."],
  makuria:["Makurya Krallığı","Dongola merkezli Hristiyan Nubya krallığı, Nil boyunca Mısır ile altın, fildişi ve buhur ticareti yapardı."],
  alodia:["Alodya Krallığı","Mavi ve Beyaz Nil kavşağındaki Soba şehrinden yönetilen Nubya krallığı, Doğu Afrika kervan yollarının durağıydı."],
- ethiopia:["Habeşistan (Zagve Hanedanı)","Aksum ve Kızıldeniz iskelesi Masavva üzerinden Aden ve Hicaz ile altın, misk ve buhur ticareti yürütürdü."]
+ ethiopia:["Habeşistan (Zagve Hanedanı)","Aksum ve Kızıldeniz iskelesi Masavva üzerinden Aden ve Hicaz ile altın, misk ve buhur ticareti yapardı."],
+ kilwa:["Kilva Sultanlığı","Doğu Afrika kıyısındaki Swahili Sultanlığı; Büyük Zimbabve altını, fildişi, kehribar ve baharatı Aden, Umman ve Hindistan limanlarına bağlardı."],
+ almohad:["Muvahhidler Halifeliği","Mağrib ve Endülüs'e hükmeden halifelik; Marrâkeş, Fâs, İşbîliye ve Tûnus üzerinden Sahra altını, zeytinyağı, deri ve Endülüs ipeğini Akdeniz'e taşırdı."],
+ song:["Güney Song Hanedanlığı","Hangcou, Zeytun ve Kanton limanlarıyla dünyanın en yoğun deniz ticaretini yürüten Çin hanedanı; porselen, ipek ve çay üretiminde rakipsizdi."],
+ jin:["Jin Hanedanlığı","Kuzey Çin'i Kaifeng ve Çangan merkezli yöneten Curçen hanedanı; kağıt, çini, demir ve İpek Yolu ticaretiyle öne çıkardı."],
+ kakatiya:["Kakatiya Krallığı","Doğu Dekkan'da Varangal merkezli krallık; kıymetli taşlar, pamuk dokuma ve karabiber ticaretiyle bilinirdi."],
+ chola:["Çola & Pandya","Güney Hindistan kıyılarında Kaliküt ve Tanjore limanlarıyla baharat, inci ve sandal ağacı ticaretini yöneten denizci krallıklar."],
+ tibet:["Tibet Beylikleri","1229'da Sakya ve yerel manastır beyliklerinin yönettiği Tibet platosu; misk, yak yünü, altın ve çay kervanlarıyla Hindistan ile Çin'i bağlardı."],
+ castile:["Kastilya Krallığı","III. Fernando yönetimindeki İberya'nın en güçlü Hristiyan krallığı; yün, demir ve şarap ticaretiyle öne çıkardı."],
+ portugal:["Portekiz Krallığı","Atlas Okyanusu kıyısında Lizbon limanıyla balık, tuz, zeytinyağı ve deniz ticareti yürüten krallık."],
+ aragon:["Aragon Tacı","I. Jaime döneminde Barselona ve Balear adaları üzerinden Batı Akdeniz ticaretine yön veren denizci krallık."],
+ sicily:["Sicilya Krallığı","İmparator II. Friedrich'in Palermo ve Napoli merkezli devleti; tahıl, ipek, kükürt ve Akdeniz deniz ticaretiyle zengindi."],
+ papal:["Papalık Devleti","Orta İtalya'da Roma merkezli ruhani ve siyasi güç; parşömen, kitap ve lüks malların önemli pazarıydı."],
+ genoa:["Ceneviz Cumhuriyeti","Venedik'in baş rakibi olan denizci cumhuriyet; Doğu Akdeniz ve Karadeniz kolonileriyle baharat ve ipek taşırdı."],
+ florence:["Floransa Cumhuriyeti","Arno vadisinde yükselen zanaat ve bankacılık merkezi; ince çuha, ipek dokuma ve altın florin ticaretiyle Avrupa'yı Akdeniz'e bağlardı."]
 };
 const ENCL=[
  ...ENG.map((t,i)=>({id:"g"+i,c:0,n:G[i][0],e:G[i][1],t,h:"Bu malı al ya da sat.",u:()=>!!(S.tg&&S.tg[i])})),
@@ -1796,7 +1852,7 @@ Object.assign(CTR,{"Kahire":["pazar","medrese","hac","elci"],"İskenderiye":["pa
 Object.assign(CTR,{"Anhilvâra":["pazar"],"Kanbâyat":["pazar"],"Somnât":["pazar"],"Tâna":["pazar"],"Devagiri":["pazar"],"Mekke":["pazar","hac"],"Medine":["pazar","hac"],"Taiz":["pazar"],"Aden":["pazar","serbest"],"Gürgan":["pazar"],"Nişabur":["pazar","medrese"],"Merv":["pazar","medrese"],"Herât":["pazar"],"Buhara":["pazar","medrese"],"Semerkant":["pazar","medrese"],"Belh":["pazar","medrese"],"Gazne":["pazar","medrese"],"Multan":["pazar"],"Lahor":["pazar","medrese"],"Delhi":["pazar","medrese"],"Deybül":["pazar","serbest"],"Cend":["pazar"],"Kaşgar":["pazar","serbest"],"Zerenç":["pazar","medrese"],"Tiz":["pazar","serbest"],"Kirman":["pazar"],"El-Yemâme":["pazar"],"El-Ahsâ":["pazar"],"Umman":["pazar","serbest"],"Kefe":["pazar","serbest"],"Azak":["pazar"],"Akkerman":["pazar","serbest"],"İtil":["pazar"],"Menteşe":["pazar"],"Amasra":["pazar","serbest"],"Lâdik":["pazar"],"Kütahya":["pazar","medrese"],"Erzincan":["pazar"],"Harput":["pazar","medrese"]});
 Object.assign(CNOTE,{"Kahire":"Nil kıyısında Eyyubi sultanının şehri; El-Ezher, Baharat ve şeker ticaretinin Doğu Akdeniz'e açılan kapısı.","İskenderiye":"Fenerli ünlü liman; Venedik ve Ceneviz tüccarlarının fonduklarıyla şap, buğday ve baharat ihraç eder.","Dimyat":"Nil'in doğu ağzında liman ve kale; 1219'da Haçlılar aldı, 1221'de geri alındı. Şeker ve buğday ticareti yapılır."});
 Object.assign(CNOTE,{"Mekke":"Hac kervanlarının kutsal merkezi; baharat, buhur ve misk ticaretinin Kızıldeniz kavşağı.","Medine":"Hicaz'ın kuzey vaha şehri; Şam ve Mısır hac kervanlarının ana konaklama durağı.","Aden":"Hint Okyanusu ve Kızıldeniz'i buluşturan büyük Resûlî limanı; baharat, buhur ve inci ticaretinin güney kapısı.","Taiz":"Yemen dağları ve Aden Körfezi arasında Hint baharatı, kahve ve buhur ticaret kapısı.","Gürgan":"Hazar Denizi'nin güneydoğu kıyısında ipek, kürk ve İran-Horasan geçit iskelesi.","Nişabur":"Horasan'ın firuze, safran ve çini zanaatıyla ünlü kadim İpek Yolu metropolü.","Merv":"Karakum vahasında Çin ve İran kervanlarını buluşturan büyük Horasan ticaret merkezi.","Herât":"Lapis taşı, halı ve baharat yollarının kesiştiği doğu Horasan kalesi.","El-Yemâme":"Orta Arabistan'ın Necd vaha ve kervan kavşağı; Hicaz ile Basra Körfezi'ni birbirine bağlar.","El-Ahsâ":"Basra Körfezi kıyısında inci avcılığı, hurma bahçeleri ve kervan iskelesiyle ünlü vaha bölgesi.","Umman":"Umman Denizi ve Hürmüz kapısında Hint Okyanusu baharat, inci ve buhur deniz ticaretinin merkezi.","Kefe":"Kırım kıyısında Ceneviz ve Selçuklu deniz ticaretinin kuzey üssü; kürk, buğday ve tuz iskelesi.","Azak":"Azak Denizi ve Don ağzında İpek Yolu'nun kuzey kapısı; kürk, kehribar ve balık ticareti merkezi.","Menteşe":"Güneybatı Anadolu'nun çam balı, zeytinyağı, mermer ve Ege-Rodos deniz ticaret kapısı.","Amasra":"Karadeniz kıyısında Ceneviz ve Selçuklu gemilerinin uğrak yeri; kereste ve şap iskelesi.","Lâdik":"Ladik adıyla anılan Batı Anadolu dokuma, üzüm ve mermer ticaret merkezi.","Kütahya":"Çini ustaları, gümüş ve şap madenleriyle ünlü Batı Anadolu kavşağı.","Erzincan":"Fırat boyunda bakır işlemeciliği ve İpek Yolu kervanlarıyla tanınan Doğu Anadolu şehri.","Harput":"Maden yatakları, sarp kalesi ve Yukarı Fırat kervan yollarıyla ünlü kadim belde."});
-const CAPS=new Set(["Kahire", "Konstantinopolis", "İznik", "Trabzon", "Sis", "Mardin", "Şam", "Nikosia", "Tiflis", "Bağdat", "Akka", "Atina", "Antakya", "Kandiye", "Tebriz", "Tırnova", "Arta", "Dongola", "Soba", "Aksum", "Taiz", "El-Ahsâ", "Umman", "El-Yemâme", "Semerkant", "Anhilvâra", "Devagiri", "Delhi", "İtil"]);
+const CAPS=new Set(["Kahire", "Konstantinopolis", "Nikaia", "Trabzon", "Sis", "Mardin", "Şam", "Nikosia", "Tiflis", "Bağdat", "Akka", "Atina", "Antakya", "Candia", "Tebriz", "Tırnova", "Arta", "Dongola", "Soba", "Aksum", "Taiz", "El-Ahsâ", "Umman", "El-Yemâme", "Semerkant", "Anhilvâra", "Devagiri", "Delhi", "İtil", "Kilwa Kisiwani", "Marrâkeş", "İşbîliye", "Tûnus"]);
 const CTC={};
 const ctT=c=>CTC[c]||(CTC[c]=[...(CTR[C[c].n]||[]),...(PORTS.includes(c)&&!(CTR[C[c].n]||[]).includes("serbest")?["liman"]:[])].map(k=>TRAITS[k]));
 const ctSp=(c,g)=>ctT(c).reduce((a,t)=>a+(t.sp||0)+(t.pm&&t.pm.includes(g)?t.pb:0),0);
@@ -1908,20 +1964,44 @@ const _spRaw=(c,g)=>Math.floor(_basePr(c,g)*(CF.spread+.01*(S.sk[0]||0))*(1+.02*
 const sp=(c,g)=>{const v=_spRaw(c,g);return(S.src&&S.src[g]===c&&S.inv[g]>0)?Math.min(v,Math.floor(_basePr(c,g)*.97)):v};
 const L=()=>S.inv.reduce((a,b)=>a+(+b||0),0);
 
+function initCityStock(ci,gi){
+  if(isAlcohol(gi)&&isMuslimCity(ci))return 0;
+  if(gi===20){
+    const st=C[ci].st;
+    return st==="cyprus"?2:(["latin","venice","antioch","jerusalem","nicaea"].includes(st)?1:0);
+  }
+  return Math.max(4,Math.round((24-G[gi][3]*10)/(C[ci].m[gi]||1)));
+}
 function ensureStock(){
+  while(S.inv.length<G.length)S.inv.push(0);
+  while(S.avg.length<G.length)S.avg.push(0);
+  if(Array.isArray(S.dr)){
+    for(let ci=0;ci<C.length;ci++){
+      if(!Array.isArray(S.dr[ci]))S.dr[ci]=[];
+      while(S.dr[ci].length<G.length)S.dr[ci].push(1);
+    }
+  }
   if(!Array.isArray(S.stock)||S.stock.length!==C.length){
-    S.stock=C.map(c=>G.map((g,gi)=>Math.max(5,Math.round((24-g[3]*10)/(c.m[gi]||1)))));
+    S.stock=C.map((_,ci)=>G.map((_,gi)=>initCityStock(ci,gi)));
   }else{
     for(let ci=0;ci<C.length;ci++){
       if(!Array.isArray(S.stock[ci]))S.stock[ci]=[];
       while(S.stock[ci].length<G.length){
         const gi=S.stock[ci].length;
-        S.stock[ci].push(Math.max(5,Math.round((24-G[gi][3]*10)/(C[ci].m[gi]||1))));
+        S.stock[ci].push(initCityStock(ci,gi));
+      }
+      for(const gi of ALCOHOL_SET){
+        if(isMuslimCity(ci))S.stock[ci][gi]=0;
+        else if(gi===20)S.stock[ci][gi]=Math.min(S.stock[ci][gi],initCityStock(ci,20));
       }
     }
   }
 }
-function cityMaxStock(ci,gi){return Math.max(6,Math.round((28-G[gi][3]*12)/(C[ci].m[gi]||1)))}
+function cityMaxStock(ci,gi){
+  if(isAlcohol(gi)&&isMuslimCity(ci))return 0;
+  if(gi===20)return initCityStock(ci,20);
+  return Math.max(6,Math.round((28-G[gi][3]*12)/(C[ci].m[gi]||1)));
+}
 function step(){
   ensureStock();
   S.dr.forEach((r,ci)=>r.forEach((v,i)=>{
@@ -1931,7 +2011,9 @@ function step(){
   }));
 }
 function buy(g,n){
-  if(S.trip)return;if(n<0)n=999;
+  if(S.trip)return;
+  if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap ticareti yasaktır.","bad");beep(260,.15);return}
+  if(n<0)n=999;
   ensureStock();
   let k=0,c=0;const d=S.dr[S.at],cap=totalCap(),stk=S.stock[S.at];
   while(k<n&&L()<cap&&S.gold>=pr(S.at,g)&&stk[g]>0){const p=pr(S.at,g);S.gold-=p;c+=p;S.inv[g]++;stk[g]--;k++;d[g]=Math.min(1.35,d[g]+CF.impact)}
@@ -1940,7 +2022,9 @@ function buy(g,n){
   save();render();
 }
 function sell(g,n){
-  if(S.trip)return;if(n<0)n=S.inv[g];
+  if(S.trip)return;
+  if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap satışı yasaktır.","bad");beep(260,.15);return}
+  if(n<0)n=S.inv[g];
   let k=0,r=0;const d=S.dr[S.at],sm=!!S.smug,caught=sm&&Math.random()<smugRisk(S.at);
   ensureStock();const stk=S.stock[S.at];while(k<n&&S.inv[g]>0){const p=sm?Math.floor(sp(S.at,g)/(1-tax(S.at,g))):sp(S.at,g);if(!caught){S.gold+=p;stk[g]=Math.min(cityMaxStock(S.at,g)+10,stk[g]+1)}r+=p;S.inv[g]--;k++;if(!caught){S.vol[S.at]=(S.vol[S.at]||0)+1;S.rep=(S.rep||0)+.1;d[g]=Math.max(.7,d[g]-CF.impact)}}
   if(!k)setLog("Satacak mal yok.","warn");
@@ -2065,7 +2149,7 @@ function calcMarketProfits(){
   let totalGain=0,totalQty=0,items=[];
   const sm=!!S.smug;
   G.forEach((g,i)=>{
-    if(S.inv[i]<=0)return;
+    if(S.inv[i]<=0||(isAlcohol(i)&&isMuslimCity(S.at)))return;
     const u=sm?Math.floor(sp(S.at,i)/(1-tax(S.at,i))):sp(S.at,i);
     const diff=u-S.avg[i];
     if(diff>0){totalGain+=Math.round(diff*S.inv[i]);totalQty+=S.inv[i];items.push(i)}
@@ -2176,7 +2260,7 @@ function tellalBest(){
       if(ci===S.at)return;
       let gSum=0,topG=-1,topU=0;
       S.inv.forEach((q,gi)=>{
-        if(q<=0)return;
+        if(q<=0||(isAlcohol(gi)&&isMuslimCity(ci)))return;
         const sn=(S.seen||{})[ci+"-"+gi];
         if(!sn)return;
         const diff=sn.p-S.avg[gi];
@@ -2190,12 +2274,13 @@ function tellalBest(){
   // 2) Boş yer ve nakit varsa buradan ucuz mal alıp bilinen pahalı şehre götürme
   if(capFree>0&&S.gold>=30){
     G.forEach((g,gi)=>{
+      if(isAlcohol(gi)&&(isMuslimCity(S.at)||!S.stock[S.at]||S.stock[S.at][gi]<=0))return;
       const buyP=pr(S.at,gi);
       if(buyP>S.gold)return;
-      const qty=Math.min(capFree,Math.floor(S.gold/buyP));
+      const qty=Math.min(capFree,Math.floor(S.gold/buyP),S.stock[S.at]?S.stock[S.at][gi]:0);
       if(qty<=0)return;
       C.forEach((c,ci)=>{
-        if(ci===S.at)return;
+        if(ci===S.at||(isAlcohol(gi)&&isMuslimCity(ci)))return;
         const sn=(S.seen||{})[ci+"-"+gi];
         if(!sn)return;
         const est=(sn.p-buyP)*qty;
@@ -2229,6 +2314,8 @@ function getSmartPlan(){
     baseMults:C.map(c=>c.m),
     basePrices:G.map(g=>g[2]),
     taxEstimate:tax(S.at),
+    alc:G.map((_,i)=>isAlcohol(i)),
+    mus:C.map((_,i)=>isMuslimCity(i)),
   });
 }
 function smartBuyBest(){
@@ -2484,7 +2571,7 @@ if(LAND_MQ)LAND_MQ.addEventListener("change",()=>{if(typeof tab!=="undefined"&&t
 
 let selRoad=null;
 function cityEcon(i){
-  const c=C[i],ord=G.map((g,k)=>[k,c.m[k]*(S.dr[i]?S.dr[i][k]:1)]).sort((a,b)=>a[1]-b[1]),gn=x=>G[x[0]][1]+G[x[0]][0];
+  const c=C[i],mus=isMuslimCity(i),ord=G.map((g,k)=>[k,c.m[k]*(S.dr[i]?S.dr[i][k]:1)]).filter(([k])=>!(mus&&isAlcohol(k))).sort((a,b)=>a[1]-b[1]),gn=x=>G[x[0]][1]+G[x[0]][0];
   const ad=ADJ[i]||[],avg=ad.length?ad.reduce((s,e)=>s+edgeRisk(i,e.to),0)/ad.length:.2;
   const sec=Math.max(0,Math.min(100,Math.round(100-avg*220))),vol=Math.round((S.vol||{})[i]||0);
   return `<div class="sh-econ"><b>Üretir:</b> ${ord.slice(0,3).map(gn).join(" ")}<br><b>Talep:</b> ${ord.slice(-3).reverse().map(gn).join(" ")}<br><b>Hacim:</b> ${vol} • <b>Güvenlik:</b> %${sec}</div>`;
@@ -2914,14 +3001,15 @@ function marketHtml(){
     const bd=[];
     if(Math.abs(pct)>=8)bd.push(`<span class="tag ${pct<0?"lo":"hi"}">${pct>0?"+":""}${pct}%</span>`);
     if(g[3])bd.push(`<span class="tag rare">Nadir</span>`);
+    if(isAlcohol(i)&&isMuslimCity(S.at))bd.push(`<span class="tag bad">🚫 Yasak</span>`);
     if(ordSet.has(i))bd.push(`<span class="tag">📜 Sipariş</span>`);
     if(wkG===i)bd.push(`<span class="tag">🚩 Sefer</span>`);
     const maxBuy=Math.max(0,Math.min(stQty,cap-L(),Math.floor(S.gold/Math.max(1,buyP))));
     rows+=`<div class="gd ${c}${S.inv[i]?" own":""}"><div class="gd-ico" aria-hidden="true">${g[1]}</div>
       <div class="gd-main"><div class="gd-name"><b>${g[0]}</b>${bd.join("")}</div></div>
-      <div class="gd-sub">Stok ${stQty} • Talep: <b>${demandLabel(r)}</b> • ${goodWeight(i)} kg${isPerishable(i)?" • ⏳":""}${S.inv[i]?` • Elde <b>${S.inv[i]}</b> (${diff>=0?"+":""}${diff})`:""}</div>
+      <div class="gd-sub">Stok ${stQty} • Talep: <b>${isAlcohol(i)&&isMuslimCity(S.at)?"Yok":demandLabel(r)}</b> • ${goodWeight(i)} kg${isPerishable(i)?" • ⏳":""}${S.inv[i]?` • Elde <b>${S.inv[i]}</b> (${diff>=0?"+":""}${diff})`:""}</div>
       <div class="gd-px"><div><small>AL</small><b>${buyP}</b></div><div class="s"><small>SAT</small><b>${sellP}</b>${sparkSvg(S.at,i)}</div></div>
-      <div class="gd-act"><button class="btn sm pri"${canBuy?"":" disabled"} onclick="buy(${i},1)" aria-label="${g[0]} al">Al</button><button class="btn sm ghost"${maxBuy>0?"":" disabled"} onclick="buy(${i},${Math.max(1,maxBuy)})" title="Alınabilecek tümünü al">Tümü</button>${S.inv[i]>0?`<button class="btn sm" onclick="sell(${i},1)" aria-label="${g[0]} sat">Sat</button>`:""}<button class="btn sm ghost" onclick="openQty(${i},${maxBuy})" aria-label="Miktar seç">${ic("filter")}</button></div></div>`;
+      <div class="gd-act"><button class="btn sm pri"${canBuy?"":" disabled"} onclick="buy(${i},1)" aria-label="${g[0]} al">Al</button><button class="btn sm ghost"${maxBuy>0?"":" disabled"} onclick="buy(${i},${Math.max(1,maxBuy)})" title="Alınabilecek tümünü al">Tümü</button>${S.inv[i]>0?`<button class="btn sm"${isAlcohol(i)&&isMuslimCity(S.at)?` disabled title="Müslüman ülkelerde yasak"`:""} onclick="sell(${i},1)" aria-label="${g[0]} sat">Sat</button>`:""}<button class="btn sm ghost" onclick="openQty(${i},${maxBuy})" aria-label="Miktar seç">${ic("filter")}</button></div></div>`;
   });
   main+=`<div class="gd-list">${rows||`<p class="key">Bu süzgece uyan mal bulunamadı.</p>`}</div>`;
 
@@ -3052,12 +3140,12 @@ function overlays(){
     const bq=Math.min(qtyVal,maxBuy),sq=Math.min(qtyVal,S.inv[i]);
     h+=`<div class="scrim" onclick="closeQty()"></div><div class="sheet qty" id="qtySheet" data-mb="${maxBuy}" role="dialog" aria-label="${g[0]} miktarı"><div class="sheet-grip"></div>
       <div class="qty-h"><span class="qty-ico">${g[1]}</span><div><b>${g[0]}</b> <span class="tag">${(G_META[i]||{}).rar||"Yaygın"}</span><small>Al ${buyP} • Sat ${sellP} • Stok ${stQty} • Elde ${S.inv[i]} • ${goodWeight(i)} kg${isPerishable(i)?" • Bozulabilir":""}</small></div><button class="sh-x" onclick="closeQty()" aria-label="Kapat">${ic("close")}</button></div>
-      <p class="key" style="margin:6px 0 8px;font-size:12px"><b>Üretim:</b> ${(G_META[i]||{}).orig||"-"}<br><b>Talep:</b> ${(G_META[i]||{}).dem||"-"}<br>${ENG[i]||""}</p>
+      <p class="key" style="margin:6px 0 8px;font-size:12px"><b>Üretim:</b> ${(G_META[i]||{}).orig||"-"}<br><b>Talep:</b> ${isAlcohol(i)&&isMuslimCity(S.at)?"Bu şehirde talep yok (yasak)":((G_META[i]||{}).dem||"-")}<br>${ENG[i]||""}</p>
       <div class="qty-n"><button class="btn sm" onclick="qtySet(qtyVal-1)">${ic("minus")}</button><b id="qtyN">${qtyVal}</b><span>adet</span><button class="btn sm" onclick="qtySet(qtyVal+1)">${ic("plus")}</button></div>
       <input id="qtyRange" type="range" min="1" max="${maxR}" value="${qtyVal}" oninput="qtyInput(this.value)" aria-label="Adet">
       <div class="qty-q">${[1,5,10,25].filter(n=>n<=maxR).map(n=>`<button class="btn sm ghost" onclick="qtySet(${n})">${n}</button>`).join("")}<button class="btn sm ghost" onclick="qtySet(${maxR})">En çok</button></div>
-      <div class="sheet-acts"><button class="btn pri"${maxBuy>0?"":" disabled"} id="qtyBuy" onclick="qtyDo('buy')">Al • ${fmt(bq*buyP)} 🪙</button>${S.inv[i]>0?`<button class="btn gold" id="qtySell" onclick="qtyDo('sell')">Sat • ${fmt(sq*sellP)} 🪙</button>`:""}</div>
-      <div class="sheet-acts two"><button class="btn sm ghost"${maxBuy>0?"":" disabled"} onclick="qtyDo('buyall')">Hepsini al</button>${S.inv[i]>0?`<button class="btn sm ghost" onclick="qtyDo('sellall')">Hepsini sat</button>`:""}</div></div>`;
+      ${isAlcohol(i)&&isMuslimCity(S.at)?`<p class="key" style="color:var(--bad);margin:4px 0">🚫 Müslüman ülkelerde alkol ve şarap satışı yasaktır.</p>`:""}<div class="sheet-acts"><button class="btn pri"${maxBuy>0?"":" disabled"} id="qtyBuy" onclick="qtyDo('buy')">Al • ${fmt(bq*buyP)} 🪙</button>${S.inv[i]>0?`<button class="btn gold" id="qtySell"${isAlcohol(i)&&isMuslimCity(S.at)?" disabled":""} onclick="qtyDo('sell')">Sat • ${fmt(sq*sellP)} 🪙</button>`:""}</div>
+      <div class="sheet-acts two"><button class="btn sm ghost"${maxBuy>0?"":" disabled"} onclick="qtyDo('buyall')">Hepsini al</button>${S.inv[i]>0?`<button class="btn sm ghost"${isAlcohol(i)&&isMuslimCity(S.at)?" disabled":""} onclick="qtyDo('sellall')">Hepsini sat</button>`:""}</div></div>`;
   }
   if(o._h!==h){o.innerHTML=h;o._h=h}
   o.classList.toggle("on",!!h);

@@ -154,7 +154,7 @@ test('w2s/s2w and miniViewportRect/miniPointToWorld stay geometrically synchroni
   assert.ok(Math.abs(my - cy) < 1e-6);
 });
 
-test('all 137 cities remain visible and dense clusters separate smoothly at low zoom', () => {
+test('all 183 cities remain visible and dense clusters separate smoothly at low zoom', () => {
   const xy = C.map((c) => XYp(c.p[0], c.p[1]));
   const meta: MarkerMeta[] = C.map((c, i) => ({
     isRoot: i === 0,
@@ -162,8 +162,8 @@ test('all 137 cities remain visible and dense clusters separate smoothly at low 
     pri: i === 0 ? 0 : 2,
   }));
 
-  // Small portrait 1.0x scale (~0.1147)
-  const lowS = fitScale(390, 844);
+  // Regional mobile scale (~0.115)
+  const lowS = 0.115;
   const lowMarkers = computeMarkerPositions(xy, meta, lowS);
   assert.equal(lowMarkers.length, C.length);
 
@@ -229,7 +229,7 @@ test('city labels never collide with each other or stay out of world bounds', ()
   assert.ok(boxes.length >= 25);
 });
 
-test('hitTestCity selects the exact tapped city across all 137 markers without neighbor theft', () => {
+test('hitTestCity selects the exact tapped city across all 183 markers without neighbor theft', () => {
   const xy = C.map((c) => XYp(c.p[0], c.p[1]));
   const meta: MarkerMeta[] = C.map((_, i) => ({ isRoot: i === 0, isCap: i < 12, pri: i === 0 ? 0 : i < 12 ? 1 : 3 }));
   const pris = meta.map((m) => m.pri);

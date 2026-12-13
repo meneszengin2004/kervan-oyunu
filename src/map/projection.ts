@@ -1,5 +1,5 @@
-export const MAP_W = 3400;
-export const MAP_H = 1960;
+export const MAP_W = 8240;
+export const MAP_H = 3330;
 
 export type LonLat = [number, number];
 export type WorldPoint = [number, number];
@@ -11,8 +11,8 @@ export function clamp(v: number, a: number, b: number): number {
 
 export function XYp(lon: number, lat: number): WorldPoint {
   return [
-    40 + ((lon - 19.2) / 59.0) * 3320,
-    40 + ((47.8 - lat) / 35.3) * 1880,
+    40 + ((lon + 10) / 145) * 8160,
+    40 + ((50 - lat) / 61) * 3250,
   ];
 }
 

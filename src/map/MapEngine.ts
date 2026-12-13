@@ -283,6 +283,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     ptrs: new Map<number, { x: number; y: number }>(),
     drag: null as any,
     pinch: null as any,
+    pz: null as any,
     vx: 0,
     vy: 0,
     inertia: 0,
@@ -412,17 +413,44 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       ['ANTAKYA', 34.95, 35.92, 'antioch'],
       ['GİRİT', 24.9, 34.55, 'venice'],
       ['ATİNA D.', 23.3, 37.15, 'athens'],
-      ['MOĞOL İMPARATORLUĞU', 70.5, 43.0, 'chagatai'],
-      ['DELHİ SULTANLIĞI', 74.3, 29.4, 'delhi'],
+      ['MOĞOL İMPARATORLUĞU', 97.0, 44.5, 'chagatai'],
+      ['DELHİ SULTANLIĞI', 79.0, 28.5, 'delhi'],
       ['GUCERAT', 71.4, 23.3, 'gujarat'],
-      ['RACİPUT', 77.0, 23.9, 'rajput'],
-      ['YADAVA (DEKKAN)', 76.2, 17.6, 'yadava'],
+      ['RACİPUT', 76.5, 23.9, 'rajput'],
+      ['YADAVA', 75.0, 18.2, 'yadava'],
+      ['KAKATİYA', 80.5, 18.5, 'kakatiya'],
+      ['TİBET', 89.5, 32.0, 'tibet'],
+      ['ÇOLA', 77.8, 11.5, 'chola'],
+      ['JİN HANEDANLIĞI', 113.5, 35.0, 'jin'],
+      ['GÜNEY SONG', 112.5, 28.0, 'song'],
+      ['KİLVA SULTANLIĞI', 38.0, -7.8, 'kilwa'],
+      ['MUVAHHİDLER', 3.0, 33.4, 'almohad'],
+      ['ENDÜLÜS', -4.2, 37.4, 'almohad'],
+      ['KASTİLYA', -4.2, 40.8, 'castile'],
+      ['PORTEKİZ', -8.2, 39.4, 'portugal'],
+      ['ARAGON', 0.4, 41.2, 'aragon'],
+      ['CENEVİZ', 8.2, 44.3, 'genoa'],
+      ['FLORANSA', 11.2, 43.4, 'florence'],
+      ['VENEDİK', 13.5, 45.1, 'venice'],
+      ['PAPALIK', 12.8, 42.3, 'papal'],
+      ['SİCİLYA', 15.2, 39.2, 'sicily'],
+      ['MACARİSTAN', 19.8, 47.0, 'hungary'],
+      ['BULGAR İMP.', 25.0, 43.2, 'bulgar'],
+      ['EPİRUS', 21.2, 40.2, 'epirus'],
     ].map(([t, lo, la, st]) => ({ t, p: XYp(lo as number, la as number), st }));
     g.seaLbl = [
       ['K A R A D E N İ Z', 33.2, 43.4, 0],
       ['A K D E N İ Z', 30.2, 34.45, 0],
       ['H A Z A R', 51.2, 41.6, 0],
-      ['E G E  D E N İ Z İ', 25.3, 38.4, -90],
+      ['ADALAR DENİZİ', 25.15, 37.85, -72],
+      ['B A H R - İ   Z E N C', 52.0, -3.5, 0],
+      ['H İ N T   O K Y A N U S U', 64.0, 6.0, 0],
+      ['B E N G A L   K Ö R F E Z İ', 88.0, 14.0, 0],
+      ['G Ü N E Y   Ç İ N   D E N İ Z İ', 114.0, 15.0, 0],
+      ['D O Ğ U   Ç İ N   D E N İ Z İ', 126.0, 28.0, 0],
+      ['B Ü Y Ü K   O K Y A N U S', 132.0, 12.0, 0],
+      ['BATI AKDENİZ', 4.8, 39.3, 0],
+      ['ATLAS OKYANUSU', -9.4, 34.2, -80],
     ].map(([t, lo, la, rot]) => ({ t, p: XYp(lo as number, la as number), rot }));
     g.lakeLbl = [
       ['Aral Gölü', 59.8, 45.3],
@@ -1240,13 +1268,16 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
 
-    const sfs = clamp(s * 62, 11, 30);
-    ctx.font = `italic 400 ${sfs}px Cardo,Georgia,serif`;
     ctx.fillStyle = P.seaLbl;
     for (const l of g.seaLbl) {
       const X = vx(l.p[0]);
       const Y = vy(l.p[1]);
       if (X < -200 || X > W + 200 || Y < -200 || Y > H + 200) continue;
+      const sfs =
+        l.t === 'ADALAR DENİZİ' || l.t === 'BATI AKDENİZ' || l.t === 'ATLAS OKYANUSU'
+          ? clamp(s * 38, 9, 17)
+          : clamp(s * 62, 11, 30);
+      ctx.font = `italic 400 ${sfs}px Cardo,Georgia,serif`;
       ctx.save();
       ctx.translate(X, Y);
       if (l.rot) ctx.rotate(l.rot * DEG);
@@ -2075,7 +2106,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
   }
 
   const isMoving = () =>
-    !!(E.drag || E.pinch || E.inertia || E.fly || performance.now() - E.wheelT < 180);
+    !!(E.drag || E.pinch || E.inertia || E.fly || E.pz || performance.now() - E.wheelT < 180);
 
   function onViewChange() {
     const zl = document.getElementById('mapZoomLbl');
@@ -2086,17 +2117,43 @@ export function createMapEngine(deps: MapRuntimeDeps) {
   }
 
   function stepAnims(ts: number) {
+    if (E.pinch) {
+      const p = E.pinch;
+      const cur = deps.getMapZoom();
+      let next = cur + (p.zt - cur) * 0.38;
+      if (Math.abs(p.zt - next) < 0.002) next = p.zt;
+      deps.setMapZoom(next);
+      const s = scale();
+      deps.setMapCenter([p.wp[0] - (p.mx - E.W / 2) / s, p.wp[1] - (p.my - E.H / 2) / s]);
+      clampViewCenter();
+      onViewChange();
+      if (Math.abs(p.zt - next) > 0.002) request();
+    }
+    if (E.pz) {
+      const p = E.pz;
+      const cur = deps.getMapZoom();
+      let next = cur + (p.zt - cur) * 0.32;
+      if (Math.abs(p.zt - next) < 0.002) {
+        next = p.zt;
+        E.pz = null;
+      }
+      deps.setMapZoom(next);
+      const s = scale();
+      deps.setMapCenter([p.wp[0] - (p.x - E.W / 2) / s, p.wp[1] - (p.y - E.H / 2) / s]);
+      clampViewCenter();
+      onViewChange();
+    }
     if (E.inertia) {
       const dt = Math.min(40, ts - (E.inertiaT || ts));
       E.inertiaT = ts;
-      const f = Math.pow(0.0016, dt / 1000);
+      const f = Math.exp(-dt / 260);
       E.vx *= f;
       E.vy *= f;
       const s = scale();
       const c = deps.getMapCenter();
       deps.setMapCenter([c[0] - (E.vx * dt) / s, c[1] - (E.vy * dt) / s]);
       clampViewCenter();
-      if (Math.hypot(E.vx, E.vy) < 0.02) E.inertia = 0;
+      if (Math.hypot(E.vx, E.vy) < 0.015) E.inertia = 0;
       onViewChange();
     }
     if (E.fly) {
@@ -2282,9 +2339,11 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         // ignore
       }
       const [x, y] = pos(e);
+      if (E.ptrs.size >= 2 && !E.ptrs.has(e.pointerId)) E.ptrs.clear();
       E.ptrs.set(e.pointerId, { x, y });
       E.inertia = 0;
       E.fly = null;
+      E.pz = null;
       E.moved = false;
       if (E.ptrs.size === 1) {
         E.drag = { x, y, t: performance.now(), sx: x, sy: y, lx: x, ly: y, lt: performance.now() };
@@ -2297,8 +2356,12 @@ export function createMapEngine(deps: MapRuntimeDeps) {
           d0: Math.hypot(a.x - b.x, a.y - b.y) || 1,
           z0: deps.getMapZoom(),
           wp: s2wNow(mx, my),
+          mx,
+          my,
+          zt: deps.getMapZoom(),
         };
         E.drag = null;
+        E.vx = E.vy = 0;
         E.moved = true;
       }
       request();
@@ -2327,11 +2390,9 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
         const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-        deps.setMapZoom(clamp((E.pinch.z0 * d) / E.pinch.d0, zMin(), ZMAX));
-        const s = scale();
-        deps.setMapCenter([E.pinch.wp[0] - (mx - E.W / 2) / s, E.pinch.wp[1] - (my - E.H / 2) / s]);
-        clampViewCenter();
-        onViewChange();
+        E.pinch.zt = clamp((E.pinch.z0 * d) / E.pinch.d0, zMin(), ZMAX);
+        E.pinch.mx = mx;
+        E.pinch.my = my;
         request();
         return;
       }
@@ -2340,7 +2401,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       const dx = x - d.lx;
       const dy = y - d.ly;
       const tn = performance.now();
-      if (!E.moved && Math.hypot(x - d.sx, y - d.sy) > 7) {
+      if (!E.moved && Math.hypot(x - d.sx, y - d.sy) > 6) {
         E.moved = true;
         E.hoverCity = null;
         E.hoverRoad = null;
@@ -2351,8 +2412,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         deps.setMapCenter([c[0] - dx / s, c[1] - dy / s]);
         clampViewCenter();
         const dtm = Math.max(1, tn - d.lt);
-        E.vx = E.vx * 0.6 + (dx / dtm) * 0.4;
-        E.vy = E.vy * 0.6 + (dy / dtm) * 0.4;
+        E.vx = E.vx * 0.45 + (dx / dtm) * 0.55;
+        E.vy = E.vy * 0.45 + (dy / dtm) * 0.55;
         d.lx = x;
         d.ly = y;
         d.lt = tn;
@@ -2377,6 +2438,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       if (E.pinch) {
         if (E.ptrs.size < 2) {
           E.pinch = null;
+          E.vx = E.vy = 0;
           if (E.ptrs.size === 1) {
             const [p] = [...E.ptrs.values()];
             E.drag = {
@@ -2405,8 +2467,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         d &&
         E.moved &&
         e.type === 'pointerup' &&
-        performance.now() - d.lt < 90 &&
-        Math.hypot(E.vx, E.vy) > 0.15
+        performance.now() - d.lt < 120 &&
+        Math.hypot(E.vx, E.vy) > 0.05
       ) {
         E.inertia = 1;
         E.inertiaT = performance.now();
@@ -2416,19 +2478,17 @@ export function createMapEngine(deps: MapRuntimeDeps) {
 
     el.onpointerup = end;
     el.onpointercancel = end;
+    el.onlostpointercapture = end;
     el.onwheel = (e: WheelEvent) => {
       e.preventDefault();
       E.wheelT = performance.now();
       E.inertia = 0;
       E.fly = null;
       const [x, y] = pos(e);
-      const z1 = clamp(deps.getMapZoom() * Math.exp(-e.deltaY * 0.0016), zMin(), ZMAX);
-      const wp = s2wNow(x, y);
-      deps.setMapZoom(z1);
-      const s = scale();
-      deps.setMapCenter([wp[0] - (x - E.W / 2) / s, wp[1] - (y - E.H / 2) / s]);
-      clampViewCenter();
-      onViewChange();
+      const zBase = E.pz ? E.pz.zt : deps.getMapZoom();
+      const zt = clamp(zBase * Math.exp(-e.deltaY * 0.0016), zMin(), ZMAX);
+      const wp = E.pz && Math.hypot(E.pz.x - x, E.pz.y - y) < 12 ? E.pz.wp : s2wNow(x, y);
+      E.pz = { zt, wp, x, y };
       request();
     };
     el.ondblclick = (e: MouseEvent) => {

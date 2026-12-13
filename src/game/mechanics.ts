@@ -27,6 +27,8 @@ export interface SmartCargoParams {
   baseMults: number[][];
   basePrices: number[];
   taxEstimate?: number;
+  alc?: boolean[];
+  mus?: boolean[];
 }
 
 export function computeSmartCargoPlan(params: SmartCargoParams): SmartCargoPlan | null {
@@ -42,6 +44,8 @@ export function computeSmartCargoPlan(params: SmartCargoParams): SmartCargoPlan 
     baseMults,
     basePrices,
     taxEstimate = 0.08,
+    alc: alcArr,
+    mus: musArr,
   } = params;
 
   if (freeCap <= 0 || gold <= 0) return null;
@@ -57,7 +61,7 @@ export function computeSmartCargoPlan(params: SmartCargoParams): SmartCargoPlan 
     if (qty <= 0) continue;
 
     for (let ci = 0; ci < cityCount; ci++) {
-      if (ci === at) continue;
+      if (ci === at || (alcArr && alcArr[gi] && musArr && musArr[ci])) continue;
       const sn = seen[`${ci}-${gi}`];
       let unitSell = sn ? sn.p : 0;
       let usedEstimate = false;
@@ -219,8 +223,10 @@ export function buildCargoManifest(params: {
   localSellPrices: number[];
   cityCount: number;
   seen: Record<string, SeenEntry | undefined>;
+  alc?: boolean[];
+  mus?: boolean[];
 }): CargoManifestEntry[] {
-  const { at, inv, avg, localSellPrices, cityCount, seen } = params;
+  const { at, inv, avg, localSellPrices, cityCount, seen, alc: alcArr, mus: musArr } = params;
   const rows: CargoManifestEntry[] = [];
 
   for (let gi = 0; gi < inv.length; gi++) {
@@ -233,7 +239,7 @@ export function buildCargoManifest(params: {
     let bestCityIdx: number | null = null;
     let bestSell = localSell;
     for (let ci = 0; ci < cityCount; ci++) {
-      if (ci === at) continue;
+      if (ci === at || (alcArr && alcArr[gi] && musArr && musArr[ci])) continue;
       const sn = seen[`${ci}-${gi}`];
       if (sn && sn.p > bestSell) {
         bestSell = sn.p;
