@@ -437,6 +437,10 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       ['MACARİSTAN', 19.8, 47.0, 'hungary'],
       ['BULGAR İMP.', 25.0, 43.2, 'bulgar'],
       ['EPİRUS', 21.2, 40.2, 'epirus'],
+      ['SIRBİSTAN', 20.1, 43.3, 'serbia'],
+      ['BOSNA', 17.9, 43.8, 'bosnia'],
+      ['AHAYA', 22.1, 37.3, 'achaea'],
+      ['RAGUSA', 17.9, 42.6, 'ragusa'],
     ].map(([t, lo, la, st]) => ({ t, p: XYp(lo as number, la as number), st }));
     g.seaLbl = [
       ['K A R A D E N İ Z', 33.2, 43.4, 0],
