@@ -1,4 +1,3 @@
-// @ts-nocheck
 /** Economy report and player statistics screen templates. */
 export function createAnalyticsViews(readDeps) {
   return {
@@ -15,7 +14,7 @@ export function createAnalyticsViews(readDeps) {
   const topCities=cityPower.slice(0,6),maxSc=Math.max(1,topCities[0]?.score||1);
 
   // Scarcity & surplus regions
-  const scarcities=[],surpluses=[];
+  const scarcities:Array<{ci:number;n:string;sc:number}>=[],surpluses:Array<{ci:number;n:string;spCnt:number}>=[];
   for(let ci=0;ci<C.length;ci++){
     let sc=0,spCnt=0;
     for(let gi=0;gi<G.length;gi++){
@@ -81,7 +80,7 @@ export function createAnalyticsViews(readDeps) {
   const visStates=Object.keys(S.vs||{}).length;
   const totalStates=Object.keys(STATES).length;
   const cityPct=Math.min(100,Math.round(seenCities/C.length*100));
-  const topVol=Object.entries(S.vol||{}).filter(([,q])=>q>0).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  const topVol=Object.entries(S.vol||{}).filter(([,q])=>Number(q)>0).sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,4);
   const kpiHtml=`<h3>Tüccar Karnesi</h3>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 14px 10px">
     <div class="card slj-card" style="margin:0;padding:10px 12px">${seljukStarSvg("#d4a22c")}<small style="color:var(--mut);display:block">Net Varlık</small><b style="font-size:16px;color:var(--gold)">${nw().toLocaleString("tr-TR")} 🪙</b><small style="display:block;color:var(--mut)">Nakit: ${S.gold.toLocaleString("tr-TR")} • Yük: ${v.toLocaleString("tr-TR")}</small></div>

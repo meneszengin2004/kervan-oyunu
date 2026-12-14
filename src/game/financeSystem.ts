@@ -1,12 +1,12 @@
-// @ts-nocheck
+import type { FinanceDependencies, GameState } from "./types.ts";
 import { MUSLIM_ST } from "./goods.ts";
 
 /** Credit, diplomacy, waqf and informal lending actions and panels. */
-export function createFinanceSystem(deps) {
+export function createFinanceSystem(deps: FinanceDependencies) {
   const { getState } = deps;
-  const S = new Proxy({}, {
-    get: (_target, key) => getState()?.[key],
-    set: (_target, key, value) => { getState()[key] = value; return true; },
+  const S = new Proxy({} as GameState, {
+    get: (_target, key) => Reflect.get(getState(), key),
+    set: (_target, key, value) => Reflect.set(getState(), key, value),
   });
   const { C, G, STATES, TAXS, ctDg, taxSt, rl, beep, save, render, setLog, day, nw, TY, rnd } = deps;
 const dipV=k=>Math.floor((S.dip||{})[k]||0);
@@ -46,7 +46,7 @@ function loanPay(x){
   save();render();
 }
 function haciz(){
-  const a=S.loan.a,pay=Math.min(S.gold,a);S.gold-=pay;let rest=a-pay;
+  const L0=S.loan;if(!L0)return;const a=L0.a,pay=Math.min(S.gold,a);S.gold-=pay;let rest=a-pay;
   G.forEach((g,i)=>{if(rest>0&&S.inv[i]>0){const u=g[2]*.8,take=Math.min(S.inv[i],Math.ceil(rest/u));S.inv[i]-=take;rest-=take*u;if(!S.inv[i])S.avg[i]=0}});
   S.loan=null;S.noLoan=day()+16;S.rep=Math.max(0,(S.rep||0)-10);
   setLog("🔨 Sarraf haczi: borç kapatıldı, altınına ve mallarına el kondu. 16 gün kredi alamazsın.","bad");
@@ -108,7 +108,7 @@ function tefRaid(){
   const takeG=Math.min(S.gold,rem);S.gold-=takeG;rem-=takeG;
   G.forEach((g,i)=>{if(rem>0&&S.inv[i]>0){const u=g[2]*.75,tk=Math.min(S.inv[i],Math.ceil(rem/u));S.inv[i]-=tk;rem-=tk*u;if(!S.inv[i])S.avg[i]=0}});
   let lostAsset="";
-  if(rem>0&&S.cv.length>0){const c=S.cv.pop();rem-=Math.min(rem,(TY[c.y]||TY[0]).pr);lostAsset=" 1 kervanına";}
+  if(rem>0&&S.cv.length>0){const c=S.cv.pop();if(c){rem-=Math.min(rem,(TY[c.y]||TY[0]).pr);lostAsset=" 1 kervanına";}}
   if(rem>0&&S.ws.length>0){S.ws.pop();lostAsset+=" 1 atölyene";}
   S.tef=null;
   S.rep=Math.max(0,(S.rep||0)-15);

@@ -1,4 +1,3 @@
-// @ts-nocheck
 /** Dynasty, settings and achievement view templates. */
 export function createProfileViews(readDeps) {
   return {

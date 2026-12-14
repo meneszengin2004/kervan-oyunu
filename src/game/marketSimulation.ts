@@ -1,12 +1,12 @@
-// @ts-nocheck
+import type { GameState, MarketSimulationDependencies } from "./types.ts";
 import { rollWorldEconEvent, stepTradeNetwork } from "./economy.ts";
 
 /** City inventory and incremental market simulation. */
-export function createMarketSimulation(deps) {
+export function createMarketSimulation(deps: MarketSimulationDependencies) {
   const { getState } = deps;
-  const S = new Proxy({}, {
-    get: (_target, key) => getState()?.[key],
-    set: (_target, key, value) => { getState()[key] = value; return true; },
+  const S = new Proxy({} as GameState, {
+    get: (_target, key) => Reflect.get(getState(), key),
+    set: (_target, key, value) => Reflect.set(getState(), key, value),
   });
   const {
     C,G,PORTS,PORTS_SET,ADJ,isAlcohol,isMuslimCity,ALCOHOL_SET,
@@ -106,7 +106,7 @@ function agentDailyTick(){
 }
 function step(){
   ensureStock();
-  const affected=new Set([S.at]);
+  const affected=new Set<number>([S.at]);
   (ADJ[S.at]||[]).forEach(e=>affected.add(e.to));
   (S.agents||[]).forEach(a=>affected.add(a.c));
   (S.worldEv||[]).forEach(e=>{if(e.city!=null)affected.add(e.city);});
@@ -140,7 +140,7 @@ function step(){
     }
     S.tenders=(S.tenders||[]).filter(t=>t&&t.untilDay>=d);
     if(S.tenders.length<2&&Math.random()<0.35){
-      const crisisCities=[];
+      const crisisCities:number[]=[];
       (S.worldEv||[]).forEach(e=>{if(e.city!=null&&(e.kind==="siege"||e.kind==="blockade"))crisisCities.push(e.city)});
       if(!crisisCities.length){
         for(let i=0;i<C.length;i++)if(warAt(i))crisisCities.push(i);

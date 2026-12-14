@@ -34,6 +34,10 @@ export default defineConfig(() => {
       },
     },
     build: {
+      // The single-file export intentionally inlines the full game and geographic data.
+      // Keep the normal split-build warning at Vite's default, but set a realistic limit
+      // for the standalone target where splitting would create extra files.
+      chunkSizeWarningLimit: process.env.KERVAN_STANDALONE === '1' ? 900 : 500,
       rolldownOptions: {
         output: {
           codeSplitting: process.env.KERVAN_STANDALONE === '1' ? false : {

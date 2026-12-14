@@ -1,4 +1,3 @@
-// @ts-nocheck
 /** Map shell, city cards and route details. State stays owned by runtime. */
 export function createMapUI(readDeps) {
   const MAP_MODES=[
@@ -58,7 +57,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   show(app){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
-      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
@@ -76,7 +75,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   mount(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
-      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
@@ -96,7 +95,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   unmount(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
-      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
@@ -106,14 +105,14 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   syncHud(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
-      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
 
-    const $$=id=>document.getElementById(id);
-    document.querySelectorAll("#mxModes .mx-chip[data-mv]").forEach(b=>b.classList.toggle("on",+b.dataset.mv===mapGood));
-    const gs=$$("mxGood");if(gs){gs.value=mapGood>=0?String(mapGood):"-1";gs.parentElement.classList.toggle("on",mapGood>=0)}
+    const $$=(id:string)=>document.getElementById(id);
+    document.querySelectorAll<HTMLElement>("#mxModes .mx-chip[data-mv]").forEach(b=>b.classList.toggle("on",+(b.dataset.mv??"-1")===mapGood));
+    const gs=$$("mxGood") as HTMLSelectElement | null;if(gs){gs.value=mapGood>=0?String(mapGood):"-1";gs.parentElement?.classList.toggle("on",mapGood>=0)}
     const sh=$$("mapShell");if(sh)sh.classList.toggle("fs",!!mapFull);
     const fb=$$("mxFull");if(fb){fb.innerHTML=ic(mapFull?"fullx":"full");fb.setAttribute("aria-label",mapFull?"Tam ekrandan çık":"Tam ekran")}
     const mb=$$("mxMiniBtn");if(mb)mb.classList.toggle("on",showMinimap);
@@ -131,7 +130,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   legendHtml(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
-      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
@@ -152,20 +151,20 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   refresh(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
-      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
 
     const sheet=document.getElementById("mxSheet");
-    if(sheet){const h=this.sheetHtml();if(sheet._h!==h){sheet.innerHTML=h;sheet._h=h}sheet.classList.toggle("open",!!h);const w=document.getElementById("mapWrap");if(w)w.classList.toggle("has-sheet",!!h)}
+    if(sheet){const mapSheet=sheet as HTMLElement & {_h?:string};const h=this.sheetHtml();if(mapSheet._h!==h){mapSheet.innerHTML=h;mapSheet._h=h}mapSheet.classList.toggle("open",!!h);const w=document.getElementById("mapWrap");if(w)w.classList.toggle("has-sheet",!!h)}
     MapEng.sync();
   },
 
   sheetHtml(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
-      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
@@ -191,7 +190,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   roadCard(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
-      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
@@ -202,7 +201,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
     const main=typeof SILK!=="undefined"&&SILK.includes(C[a].n)&&SILK.includes(C[b].n);
     const kind=sea?"Deniz yolu":(main?"İpek Yolu ana hattı":"Kara yolu");
     const tr=t.z?t.z[0]+(t.z[5]>1.02?" (yavaş)":t.z[5]<.98?" (hızlı)":""):(sea?"Açık deniz":"Açık arazi");
-    const stat=(l,v,cl)=>`<div class="sh-stat ${cl||""}"><small>${l}</small><b>${v}</b></div>`;
+    const stat=(l:string,v:string|number,cl="")=>`<div class="sh-stat ${cl}"><small>${l}</small><b>${v}</b></div>`;
     return `<div class="sh-city"><div class="sh-head"><div class="sh-title"><b>${C[a].n} ⇄ ${C[b].n}</b></div><button class="sh-x" onclick="selRoad=null;mapUI.refresh()" aria-label="Kapat">${ic("close")}</button></div>
       <div class="sh-sub">${kind} • ${tr}${t.pass?` • ${t.pass[0]}`:""}</div>
       <div class="sh-stats">${stat("Mesafe",k+" km")}${stat("Süre",secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Han",han+" seviye")}</div>
@@ -213,7 +212,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   cityCard(i,noTravel){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
-      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
@@ -265,7 +264,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       ?`<div class="sh-lead"><div><b>🛒 Buradan Alıp Götür:</b> ${arb.bestBuyLead.qty} ${G[arb.bestBuyLead.goodIdx][0]} (${arb.bestBuyLead.unitBuy} → ${arb.bestBuyLead.targetSell} 🪙, <b class="pos">+${fmt(arb.bestBuyLead.totalProfit)} 🪙</b>)</div>${noTravel?`<button class="btn sm pri" disabled title="Sefer sürerken alım yapılamaz">Yükle &amp; Git</button>`:`<button class="btn sm pri" onclick="buyAndGo(${i},${arb.bestBuyLead.goodIdx},${arb.bestBuyLead.qty})">Yükle &amp; Git</button>`}</div>`
       :(fresh.known?`<div class="sh-arb-block">Bu şehir için kârlı alış arbitrajı görünmüyor.</div>`:"");
     const arbSection=`<div class="sh-arb">${sellBlock}${lossBlock}${buyBlock}</div>`;
-    const stat=(l,v,cl)=>`<div class="sh-stat ${cl||""}"><small>${l}</small><b>${v}</b></div>`;
+    const stat=(l:string,v:string|number,cl="")=>`<div class="sh-stat ${cl}"><small>${l}</small><b>${v}</b></div>`;
     return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}
       <div class="sh-stats">${stat("Süre",rt.secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Yol",rt.hasSea?"Deniz+kara":"Kara")}${stat("Durak",rt.path.length-2<=0?"doğrudan":(rt.path.length-2)+" şehir")}${countCorridorEdges(rt.path,S.ks||[])?stat("Koridor",countCorridorEdges(rt.path,S.ks||[])+" hat","pos"):""}</div>
       ${rt.path.length>2?`<div class="sh-route">${rt.path.map(k=>cityDisplayName(C[k].n)).join(" → ")}</div>`:""}
