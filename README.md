@@ -31,19 +31,23 @@ Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 ## Kod düzeni
 
 - `src/App.tsx`: uygulama başlangıç bileşeni.
-- `src/game/runtime.ts`: mevcut oyun akışını ve ekranları bir araya getiren runtime.
+- `src/game/runtime.ts`: uygulama başlangıcı, ekran geçişleri ve eski UI eylemleri için geçiş orkestratörü.
 - `src/game/mechanics.ts` ve `src/game/economy.ts`: saf oyun kuralları ve ekonomi hesapları.
 - `src/game/saveValidation.ts`: kayıt zarfı doğrulaması, şema sürümü geçişi ve pazar geçmişi temizliği.
 - `src/game/saveScheduler.ts`: ardışık kayıt yazımlarını birleştiren gecikmeli kalıcılık yardımcısı.
 - `src/game/tradeAnalysis.ts`: bilinen pazar fiyatlarıyla mesafe başına kâr fırsatını sıralayan saf analiz.
 - `src/game/routing.ts`: kara ve deniz yolculuklarının kullandığı ortak, doğrulamalı en kısa rota çekirdeği.
+- `src/game/investments.ts`: ikta, liman, ambar ve ticari mülk işlemleri ile panelleri.
+- `src/game/fleetSimulation.ts`: gemi rotası planlama, varış simülasyonu, filo eylemleri ve filo paneli.
+- `src/game/financeSystem.ts`: diplomasi, sarraf kredisi, tefeci, vakıf ve bunların panelleri.
+- `src/game/tradeActions.ts`: mal alım/satım ve sefer başlatma işlemleri.
 - `src/game/html.ts`: HTML metin/öznitelik bağlamında kullanılacak metin kaçışı.
 - `src/game/simulationClock.ts`: gecikme sonrası sabit adımlı simülasyonu zaman kaybetmeden parçalı ilerletme.
 - `src/game/goods.ts`: ürün ağırlıkları, bozulma, nadirlik, alkol kısıtları ve pazar metadata'sı.
 - `src/map/`: projeksiyon, harita çizimi, etiket yerleşimi ve hit-test kodu.
 - `public/KERVAN-v45-HARITA-DUZELTILMIS.html`: `npm run build:html` ile üretilen tek dosyalı dağıtım.
 
-Runtime hâlâ ana oyun orkestratörüdür. Yeni sistemleri eklerken kuralları saf `game/` modüllerine ve arayüz davranışlarını ayrı UI modüllerine taşımak tercih edilir.
+Runtime hâlâ ana oyun orkestratörü ve legacy UI katmanıdır. Kayıt, rota, yatırım, filo, finans ve temel ticaret eylemleri ayrılmıştır; pazar karar panelleri ve kalan ekran şablonları da aynı bağımlılık sınırlarına taşınmalıdır.
 
 ## İlk oyun döngüsü
 
