@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "node scripts/clean.mjs",
     "lint": "tsc --noEmit",
-    "test": "tsx src/game/mechanics.test.ts && tsx src/game/economy.test.ts && tsx src/map/map.test.ts"
+    "test": "tsx src/game/mechanics.test.ts && tsx src/game/economy.test.ts && tsx src/game/saveValidation.test.ts && tsx src/map/map.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
