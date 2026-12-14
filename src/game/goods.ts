@@ -1,0 +1,94 @@
+import { C, G, G_CATS } from "./geoData.ts";
+
+type GoodRow = readonly [name: string, icon: string, basePrice: number, rare?: number];
+type GoodCategory = { id: string; g: Set<number> | null };
+export interface GoodMeta {
+  w: number;
+  perish: 0 | 1;
+  rar: string;
+  orig: string;
+  dem: string;
+}
+
+const goods = G as unknown as GoodRow[];
+const categories = G_CATS as GoodCategory[];
+
+// Medieval trade data used by inventory, market, and cargo UI.
+const weightByGood: Record<number, number> = {
+  0:1.2,1:0.5,2:0.4,3:1.8,4:1.2,5:1.0,6:0.9,7:1.0,8:1.4,9:1.0,
+  10:1.1,11:0.2,12:0.3,13:0.6,14:1.1,15:1.3,16:0.8,17:0.9,18:0.3,19:0.9,
+  20:1.2,21:1.1,22:0.4,23:0.5,24:1.8,25:1.4,26:0.7,27:0.2,28:2.2,29:0.2,
+  30:0.9,31:0.8,32:0.5,33:1.0,34:0.9,35:0.8,36:0.8,37:2.4,38:2.8,39:1.6,
+  40:1.5,41:1.0,42:0.9,43:1.0,44:0.8,45:0.7,46:0.6,47:1.3,48:2.2,
+  49:1.0,50:1.0,51:1.0,52:1.0,53:1.0,54:0.9,55:0.8,56:1.2,57:1.0,
+  58:2.5,59:0.9,60:1.0,61:0.8,62:1.1,
+  63:0.9,64:0.8,65:1.1,66:1.2,67:0.8,68:0.6,
+  69:2.2,70:1.6,71:1.4,
+  72:0.4,73:0.4,74:0.3,75:0.5,76:0.4,77:0.5,78:0.4,
+  79:1.5,80:0.2,81:0.5,
+  82:1.6,83:0.7,84:1.5,85:0.5,86:0.5,87:1.0,88:0.9,89:1.1,90:1.0,91:1.0,
+};
+const perishableGoods = new Set([6,9,17,37,38,39,40,43,53,57,62,86,88]);
+const originByCategory: Record<string, string> = {
+  food:"Anadolu, Mısır ve Mezopotamya ovaları",
+  liv:"Türkmen yaylaları, Bozkır ve Gürcistan",
+  tex:"Konya, Kayseri, Çukurova, Şam ve Gucerat",
+  raw:"Erzincan, Toroslar, Karadeniz ve Bakü",
+  sp:"Hindistan, Yemen, Suriye ve Baharat Yolu",
+  lux:"Semerkant, Bağdat, Şam, Hint ve İpek Yolu",
+};
+const demandByCategory: Record<string, string> = {
+  food:"Büyük şehirler, çöl vahaları ve kuşatma bölgeleri",
+  liv:"Liman şehirleri, saray merkezleri ve adalar",
+  tex:"Venedik, Balkanlar, İstanbul ve kuzey pazarları",
+  raw:"Zanaat atölyeleri, tersaneler ve kaleler",
+  sp:"Anadolu, Bizans, Macaristan ve Akdeniz limanları",
+  lux:"Saray başkentleri, Venedik ve zengin ticaret merkezleri",
+};
+const alcoholOrigins: Record<number, string> = {
+  20:"Kıbrıs (Nikosia) bağları",
+  87:"İznik, Trabzon, Epir ve Akdeniz bağları",
+  88:"Deşt-i Kıpçak bozkırları",
+  89:"Macaristan, Bulgaristan, Gürcistan ve Kilikya",
+  90:"Macaristan, Bulgaristan, Gürcistan ve Habeşistan",
+  91:"Gucerat ve Yadava (Hindu) kıyıları",
+};
+const alcoholDemand: Record<number, string> = {
+  20:"Venedik, Konstantinopolis ve saray ziyafetleri (Müslüman ülkelerde yasak)",
+  87:"Bizans, Venedik ve Hristiyan limanları (Müslüman ülkelerde yasak)",
+  88:"Kıpçak obaları ve kuzey pazarları (Müslüman ülkelerde yasak)",
+  89:"Hristiyan hanları ve Balkan şehirleri (Müslüman ülkelerde yasak)",
+  90:"Avrupa sarayları ve manastırlar (Müslüman ülkelerde yasak)",
+  91:"Hint limanları ve Hristiyan merkezleri (Müslüman ülkelerde yasak)",
+};
+
+export const G_META: GoodMeta[] = goods.map((good, index) => {
+  const category = categories.find((entry) => entry.g?.has(index))?.id ?? "raw";
+  return {
+    w: weightByGood[index] || 1,
+    perish: perishableGoods.has(index) ? 1 : 0,
+    rar: index === 20 ? "Aşırı Nadir" : good[3] ? (good[2] >= 400 ? "Çok Nadir" : "Nadir") : (good[2] >= 120 ? "Bölgesel" : "Yaygın"),
+    orig: alcoholOrigins[index] || originByCategory[category] || "Bölgesel üretim",
+    dem: alcoholDemand[index] || demandByCategory[category] || "Genel pazar talebi",
+  };
+});
+
+export const ALCOHOL_SET = new Set([20, 87, 88, 89, 90, 91]);
+export const MUSLIM_ST = new Set(["seljuk", "artuqid", "ayyubid", "abbasid", "khwarazm", "rasulid", "uyunid", "oman", "arab", "delhi", "kilwa", "almohad", "hafsid"]);
+
+export function isAlcohol(index: number): boolean {
+  return ALCOHOL_SET.has(index);
+}
+
+export function isMuslimCity(cityIndex: number): boolean {
+  const city = C[cityIndex] as { st?: string } | undefined;
+  return !!city && MUSLIM_ST.has(city.st ?? "");
+}
+
+export function goodWeight(index: number): number {
+  return G_META[index]?.w || 1;
+}
+
+export function isPerishable(index: number): boolean {
+  return !!G_META[index]?.perish;
+}

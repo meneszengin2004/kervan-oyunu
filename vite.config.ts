@@ -33,6 +33,19 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: process.env.KERVAN_STANDALONE === '1' ? false : {
+            groups: [
+              { name: 'geo-data', test: /src[\\/]game[\\/]geoData\.ts$/, priority: 30 },
+              { name: 'map-engine', test: /src[\\/]map[\\/]/, priority: 20 },
+              { name: 'game-runtime', test: /src[\\/]game[\\/]/, priority: 10 },
+            ],
+          },
+        },
+      },
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
