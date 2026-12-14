@@ -46,7 +46,8 @@ import {
   XYp,
 } from "../map/projection.ts";
 import { escapeHtml } from "./html.ts";
-import { isSaveEnvelope, sanitizeSeenPrices } from "./saveValidation.ts";
+import { isSaveEnvelope, migrateSaveSchema, sanitizeSeenPrices, SAVE_SCHEMA_VERSION } from "./saveValidation.ts";
+import { createSaveScheduler } from "./saveScheduler.ts";
 import { advanceFixedSteps } from "./simulationClock.ts";
 import { G_META, ALCOHOL_SET, MUSLIM_ST, isAlcohol, isMuslimCity, goodWeight, isPerishable } from "./goods.ts";
 import {
@@ -1939,7 +1940,7 @@ window.posOnPath=function(path,legs,start,end,now){
 
 /* ---- 30-state-save.js ---- */
 const def=()=>({
-  v:13,gz:1,src:{},hist:[],riv:[],worldEv:[],agents:[],econDay:0,netCur:0,stepCur:0,chief:0,chainN:0,loan:null,noLoan:0,loanPaid:0,tef:null,tefOut:[],smugNet:0,stock:null,fair:null,deal:null,vk:[],tg:{},vs:{},ency:[],dq:null,wq:null,nSell:0,nBuy:0,nCv:0,nGift:0,nWs:0,qDone:0,mus:0,fx:1,dip:{},smug:0,ach:[],gold:CF.gold,cap:CF.cap,at:0,inv:G.map(()=>0),avg:G.map(()=>0),vol:{},rep:0,fm:0,tr:TR.map(()=>0),
+  v:13,schemaVersion:SAVE_SCHEMA_VERSION,gz:1,src:{},hist:[],riv:[],worldEv:[],agents:[],econDay:0,netCur:0,stepCur:0,chief:0,chainN:0,loan:null,noLoan:0,loanPaid:0,tef:null,tefOut:[],smugNet:0,stock:null,fair:null,deal:null,vk:[],tg:{},vs:{},ency:[],dq:null,wq:null,nSell:0,nBuy:0,nCv:0,nGift:0,nWs:0,qDone:0,mus:0,fx:1,dip:{},smug:0,ach:[],gold:CF.gold,cap:CF.cap,at:0,inv:G.map(()=>0),avg:G.map(()=>0),vol:{},rep:0,fm:0,tr:TR.map(()=>0),
   ws:[],seen:{},sk:[0,0,0],xp:0,npc:[],profit:0,cv:[],cvRes:0,ks:C.map(()=>0),iqta:{},ports:{},fleet:[],wh:{},props:[],tenders:[],zakatTot:0,gd:0,ins:0,
   t0:Date.now(),dr:C.map(()=>G.map(()=>1)),trip:null,enc:null,ld:Date.now(),theme:"auto",defZoom:2.65,
   lodgeKey:"",rested:0,sofra:null,gq:{silk:0,rare:0,winter:0,sea:0,east:0},gqClaimed:[],
@@ -1961,7 +1962,7 @@ function load(){
     let j=localStorage.getItem(KEY),mig=0;
     if(!j){j=localStorage.getItem("kervan_selcuklu_v7");mig=j?1:0}
     if(j){j=j.split("Nikosia").join("Nikosia").split("Hasankeyf").join("Hasankeyf");
-      const s=JSON.parse(j);
+      const s=migrateSaveSchema(JSON.parse(j));
       if(isSaveEnvelope(s,C.length,G.length)){
         if(!s.gz){
           const m=i=>i===19?18:i>19?i-1:i;
@@ -1981,7 +1982,7 @@ function load(){
           }else s.mg=0;
           s.gz=1;
         }
-        s.v=13;s.playerName=typeof s.playerName==="string"?s.playerName.slice(0,40):"";s.hist=Array.isArray(s.hist)?s.hist:[];s.riv=Array.isArray(s.riv)?s.riv.filter(r=>r&&typeof r.w==="number").map(r=>Object.assign({ws:1,cv:1,bankrupt:0,lastGain:0},r)):[];s.worldEv=Array.isArray(s.worldEv)?s.worldEv.filter(e=>e&&typeof e.untilDay==="number"&&(e.city==null||(e.city>=0&&e.city<C.length))):[];s.agents=Array.isArray(s.agents)?s.agents.filter(a=>a&&a.c>=0&&a.c<C.length):[];s.econDay=+s.econDay||0;s.netCur=+s.netCur||0;s.stepCur=+s.stepCur||0;s.chief=+s.chief||0;s.chainN=+s.chainN||0;s.loan=(s.loan&&typeof s.loan.a==="number"&&s.loan.a>0)?s.loan:null;
+        s.v=13;s.schemaVersion=SAVE_SCHEMA_VERSION;s.playerName=typeof s.playerName==="string"?s.playerName.slice(0,40):"";s.hist=Array.isArray(s.hist)?s.hist:[];s.riv=Array.isArray(s.riv)?s.riv.filter(r=>r&&typeof r.w==="number").map(r=>Object.assign({ws:1,cv:1,bankrupt:0,lastGain:0},r)):[];s.worldEv=Array.isArray(s.worldEv)?s.worldEv.filter(e=>e&&typeof e.untilDay==="number"&&(e.city==null||(e.city>=0&&e.city<C.length))):[];s.agents=Array.isArray(s.agents)?s.agents.filter(a=>a&&a.c>=0&&a.c<C.length):[];s.econDay=+s.econDay||0;s.netCur=+s.netCur||0;s.stepCur=+s.stepCur||0;s.chief=+s.chief||0;s.chainN=+s.chainN||0;s.loan=(s.loan&&typeof s.loan.a==="number"&&s.loan.a>0)?s.loan:null;
         s.tef=(s.tef&&typeof s.tef.a==="number"&&s.tef.a>0)?s.tef:null;
         s.tefOut=Array.isArray(s.tefOut)?s.tefOut.filter(x=>x&&typeof x.a==="number"&&x.a>0):[];
         s.smugNet=+s.smugNet||0;
@@ -2044,18 +2045,18 @@ function load(){
   keepBroken();
   return def();
 }
-let _saveT=0;
 function saveNow(){
   if(saveBlocked)return;
   try{localStorage.setItem(KEY,JSON.stringify(S));saveWarned=0}
   catch(e){if(!saveWarned){saveWarned=1;setTimeout(()=>{if(typeof setLog==="function")setLog("Oyun kaydedilemiyor! Depolama dolu olabilir; Ayarlar'dan dışa aktar.","bad");},50)}}
 }
+const saveScheduler=createSaveScheduler(saveNow);
 /* Kayıt, ardışık işlemlerde (al/sat tıklamaları) tek yazıma indirgenir; sayfa kapanırken/arka plana geçerken hemen yazılır. */
 function save(){
-  if(saveBlocked||_saveT)return;
-  _saveT=setTimeout(()=>{_saveT=0;saveNow()},600);
+  if(saveBlocked)return;
+  saveScheduler.schedule();
 }
-function saveFlush(){if(_saveT){clearTimeout(_saveT);_saveT=0}saveNow()}
+function saveFlush(){saveScheduler.flush()}
 
 const _basePr=(c,g)=>Math.round(G[g][2]*Math.min(1.95,Math.max(0.50,C[c].m[g]*S.dr[c][g]*stockPressure(c,g)*evm(c,g)*ssnMult(g))));
 const isHaggledHere=()=>!!(S&&S.haggleWin&&S.haggleDay===day()&&S.haggleAt===S.at);
@@ -3016,7 +3017,7 @@ window.importSave=function(input){
   const r=new FileReader();
   r.onload=()=>{
     try{
-      const parsed=JSON.parse(String(r.result||""));
+      const parsed=migrateSaveSchema(JSON.parse(String(r.result||"")));
       if(!isSaveEnvelope(parsed,C.length,G.length))throw new Error("Geçersiz veya desteklenmeyen kayıt dosyası");
       localStorage.setItem(KEY,JSON.stringify(parsed));
       S=load();applyTheme();musSync();mapInited=false;sel=null;
@@ -3188,7 +3189,7 @@ window.loadSaveCode=function(){
     const code=inp.value.trim();
     if(code.length>14*1024*1024)throw new Error("Kayıt kodu 10 MB sınırını aşıyor");
     const raw=decodeURIComponent(escape(atob(code)));
-    const parsed=JSON.parse(raw);
+    const parsed=migrateSaveSchema(JSON.parse(raw));
     if(!isSaveEnvelope(parsed,C.length,G.length))throw new Error("Geçersiz veya desteklenmeyen kayıt kodu");
     localStorage.setItem(KEY,JSON.stringify(parsed));
     S=load();applyTheme();musSync();mapInited=false;sel=null;
@@ -3238,7 +3239,7 @@ function bkRestore(i){
   if(_bkArm!==i){_bkArm=i;setLog("Yedeğe dönmek için butona tekrar bas (mevcut durum da yedeklenir).","bad");return;}
   if(typeof b.d!=="string"||b.d.length>10*1024*1024){_bkArm=-1;setLog("Yedek bozuk veya 10 MB sınırını aşıyor.","bad");return}
   let parsed;
-  try{parsed=JSON.parse(b.d)}catch(e){_bkArm=-1;setLog("Yedek bozuk veya okunamıyor.","bad");return}
+  try{parsed=migrateSaveSchema(JSON.parse(b.d))}catch(e){_bkArm=-1;setLog("Yedek bozuk veya okunamıyor.","bad");return}
   if(!isSaveEnvelope(parsed,C.length,G.length)){_bkArm=-1;setLog("Yedek geçersiz veya bu sürümle uyumsuz.","bad");return}
   _bkArm=-1;
   bkPush();

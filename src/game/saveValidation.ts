@@ -22,6 +22,18 @@ export interface SeenPrice {
   hist: Array<{ d: number; p: number }>;
 }
 
+export const SAVE_SCHEMA_VERSION = 1;
+
+/** Upgrade legacy unversioned saves; reject unknown future formats without mutating input. */
+export function migrateSaveSchema(value: unknown): UnknownRecord | null {
+  if (!isRecord(value)) return null;
+  const version = value.schemaVersion === undefined ? 0 : value.schemaVersion;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 0 || version > SAVE_SCHEMA_VERSION) return null;
+  const migrated: UnknownRecord = { ...value };
+  if (version === 0) migrated.schemaVersion = 1;
+  return migrated;
+}
+
 /** Keep only bounded, numeric price records from imported/persisted market history. */
 export function sanitizeSeenPrices(value: unknown, cityCount: number, goodCount: number): Record<string, SeenPrice | 1> {
   if (!isRecord(value)) return {};
