@@ -50,6 +50,12 @@ import { isSaveEnvelope, migrateSaveSchema, sanitizeSeenPrices, SAVE_SCHEMA_VERS
 import { createSaveScheduler } from "./saveScheduler.ts";
 import { analyzeGoodRoute } from "./tradeAnalysis.ts";
 import { findShortestRoute } from "./routing.ts";
+import { createInvestmentSystem } from "./investments.ts";
+import { createFleetSimulation } from "./fleetSimulation.ts";
+import { createFinanceSystem } from "./financeSystem.ts";
+import { createTradeActions } from "./tradeActions.ts";
+import { createMarketSimulation } from "./marketSimulation.ts";
+import { createDayProgression } from "./dayProgression.ts";
 import { advanceFixedSteps } from "./simulationClock.ts";
 import { G_META, ALCOHOL_SET, MUSLIM_ST, isAlcohol, isMuslimCity, goodWeight, isPerishable } from "./goods.ts";
 import {
@@ -454,474 +460,10 @@ function up(k,i){
 }
 
 
-const IQTA_MAX=5,IQTA_NAMES=["","Nahiye İktası","Sancak İktası","Has İktası"];
-function iqtaCost(ci,lv){
-  const hub=CAPS.has(C[ci].n)?150000:(PORTS.includes(ci)||SILK.includes(C[ci].n))?125000:100000;
-  return lv===0?hub:lv===1?Math.round(hub*1.8):Math.round(hub*3.0);
-}
-function iqtaDaily(ci,lv){
-  if(!lv)return 0;
-  const b=(CAPS.has(C[ci].n)||PORTS.includes(ci)||SILK.includes(C[ci].n))?1:0;
-  return lv===1?(1500+b*350):lv===2?(3400+b*750):(6500+b*1500);
-}
-function iqtaDayIncome(){
-  let sum=0;
-  Object.entries(S.iqta||{}).forEach(([ci,lv])=>{sum+=iqtaDaily(+ci,lv)});
-  return sum;
-}
-function iqtaTotalValue(){
-  let sum=0;
-  Object.entries(S.iqta||{}).forEach(([ci,lv])=>{
-    for(let l=0;l<lv;l++)sum+=iqtaCost(+ci,l)*0.7;
-  });
-  return Math.round(sum);
-}
-let iqtaSel=0;
-function buyIqta(ci){
-  S.iqta=S.iqta||{};
-  const lv=S.iqta[ci]||0;
-  if(lv>=3){setLog(C[ci].n+" iktası zaten en yüksek seviyede.","info");render();return}
-  if(!lv&&Object.keys(S.iqta).length>=IQTA_MAX){setLog("En fazla "+IQTA_MAX+" şehirde ikta sahibi olabilirsin.","warn");render();return}
-  const cost=iqtaCost(ci,lv);
-  if(S.gold<cost){setLog("İkta bedeli için "+cost.toLocaleString("tr-TR")+" altın gerekiyor.","warn");render();return}
-  S.gold-=cost;
-  S.iqta[ci]=lv+1;
-  beep(640,.14);
-  setLog("📜 "+C[ci].n+" için "+IQTA_NAMES[lv+1]+" alındı! Günlük +"+iqtaDaily(ci,lv+1)+" altın öşür geliri.","good");
-  save();render();
-}
-function iqtaHtml(){
-  S.iqta=S.iqta||{};
-  const owned=Object.entries(S.iqta).filter(([,lv])=>lv>0);
-  const daily=iqtaDayIncome();
-  const curLv=S.iqta[S.at]||0;
-  const curCost=curLv<3?iqtaCost(S.at,curLv):0;
-  let h=`<p class="key">Yüksek bedeller karşılığında Sultan veya Emirlerden şehir iktası al. Her ikta günlük sabit öşür geliri, o şehirde gümrük indirimi (-%2/%4/%6) ve satış bonusu (+%3/%6/%10) sağlar. Günlük toplam öşür: <b>+${daily.toLocaleString("tr-TR")} 🪙/gün</b>.</p>`;
-  h+=`<div class="row"><div class="nm"><b>📜 ${C[S.at].n}</b> ${stateBadgeHtml(C[S.at].st)}<small>${curLv?IQTA_NAMES[curLv]+" (Sv."+curLv+"/3) • +"+iqtaDaily(S.at,curLv)+" 🪙/gün":"Henüz iktan yok • +"+iqtaDaily(S.at,1)+" 🪙/gün"}</small></div>${curLv>=3?`<span class="px">Has İkta</span>`:`<button onclick="buyIqta(${S.at})">${curLv?"Yükselt":"İkta Al"} (${curCost.toLocaleString("tr-TR")})</button>`}</div>`;
-  owned.forEach(([ciStr,lv])=>{
-    const ci=+ciStr;
-    if(ci===S.at)return;
-    const c=C[ci],nc=lv<3?iqtaCost(ci,lv):0;
-    h+=`<div class="row"><div class="nm"><b>${c.n}</b> ${stateBadgeHtml(c.st)}<small>${IQTA_NAMES[lv]} (Sv.${lv}/3) • +${iqtaDaily(ci,lv)} 🪙/gün • -%${lv*2} gümrük</small></div>${lv>=3?`<span class="px">Has</span>`:`<button onclick="buyIqta(${ci})">Yükselt (${nc.toLocaleString("tr-TR")})</button>`}</div>`;
-  });
-  if(owned.length<IQTA_MAX){
-    const opts=C.map((c,i)=>`<option value="${i}"${i===iqtaSel?" selected":""}>${c.n} (${iqtaCost(i,(S.iqta[i]||0)).toLocaleString("tr-TR")} 🪙)</option>`).join("");
-    const selLv=S.iqta[iqtaSel]||0;
-    h+=`<div class="row"><div class="nm">Başka şehirde ikta<small>Seçili şehir: ${C[iqtaSel].n} (+${iqtaDaily(iqtaSel,Math.min(3,selLv+1))} 🪙/gün)</small></div><div class="px"><select aria-label="İkta şehri" onchange="iqtaSel=+this.value;render()">${opts}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button onclick="buyIqta(${iqtaSel})">${selLv?"Yükselt":"İkta Al"}</button>`}</div>`;
-  }
-  return h;
-}
-
-// ---- Liman İmtiyazları, Tersane ve Deniz Filosu ----
-let portSel=PORTS[0],shipA=PORTS[0],shipB=PORTS[3],shipRen=-1;
-function isPortHub(ci){return CAPS.has(C[ci].n)||SILK.includes(C[ci].n)||MAJOR_HUBS.has(C[ci].n)}
-function portDayIncome(){
-  let sum=0;
-  Object.entries((S&&S.ports)||{}).forEach(([ci,lv])=>{if(PORTS_SET.has(+ci)&&lv>0)sum+=portConcessionDaily(isPortHub(+ci),lv)});
-  return sum;
-}
-function portsTotalValue(){
-  let sum=0;
-  Object.entries((S&&S.ports)||{}).forEach(([ci,lv])=>{
-    for(let l=0;l<lv;l++)sum+=portConcessionCost(isPortHub(+ci),l)*0.7;
-  });
-  return Math.round(sum);
-}
-function fleetTotalValue(){
-  return (S&&Array.isArray(S.fleet)?S.fleet:[]).reduce((a,s)=>a+Math.round((SHIP_TYPES[s.y]||SHIP_TYPES[0]).price*0.65),0);
-}
-function fleetDayUpkeep(){
-  return (S&&Array.isArray(S.fleet)?S.fleet:[]).reduce((a,s)=>a+(s.paused?Math.round(((SHIP_TYPES[s.y]||SHIP_TYPES[0]).upkeep)*0.3):((SHIP_TYPES[s.y]||SHIP_TYPES[0]).upkeep)),0);
-}
-function buyPortConcession(ci){
-  if(!PORTS_SET.has(ci)){setLog("Yalnızca liman şehirlerinde iskele ve tersane imtiyazı alınabilir.","warn");render();return}
-  S.ports=S.ports||{};
-  const lv=S.ports[ci]||0;
-  if(lv>=3){setLog(C[ci].n+" limanı zaten Büyük Tersane seviyesinde.","info");render();return}
-  if(!lv&&Object.keys(S.ports).length>=PORT_MAX){setLog("En fazla "+PORT_MAX+" limanda imtiyaz sahibi olabilirsin.","warn");render();return}
-  const cost=portConcessionCost(isPortHub(ci),lv);
-  if(S.gold<cost){setLog("Liman imtiyazı için "+cost.toLocaleString("tr-TR")+" altın gerekiyor.","warn");render();return}
-  S.gold-=cost;
-  S.ports[ci]=lv+1;
-  beep(640,.14);
-  setLog("⚓ "+C[ci].n+" için "+PORT_CONCESSION_NAMES[lv+1]+" kuruldu! Günlük +"+portConcessionDaily(isPortHub(ci),lv+1)+" 🪙.","good");
-  save();render();
-}
-function portsHtml(){
-  S.ports=S.ports||{};
-  const owned=Object.entries(S.ports).filter(([,lv])=>lv>0);
-  const daily=portDayIncome();
-  const herePort=PORTS_SET.has(S.at);
-  const curLv=herePort?(S.ports[S.at]||0):0;
-  let h=`<p class="key">Liman şehirlerinde <b>İskele</b>, <b>Antrepo</b> ve <b>Büyük Tersane</b> imtiyazı alarak günlük palamar/liman harcı kazan, gümrüğü (-%3/%6/%10) düşür ve gemilerini ucuza inşa edip onar. Günlük liman geliri: <b>+${daily.toLocaleString("tr-TR")} 🪙/gün</b>.</p>`;
-  if(herePort){
-    const nc=curLv<3?portConcessionCost(isPortHub(S.at),curLv):0;
-    h+=`<div class="row"><div class="nm"><b>⚓ ${C[S.at].n}</b> ${stateBadgeHtml(C[S.at].st)}<small>${curLv?PORT_CONCESSION_NAMES[curLv]+" (Sv."+curLv+"/3) • +"+portConcessionDaily(isPortHub(S.at),curLv)+" 🪙/gün":"Henüz liman imtiyazın yok • +"+portConcessionDaily(isPortHub(S.at),1)+" 🪙/gün"}</small></div>${curLv>=3?`<span class="px">Tersane</span>`:`<button onclick="buyPortConcession(${S.at})">${curLv?"Yükselt":"İmtiyaz Al"} (${nc.toLocaleString("tr-TR")})</button>`}</div>`;
-  }
-  owned.forEach(([ciStr,lv])=>{
-    const ci=+ciStr;
-    if(ci===S.at)return;
-    const c=C[ci],nc=lv<3?portConcessionCost(isPortHub(ci),lv):0;
-    h+=`<div class="row"><div class="nm"><b>⚓ ${c.n}</b> ${stateBadgeHtml(c.st)}<small>${PORT_CONCESSION_NAMES[lv]} (Sv.${lv}/3) • +${portConcessionDaily(isPortHub(ci),lv)} 🪙/gün • -%${Math.round(portTaxDiscount(lv)*100)} gümrük</small></div>${lv>=3?`<span class="px">Tersane</span>`:`<button onclick="buyPortConcession(${ci})">Yükselt (${nc.toLocaleString("tr-TR")})</button>`}</div>`;
-  });
-  if(owned.length<PORT_MAX){
-    if(!PORTS_SET.has(portSel))portSel=PORTS[0];
-    const optsP=PORTS.map(i=>`<option value="${i}"${i===portSel?" selected":""}>${C[i].n} (${portConcessionCost(isPortHub(i),(S.ports[i]||0)).toLocaleString("tr-TR")} 🪙)</option>`).join("");
-    const selLv=S.ports[portSel]||0;
-    h+=`<div class="row"><div class="nm">Başka limanda imtiyaz<small>Seçili: ${C[portSel].n} (+${portConcessionDaily(isPortHub(portSel),Math.min(3,selLv+1))} 🪙/gün)</small></div><div class="px"><select aria-label="Liman şehri" onchange="portSel=+this.value;render()">${optsP}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button onclick="buyPortConcession(${portSel})">${selLv?"Yükselt":"İmtiyaz Al"}</button>`}</div>`;
-  }
-  return h;
-}
-
-// Sadece deniz kenarları üzerinden iki liman arası rota bulur
-function findSeaPath(a,b){
-  const route=findShortestRoute({
-    nodeCount:C.length,
-    from:a,
-    to:b,
-    neighbors:node=>ADJ[node],
-    allowEdge:(_u,ed)=>ed.sea,
-    edgeCost:(u,ed)=>{const secs=edgeSecs(u,ed.to,false);return{weight:secs,seconds:secs}},
-  });
-  if(!route)return null;
-  const {path}=route;
-  let rSum=0;
-  for(let i=0;i<path.length-1;i++)rSum+=edgeRisk(path[i],path[i+1]);
-  return{path,secs:route.seconds,risk:Math.min(.55,rSum/Math.max(1,path.length-1))};
-}
-function shipPlan(sh,t){
-  if(sh.mode==="flagship")return;
-  if(!PORTS_SET.has(sh.a))sh.a=PORTS[0];
-  if(!PORTS_SET.has(sh.b)||sh.b===sh.a)sh.b=PORTS.find(p=>p!==sh.a&&findSeaPath(sh.a,p))||PORTS[1];
-  if(!PORTS_SET.has(sh.at))sh.at=sh.a;
-  const x=sh.at,y=sh.at===sh.a?sh.b:sh.a,T=SHIP_TYPES[sh.y]||SHIP_TYPES[0],res=S.cvRes||0;
-  const rt=findSeaPath(x,y);
-  if(!rt){sh.paused=1;sh.cargo=[-1,0];sh.cost=0;sh.to=y;sh.start=t;sh.end=t+10000;return}
-  sh.path=rt.path;
-  if(sh.paused){sh.cargo=[-1,0];sh.cost=0;sh.to=y;sh.start=t;sh.end=t+10000;return}
-  let best=-1,bm=0;const stg=sh.strat||0;
-  G.forEach((g,i)=>{
-    if(stg===1&&!g[3])return;
-    if(isAlcohol(i)&&(isMuslimCity(x)||isMuslimCity(y)))return;
-    const m=g[2]*(((C[y]&&C[y].m&&C[y].m[i])||1)*CF.spread-((C[x]&&C[x].m&&C[x].m[i])||1));
-    if(m>bm){bm=m;best=i}
-  });
-  if(best<0){
-    G.forEach((g,i)=>{
-      if(isAlcohol(i)&&(isMuslimCity(x)||isMuslimCity(y)))return;
-      const m=g[2]*(((C[y]&&C[y].m&&C[y].m[i])||1)*CF.spread-((C[x]&&C[x].m&&C[x].m[i])||1));
-      if(m>bm){bm=m;best=i}
-    });
-  }
-  sh.cargo=[best,0];sh.cost=0;
-  const capMax=computeShipEffectiveCap(sh.y,sh.hull);
-  if(best>=0){
-    const d=S.dr[x];let n=0;
-    while(n<capMax&&S.gold-res>=pr(x,best)){const p=pr(x,best);S.gold-=p;sh.cost+=p;n++;d[best]=Math.min(1.35,d[best]+CF.impact)}
-    sh.cargo[1]=n;
-  }
-  const spM=computeShipSpeedMult(sh.y,sh.hull,hasAnyTersane());
-  sh.to=y;sh.start=t;sh.end=t+Math.max(8,rt.secs)*spM*1000;
-}
-function shipArrive(sh){
-  if(sh.paused||sh.mode==="flagship")return;
-  const y=PORTS_SET.has(sh.to)?sh.to:sh.at,rt=findSeaPath(sh.at,y);
-  const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0];
-  let r=0;
-  const rk=(rt?rt.risk:0.12)*T.riskMult;
-  if(sh.cargo[1]>0&&Math.random()<rk){
-    const o=sh.cargo[1],l=Math.ceil(o*(.25+Math.random()*.25));
-    sh.cargo[1]=o-l;
-    if(S.ins)S.gold+=Math.round(sh.cost/o*l/2);
-    sh.hull=Math.max(0,(sh.hull??T.maxHull)-10);
-    setLog("🏴‍☠️ Korsanlar "+ (sh.name||T.name) +" gemisine saldırdı: "+l+" "+G[sh.cargo[0]][0]+" kayıp.","bad");
-  }else{
-    sh.hull=Math.max(0,(sh.hull??T.maxHull)-2);
-  }
-  const[g,n]=sh.cargo;
-  if(g>=0&&n>0){
-    const d=S.dr[y];
-    const hasBlock=worldEvFor(y).some(e=>e.kind==="blockade");
-    const blkMult=hasBlock?1.18:1;
-    for(let k=0;k<n;k++){const p=Math.round(sp(y,g)*blkMult);S.vol[y]=(S.vol[y]||0)+1;S.rep=(S.rep||0)+.06;S.gold+=p;r+=p;d[g]=Math.max(.7,d[g]-CF.impact)}
-  }
-  const f=r-sh.cost;
-  sh.earned+=f;S.profit+=f;S.xp=(S.xp||0)+Math.max(0,f)*.05;sh.runs++;sh.at=y;
-}
-function shipStep(){
-  let k=0;
-  (S.fleet||[]).forEach(sh=>{
-    if(sh.mode==="flagship")return;
-    let i=0;
-    while(sh.end<=Date.now()&&i++<20){const e=sh.end;shipArrive(sh);shipPlan(sh,e);k=1}
-  });
-  return k;
-}
-function buyShip(y){
-  S.fleet=S.fleet||[];
-  if(!PORTS_SET.has(S.at)){setLog("Gemi yalnızca bir liman şehrinde satın alınabilir.","warn");render();return}
-  if(S.fleet.length>=FLEET_MAX){setLog("Filoda en fazla "+FLEET_MAX+" gemin olabilir.","warn");render();return}
-  const T=SHIP_TYPES[y];if(!T)return;
-  const portLv=(S.ports&&S.ports[S.at])||0;
-  const cost=shipBuildCost(y,portLv);
-  if(S.gold<cost){setLog(T.name+" inşası için "+cost.toLocaleString("tr-TR")+" altın gerekiyor.","warn");render();return}
-  S.gold-=cost;
-  const hasFlag=!!activeFlagship();
-  const mode=hasFlag?"trade":"flagship";
-  let a=S.at,b=shipB;
-  if(!PORTS_SET.has(b)||b===a||!findSeaPath(a,b))b=PORTS.find(p=>p!==a&&findSeaPath(a,p))||a;
-  const sh={id:Date.now()+Math.floor(Math.random()*999),y,hull:T.maxHull,mode,a,b,at:a,to:b,start:0,end:0,path:[a],cargo:[-1,0],cost:0,earned:0,runs:0,paused:0,strat:0};
-  if(mode==="trade")shipPlan(sh,Date.now());
-  S.fleet.push(sh);
-  beep(560,.15);
-  setLog(T.emoji+" "+T.name+" "+C[S.at].n+" tersanesinden denize indirildi ("+(mode==="flagship"?"Bayrak Gemin":"Ticaret Gemisi")+").","good");
-  save();render();
-}
-function setFlagship(i){
-  const sh=(S.fleet||[])[i];if(!sh)return;
-  if(sh.mode==="flagship"){
-    if(!PORTS_SET.has(sh.a)||!PORTS_SET.has(sh.b)||sh.a===sh.b||!findSeaPath(sh.a,sh.b)){
-      sh.a=PORTS_SET.has(S.at)?S.at:PORTS[0];
-      sh.b=PORTS.find(p=>p!==sh.a&&findSeaPath(sh.a,p))||PORTS[1];
-      sh.at=sh.a;
-    }
-    sh.mode="trade";sh.paused=0;shipPlan(sh,Date.now());
-    setLog("⛵ "+(sh.name||SHIP_TYPES[sh.y].name)+" otonom ticaret seferine ayrıldı.","info");
-  }else{
-    (S.fleet||[]).forEach((x,idx)=>{if(idx!==i&&x.mode==="flagship"){x.mode="trade";x.paused=1;x.cargo=[-1,0]}});
-    sh.mode="flagship";sh.paused=0;sh.cargo=[-1,0];
-    setLog("⚓ "+(sh.name||SHIP_TYPES[sh.y].name)+" artık Bayrak Gemin! Limanlarda +"+computeShipEffectiveCap(sh.y,sh.hull)+" yük sağlar.","good");
-  }
-  save();render();
-}
-function repairShip(i){
-  const sh=(S.fleet||[])[i];if(!sh)return;
-  const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0];
-  const portLv=PORTS_SET.has(S.at)?((S.ports&&S.ports[S.at])||0):0;
-  const cost=shipRepairCost(sh.y,sh.hull,T.maxHull,portLv);
-  if(cost<=0){setLog("Gemi gövdesi zaten tam sağlam.","info");render();return}
-  if(S.gold<cost){setLog("Tersane onarımı için "+cost+" altın gerekiyor.","warn");render();return}
-  S.gold-=cost;sh.hull=T.maxHull;
-  beep(620,.12);
-  setLog("🔧 "+(sh.name||T.name)+" onarıldı ("+cost+" 🪙).","good");
-  save();render();
-}
-function shipToggle(i){
-  const sh=(S.fleet||[])[i];if(!sh||sh.mode==="flagship")return;
-  sh.paused=sh.paused?0:1;
-  if(!sh.paused)shipPlan(sh,Date.now());
-  setLog(sh.paused?"Ticaret gemisi limana bağlandı.":"Ticaret gemisi tekrar yelken açtı.","info");
-  save();render();
-}
-function shipStrat(i){
-  const sh=(S.fleet||[])[i];if(!sh)return;
-  sh.strat=((sh.strat||0)+1)%2;
-  setLog("Gemi rotası stratejisi: "+(sh.strat?"Nadir/Yüksek Kâr":"Dengeli"),"info");
-  save();render();
-}
-function shipName(i,v){
-  const sh=(S.fleet||[])[i];if(!sh)return;
-  v=String(v||"").trim().slice(0,22);
-  if(v)sh.name=v;else delete sh.name;
-  shipRen=-1;save();render();
-}
-function shipShow(i){
-  const sh=(S.fleet||[])[i];if(!sh)return;
-  sel=null;selRoad=null;tab="t";render();
-  try{MapEng.flyTo(...XY(sh.mode==="flagship"?S.at:sh.at),Math.max(mapZoom,3.2),420)}catch(e){}
-}
-function sellShip(i){
-  const sh=(S.fleet||[])[i];if(!sh)return;
-  const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0];
-  const ref=Math.round(T.price*0.5*(0.5+0.5*((sh.hull??T.maxHull)/T.maxHull)));
-  S.gold+=ref;S.fleet.splice(i,1);
-  setLog(T.name+" "+ref+" altına satıldı.","info");
-  save();render();
-}
-function shipLaunchTrade(i){
-  const sh=(S.fleet||[])[i];if(!sh)return;
-  if(shipA===shipB){setLog("Başlangıç ve varış limanı farklı olmalı.","warn");render();return}
-  const rt=findSeaPath(shipA,shipB);
-  if(!rt){setLog("Bu iki liman arasında kesintisiz deniz yolu yok.","warn");render();return}
-  sh.mode="trade";sh.a=shipA;sh.b=shipB;sh.at=shipA;sh.paused=0;
-  shipPlan(sh,Date.now());
-  setLog("⛵ "+(sh.name||SHIP_TYPES[sh.y].name)+" "+C[shipA].n+" ↔ "+C[shipB].n+" hattına açıldı.","good");
-  save();render();
-}
+// Investment management is initialized after city/economy data is ready.
+// Fleet simulation is initialized with the other runtime services below.
+// Fleet actions and panel rendering live in fleetSimulation.ts.
 function setCvSub(v){cvSub=v==="sea"?"sea":"land";render()}
-function fleetTab(){
-  S.fleet=S.fleet||[];
-  const herePort=PORTS_SET.has(S.at),portLv=herePort?((S.ports&&S.ports[S.at])||0):0;
-  const optsP=s=>PORTS.map(i=>`<option value="${i}"${i===s?" selected":""}>${C[i].n}</option>`).join("");
-  let h=`<p class="key">Liman şehirlerinde gemi inşa et. <b>Bayrak Gemin</b> liman ticaretinde yük kapasiteni artırır ve deniz seferlerini hızlandırır; diğer gemiler ise limanlar arası otonom deniz ticareti yapar. Günlük filo gideri: <b>-${fleetDayUpkeep()} 🪙/gün</b>.</p>`;
-  S.fleet.forEach((sh,i)=>{
-    const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0],isFlag=sh.mode==="flagship";
-    const repCost=shipRepairCost(sh.y,sh.hull??T.maxHull,T.maxHull,portLv);
-    const [g,n]=sh.cargo||[-1,0];
-    const sub=isFlag
-      ?`Bayrak Gemisi • Gövde ${Math.round(sh.hull??T.maxHull)}/${T.maxHull} • Deniz yükü +${computeShipEffectiveCap(sh.y,sh.hull??T.maxHull)}`
-      :`${C[sh.a].n} ↔ ${C[sh.b].n} • ${sh.paused?"Limanda":(n>0?n+" "+G[g][0]+" taşıyor":"Boş")+" → "+C[sh.to].n+" (<span data-end=\""+escapeHtml(sh.end)+"\"></span>)"} • Gövde ${Math.round(sh.hull??T.maxHull)}/${T.maxHull}`;
-    h+=`<div class="row"><div class="nm">${T.emoji} ${shipRen===i?`<input class="cv-nm" maxlength="22" value="${escapeHtml(sh.name||"")}" placeholder="${T.name}" onchange="shipName(${i},this.value)" onblur="shipName(${i},this.value)" aria-label="Gemi adı">`:`<b>${escapeHtml(sh.name||T.name)}</b><button class="cv-ed" onclick="shipRen=${i};render()" aria-label="Adlandır">✎</button>${!isFlag?`<button class="cv-ed" onclick="shipShow(${i})" aria-label="Haritada göster">📍</button>`:""}`}<small>${sub}</small></div><div class="px"><span>${isFlag?"Bayrak":"Kazanç"}</span><span>${isFlag?"+ "+computeShipEffectiveCap(sh.y,sh.hull??T.maxHull)+" yük":Math.round(sh.earned||0)}</span></div><div class="bt cvb"><button onclick="setFlagship(${i})">${isFlag?"Ticaret Hattına Al":"⚓ Bayrak Gemisi Yap"}</button>${repCost>0?`<button onclick="repairShip(${i})">🔧 Onar (${repCost})</button>`:""}${!isFlag?`<button onclick="shipStrat(${i})">Strateji: ${sh.strat?"Nadir":"Dengeli"}</button><button onclick="shipToggle(${i})">${sh.paused?"Yelken Aç":"Limana Bağla"}</button><button onclick="shipLaunchTrade(${i})">Hat Güncelle</button>`:""}<button onclick="sellShip(${i})">Sat</button></div></div>`;
-  });
-  h+=`<div class="row"><div class="nm"><b>Ticaret Gemisi Hattı</b><small>Yeni hat atamak veya güncellemek için başlangıç/varış limanı seç</small></div><div class="px"><select aria-label="Başlangıç limanı" onchange="shipA=+this.value">${optsP(shipA)}</select> <select aria-label="Varış limanı" onchange="shipB=+this.value">${optsP(shipB)}</select></div></div>`;
-  h+=`<div class="row"><div class="nm"><b>Tersane: Yeni Gemi İnşası (${S.fleet.length}/${FLEET_MAX})</b><small>${herePort?C[S.at].n+" tersanesi"+(portLv>=3?" (%15 imtiyaz indirimi)":portLv===2?" (%6 indirim)":""):"Gemi inşası için bir liman şehrinde olmalısın"}</small></div><div class="bt">${SHIP_TYPES.map((t,idx)=>`<button${herePort?"":` disabled title="Liman şehrinde olmalısın"`} onclick="buyShip(${idx})">${t.emoji} ${t.name} (+${t.cap} yük) · ${shipBuildCost(idx,portLv).toLocaleString("tr-TR")} 🪙</button>`).join("")}</div></div>`;
-  return h;
-}
-
-// ---- Şehir Ambarı (Depo) ve Ticari Mülkler ----
-let whSel=0;
-function getWh(ci){return (S&&S.wh&&S.wh[ci])||null}
-function whUsed(ci){
-  const w=getWh(ci);if(!w||!w.inv)return 0;
-  return Object.values(w.inv).reduce((a,n)=>a+(+n||0),0);
-}
-function whFree(ci){
-  const w=getWh(ci);if(!w||!w.lv)return 0;
-  return Math.max(0,warehouseCap(w.lv)-whUsed(ci));
-}
-function whDayUpkeep(){
-  return Object.values((S&&S.wh)||{}).reduce((a,w)=>a+warehouseDailyUpkeep((w&&w.lv)||0),0);
-}
-function whTotalValue(){
-  let sum=0;
-  Object.entries((S&&S.wh)||{}).forEach(([ci,w])=>{
-    if(!w||!w.lv)return;
-    for(let l=0;l<w.lv;l++)sum+=warehouseCost(l)*0.65;
-    if(w.inv){
-      Object.entries(w.inv).forEach(([gi,n])=>{
-        const q=+n||0;if(q>0)sum+=q*sp(+ci,+gi);
-      });
-    }
-  });
-  return Math.round(sum);
-}
-function buyWarehouse(ci){
-  S.wh=S.wh||{};
-  const w=S.wh[ci]||{lv:0,inv:{},avg:{}};
-  if(w.lv>=3){setLog(C[ci].n+" ambarı zaten Büyük Antrepo seviyesinde.","info");render();return}
-  if(!w.lv&&Object.values(S.wh).filter(x=>x&&x.lv>0).length>=WAREHOUSE_MAX){setLog("En fazla "+WAREHOUSE_MAX+" şehirde ambar sahibi olabilirsin.","warn");render();return}
-  const cost=warehouseCost(w.lv);
-  if(S.gold<cost){setLog("Ambar için "+cost.toLocaleString("tr-TR")+" altın gerekiyor.","warn");render();return}
-  S.gold-=cost;w.lv++;w.inv=w.inv||{};w.avg=w.avg||{};S.wh[ci]=w;
-  beep(600,.12);
-  setLog("📦 "+C[ci].n+" şehrinde "+WAREHOUSE_NAMES[w.lv]+" açıldı ("+warehouseCap(w.lv)+" yük).","good");
-  save();render();
-}
-function whDeposit(gi,qty){
-  if(S.trip)return;
-  const w=getWh(S.at);if(!w||!w.lv){setLog("Bu şehirde ambarın yok.","warn");render();return}
-  const avail=S.inv[gi]||0,free=whFree(S.at);
-  const n=Math.min(qty<0?avail:qty,avail,free);
-  if(n<=0){setLog(avail<=0?"Kervanda bu maldan yok.":"Ambar kapasitesi dolu.","warn");render();return}
-  w.inv=w.inv||{};w.avg=w.avg||{};
-  const oldQ=w.inv[gi]||0,oldAvg=w.avg[gi]||0,carAvg=S.avg[gi]||G[gi][2];
-  w.avg[gi]=(oldAvg*oldQ+carAvg*n)/(oldQ+n);
-  w.inv[gi]=oldQ+n;
-  S.inv[gi]-=n;if(!S.inv[gi])S.avg[gi]=0;
-  beep(480,.08);setLog("📦 "+n+" "+G[gi][0]+" "+C[S.at].n+" ambarına konuldu.","good");
-  save();render();
-}
-function whWithdraw(gi,qty){
-  if(S.trip)return;
-  const w=getWh(S.at);if(!w||!w.lv||!w.inv||!(w.inv[gi]>0)){setLog("Ambarda bu maldan yok.","warn");render();return}
-  const freeCar=Math.max(0,effectiveCap()-L());
-  const avail=w.inv[gi]||0;
-  const n=Math.min(qty<0?avail:qty,avail,freeCar);
-  if(n<=0){setLog("Kervan yük kapasitesi dolu.","warn");render();return}
-  const oldQ=S.inv[gi]||0,whAvg=w.avg[gi]||G[gi][2];
-  S.avg[gi]=(S.avg[gi]*oldQ+whAvg*n)/(oldQ+n);
-  S.inv[gi]=oldQ+n;
-  w.inv[gi]-=n;if(w.inv[gi]<=0){delete w.inv[gi];delete w.avg[gi]}
-  beep(520,.08);setLog("🐪 "+n+" "+G[gi][0]+" ambardan kervana yüklendi.","good");
-  save();render();
-}
-function whHtml(){
-  S.wh=S.wh||{};
-  const owned=Object.entries(S.wh).filter(([,w])=>w&&w.lv>0);
-  const curW=getWh(S.at),curLv=(curW&&curW.lv)||0;
-  let h=`<p class="key">Şehirlerde ambar açarak ucuzken aldığın malları depola; fiyat fırladığında kendin sat ya da <b>Ticaret Temsilcin</b> senin yerine otomatik satsın. Günlük ambar bakımı: <b>-${whDayUpkeep()} 🪙/gün</b>.</p>`;
-  const curCost=curLv<3?warehouseCost(curLv):0;
-  h+=`<div class="row"><div class="nm"><b>📦 ${C[S.at].n} Ambarı</b><small>${curLv?WAREHOUSE_NAMES[curLv]+" (Sv."+curLv+"/3) • "+whUsed(S.at)+"/"+warehouseCap(curLv)+" yük":"Henüz ambarın yok • Kapasite 40 yük"}</small></div>${curLv>=3?`<span class="px">Antrepo</span>`:`<button onclick="buyWarehouse(${S.at})">${curLv?"Yükselt":"Ambar Aç"} (${curCost.toLocaleString("tr-TR")})</button>`}</div>`;
-  if(curLv>0){
-    const carGoods=G.map((g,i)=>({g,i,n:S.inv[i]||0})).filter(x=>x.n>0);
-    if(carGoods.length){
-      h+=`<div class="row"><div class="nm"><b>Kervandan Ambara Aktar</b><small>Boş ambar yeri: ${whFree(S.at)} yük</small></div><div class="bt">${carGoods.map(x=>`<button onclick="whDeposit(${x.i},5)">${x.g[1]} ${x.g[0]} (${x.n}) → Depo</button><button onclick="whDeposit(${x.i},-1)">Tümü</button>`).join("")}</div></div>`;
-    }
-    const stored=Object.entries(curW.inv||{}).filter(([,n])=>n>0);
-    if(stored.length){
-      stored.forEach(([giStr,n])=>{
-        const gi=+giStr,avg=Math.round((curW.avg&&curW.avg[gi])||G[gi][2]),curSp=sp(S.at,gi),diff=curSp-avg;
-        h+=`<div class="row"><div class="nm">${G[gi][1]} <b>${G[gi][0]} ×${n}</b><small>Ort. ${avg} 🪙 • Şu an ${curSp} 🪙 (${diff>=0?"+":""}${diff})</small></div><div class="bt"><button onclick="whWithdraw(${gi},5)">+5 Çek</button><button onclick="whWithdraw(${gi},-1)">Tümünü Çek</button></div></div>`;
-      });
-    }else{
-      h+=`<p class="key">Bu ambarda şu an mal yok.</p>`;
-    }
-  }
-  owned.forEach(([ciStr,w])=>{
-    const ci=+ciStr;if(ci===S.at)return;
-    const stCount=whUsed(ci),hasAg=(S.agents||[]).some(a=>a.c===ci&&a.auto);
-    const itemsTxt=Object.entries(w.inv||{}).filter(([,n])=>n>0).map(([gi,n])=>`${G[+gi][1]}${n}`).join(" ");
-    h+=`<div class="row"><div class="nm"><b>📦 ${C[ci].n}</b><small>${WAREHOUSE_NAMES[w.lv]} • ${stCount}/${warehouseCap(w.lv)} yük${hasAg?" • 🤖 Temsilci aktif":""}${itemsTxt?" • "+itemsTxt:""}</small></div>${w.lv<3?`<button onclick="buyWarehouse(${ci})">Yükselt (${warehouseCost(w.lv)})</button>`:`<span class="px">Antrepo</span>`}</div>`;
-  });
-  if(owned.length<WAREHOUSE_MAX){
-    const optsW=C.map((c,i)=>`<option value="${i}"${i===whSel?" selected":""}>${c.n}</option>`).join("");
-    const selLv=(getWh(whSel)&&getWh(whSel).lv)||0;
-    if(whSel!==S.at)h+=`<div class="row"><div class="nm">Başka şehirde ambar<small>${C[whSel].n} • ${selLv?WAREHOUSE_NAMES[selLv]:"Yeni ambar"}</small></div><div class="px"><select aria-label="Ambar şehri" onchange="whSel=+this.value;render()">${optsW}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button onclick="buyWarehouse(${whSel})">${selLv?"Yükselt":"Ambar Aç"} (${warehouseCost(selLv)})</button>`}</div>`;
-  }
-  return h;
-}
-
-function propRentInfo(pr){
-  const evs=worldEvFor(pr.c);
-  const hasGood=evs.some(e=>e.kind==="revival"||e.kind==="privilege")||isFair(pr.c);
-  const hasBad=evs.some(e=>e.kind==="siege"||e.kind==="blockade"||e.kind==="insecurity");
-  const isWar=!!warAt(pr.c);
-  const cap=cityProdCap(pr.c);
-  const rent=computePropertyDailyRent({typeIdx:pr.k,cityProdCap:cap,hasGoodEvent:hasGood,hasBadEvent:hasBad,isWar,seasonIdx:ssnIdx()});
-  const tags=[];
-  if(cap>=1.1)tags.push("Üretim +%"+Math.round((cap-1)*100));
-  else if(cap<=0.85)tags.push("Üretim -%"+Math.round((1-cap)*100));
-  if(hasGood)tags.push("Şenlik/İmtiyaz");
-  if(hasBad)tags.push("Kriz/Abluka");
-  if(isWar)tags.push("Savaş");
-  return {rent,tags};
-}
-function propsDayIncome(){
-  return (S&&Array.isArray(S.props)?S.props:[]).reduce((a,p)=>a+propRentInfo(p).rent,0);
-}
-function propsTotalValue(){
-  return (S&&Array.isArray(S.props)?S.props:[]).reduce((a,p)=>a+Math.round((PROPERTY_TYPES[p.k]||PROPERTY_TYPES[0]).price*0.65),0);
-}
-function buyProperty(k){
-  S.props=S.props||[];
-  if(S.props.length>=PROP_MAX){setLog("En fazla "+PROP_MAX+" ticari mülkün olabilir.","warn");render();return}
-  const T=PROPERTY_TYPES[k];if(!T)return;
-  if(S.gold<T.price){setLog(T.name+" için "+T.price.toLocaleString("tr-TR")+" altın gerekiyor.","warn");render();return}
-  S.gold-=T.price;
-  S.props.push({c:S.at,k,earned:0});
-  beep(640,.14);
-  setLog(T.emoji+" "+C[S.at].n+" şehrinde "+T.name+" satın alındı!","good");
-  save();render();
-}
-function sellProperty(i){
-  const p=(S.props||[])[i];if(!p)return;
-  const T=PROPERTY_TYPES[p.k]||PROPERTY_TYPES[0];
-  const ref=Math.round(T.price*0.6);
-  S.gold+=ref;S.props.splice(i,1);
-  setLog(C[p.c].n+" — "+T.name+" "+ref.toLocaleString("tr-TR")+" altına satıldı.","info");
-  save();render();
-}
-function propsHtml(){
-  S.props=S.props||[];
-  const daily=propsDayIncome();
-  let h=`<p class="key">Şehirlerde <b>Bedesten Dükkânı</b>, <b>Boyahane</b> ve <b>Çiftlik</b> satın al. Kiralar sabit değildir: şehrin üretim kapasitesine, barış/şenlik veya savaş/kuşatma olaylarına göre her gün değişir; yılda bir kez bakım masrafı kesilir. Bugünkü kira geliri: <b>+${daily.toLocaleString("tr-TR")} 🪙/gün</b>.</p>`;
-  h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Mülk Piyasası (${S.props.length}/${PROP_MAX})</b><small>Şehir üretim kapasitesi: %${Math.round(cityProdCap(S.at)*100)}</small></div><div class="bt">${PROPERTY_TYPES.map((t,k)=>`<button onclick="buyProperty(${k})">${t.emoji} ${t.name} (${t.price.toLocaleString("tr-TR")})</button>`).join("")}</div></div>`;
-  S.props.forEach((p,i)=>{
-    const T=PROPERTY_TYPES[p.k]||PROPERTY_TYPES[0],info=propRentInfo(p);
-    h+=`<div class="row"><div class="nm">${T.emoji} <b>${T.name}</b> — ${C[p.c].n} <small>+${info.rent} 🪙/gün • Bakım ${T.annualUpkeep} 🪙/yıl${info.tags.length?" • "+info.tags.join(", "):""}</small></div><div class="px"><span>Toplam</span><span>${Math.round(p.earned||0)} 🪙</span></div><button onclick="sellProperty(${i})">Sat (+${Math.round(T.price*0.6)})</button></div>`;
-  });
-  return h;
-}
 
 const accOpen={};
 function accSet(k,o){accOpen[k]=o}
@@ -1518,48 +1060,6 @@ function cvTab(){
 const warAt=c=>WARS.find(w=>{const y=yr();return y>=w.y1&&y<=w.y2&&(C[c].st===w.a||C[c].st===w.b)});
 const WARG=["Buğday","Tuz","Demir","Deri","Koyun"];
 const evm=(c,g)=>(S.ev||[]).filter(e=>e.c===c&&e.g===g&&e.until>=day()).reduce((a,e)=>a*e.m,1)*(warAt(c)&&WARG.includes(G[g][0])?1.25:1);
-function newDay(){
-  S.ev=(S.ev||[]).filter(e=>e.until>=day());rumor();loanDay();tefDay();
-  const iqInc=iqtaDayIncome();if(iqInc>0){S.gold+=iqInc;setLog("📜 İkta öşür geliri: +"+iqInc.toLocaleString("tr-TR")+" altın.","good")}
-  const ptInc=portDayIncome();if(ptInc>0){S.gold+=ptInc;setLog("⚓ Liman harç geliri: +"+ptInc.toLocaleString("tr-TR")+" altın.","good")}
-  const flUpk=fleetDayUpkeep();if(flUpk>0){const paid=Math.min(S.gold,flUpk);S.gold-=paid;if(paid<flUpk)setLog("⛵ Filo tayfa maaşı ödenemedi (-"+flUpk+" 🪙).","warn")}
-  let prInc=0;(S.props||[]).forEach(p=>{const r=propRentInfo(p).rent;p.earned=(p.earned||0)+r;prInc+=r});
-  if(prInc>0){S.gold+=prInc;setLog("🏪 Mülk kira geliri: +"+prInc.toLocaleString("tr-TR")+" altın.","good")}
-  const whUpk=whDayUpkeep();if(whUpk>0)S.gold=Math.max(0,S.gold-whUpk);
-  const zy=yr();if(S.zakatYr==null||zy<S.zakatYr)S.zakatYr=zy;
-  if(S.propYr==null||zy<S.propYr)S.propYr=zy;
-  if(zy>S.propYr&&(S.props||[]).length){
-    S.propYr=zy;
-    const upk=(S.props||[]).reduce((a,p)=>a+((PROPERTY_TYPES[p.k]||PROPERTY_TYPES[0]).annualUpkeep),0);
-    const paid=Math.min(S.gold,upk);S.gold-=paid;
-    if(upk>0)setLog("🔧 Yıllık mülk bakım ve onarım masrafı: -"+paid.toLocaleString("tr-TR")+" altın.","info");
-  }
-  if(zy>S.zakatYr){
-    S.zakatYr=zy;
-    const invVal=S.inv.reduce((a,n,i)=>a+n*sp(S.at,i),0);
-    const nisab=S.gold+invVal;
-    if(nisab>=1000){
-      const zk=Math.min(S.gold,Math.max(25,Math.round(nisab*0.025)));
-      if(zk>0){
-        S.gold-=zk;S.zakatTot=(S.zakatTot||0)+zk;S.rep=(S.rep||0)+2;
-        setLog("🕌 "+zy+" yılı Zekâtı (%2,5) ödendi: -"+zk.toLocaleString("tr-TR")+" altın (Ahi itibarı +2).","info");
-      }
-    }
-  }
-  if(S.fair&&S.fair.until<day())S.fair=null;
-  if(!S.deal||S.deal.d!==day()){if(Math.random()<.35)genDeal();else S.deal=null;}
-  if(!S.fair&&Math.random()<.28){const fc=FAIR_HUBS[rnd(FAIR_HUBS.length)];S.fair={c:fc,until:day()+2};setLog("🎪 "+C[fc].n+" şehrinde Büyük Panayır kuruldu! 3 gün boyunca gümrük yarıya iner ve satışlar +%8 artar.","good");}
-  if(yr()>=1243&&!S.mg){S.mg=1;S.cv.forEach(c=>{c.cargo[1]=Math.floor(c.cargo[1]/2)});setLog("Kösedağ, 1243: Moğollar Selçuklu ordusunu yendi. Gümrük ve yol riski arttı, kervanların yükü yarıya indi.","bad")}
-  if(Math.random()<.15){S.wx={m:1.3,until:day()+1+rnd(2)};setLog("Kar ve fırtına: yolculuklar %30 uzayacak.","warn")}
-  if(Math.random()<.45){const c=rnd(C.length);let g=rnd(G.length);if(isAlcohol(g)&&isMuslimCity(c))g=rnd(20);const up=Math.random()<.5;S.ev.push({c,g,m:up?1.4:.7,until:day()+2+rnd(3)});setLog(C[c].n+": "+G[g][0]+(up?" kıtlığı, fiyatlar yükseldi.":" bolluğu, fiyatlar düştü."),"info")}
-  else if(Math.random()<.32){
-    const c=rnd(C.length),kind=rnd(4);
-    if(kind===0){[5,49,50,51,52].forEach(gi=>gi<G.length&&S.ev.push({c,g:gi,m:1.35,until:day()+3}));setLog("☀️ "+C[c].n+" çevresinde kuraklık: tahıl ve bakliyat fiyatları yükseldi.","warn")}
-    else if(kind===1){[5,49,50,51,52,9].forEach(gi=>gi<G.length&&S.ev.push({c,g:gi,m:0.74,until:day()+3}));setLog("🌾 "+C[c].n+" ovasında bol hasat: tahıl ve tarım ürünleri ucuzladı.","good")}
-    else if(kind===2){[86,34,5,6].forEach(gi=>gi<G.length&&S.ev.push({c,g:gi,m:1.38,until:day()+3}));setLog("🏥 "+C[c].n+" şehrinde salgın/kuşatma endişesi: şifalı ot, sabun ve gıda talebi arttı.","warn")}
-    else{const pc=PORTS[rnd(PORTS.length)];[2,27,30,72,73,81].forEach(gi=>gi<G.length&&S.ev.push({c:pc,g:gi,m:0.78,until:day()+3}));setLog("⛵ "+C[pc].n+" limanında ticaret canlandı: ithal baharat ve lüks mallar bollaştı.","good")}
-  }
-}
 const openOrd=()=>S.od?S.od.l.filter(x=>!x.done).length:0;
 const news=()=>`<p class="key news">${ssn().e} <b>${ssn().n}:</b> ${ssn().tip}.</p>`+(era()?`<p class="key news">Moğol dönemi: Anadolu, Doğu ve Gürcü topraklarında gümrük +%3, baskın riski +%20, ticaret anlaşmaları iki kat.</p>`:"")+(S.rm?`<p class="key news">Söylenti: ${C[S.rm.c].n} pazarında ${G[S.rm.g][0]} ${S.rm.up?"kıtlığı":"bolluğu"} bekleniyor, kesin değil.</p>`:"")+(S.wk&&!S.wk.done?`<p class="key news">Haftalık sefer: ${C[S.wk.c].n} pazarına ${S.wk.n} ${G[S.wk.g][0]} götür, ödül ${S.wk.r} altın.${S.at===S.wk.c&&!S.trip?` <button onclick="wkDo()">Teslim et</button>`:""}</p>`:"")+(openOrd()?`<p class="key news">${openOrd()} açık lonca siparişi var, Lonca sekmesine bak.</p>`:"")+(S.tef&&day()>S.tef.due?`<p class="key news" style="border-left-color:var(--brick)">🩸 Tefeci borcunun vadesi geçti (${S.tef.a} altın)! 4 gün gecikmede tahsilat baskını gelir.</p>`:"")+(S.fair&&S.fair.until>=day()?`<p class="key news" style="border-left-color:var(--tq)">🎪 <b>${C[S.fair.c].n} Panayırı:</b> Gümrük yarıya indi, satışlar +%8 (${S.fair.until-day()+1} gün daha).</p>`:"")+(activeWars().length?`<p class="key news" style="border-left-color:var(--brick)">⚔️ <b>${activeWars()[0].n}:</b> Savaşan devlet sınırlarında baskın riski +%12 arttı.</p>`:"")+(wx()>1?`<p class="key news">Hava: kar ve fırtına, yolculuklar %30 uzun sürüyor.</p>`:"")+(S.ev||[]).filter(e=>e.until>=day()).map(e=>`<p class="key news">${C[e.c].n}: ${G[e.g][0]} ${e.m>1?"kıtlığı":"bolluğu"}, ${e.until-day()+1} gün daha.</p>`).join("");
 
@@ -2101,178 +1601,9 @@ const TAXS={
   genoa:{n:"Compera Gümrüğü",r:.07,lx:.01,d:"Ceneviz Cumhuriyeti Akdeniz ve Karadeniz ticaret resmi"},
   florence:{n:"Gabella Gümrüğü",r:.08,lx:.01,d:"Toskana ve Arno vadisi yün, ipek ve bankacılık resmi"}
 };
-const dipV=k=>Math.floor((S.dip||{})[k]||0);
-const dipTier=k=>{const v=dipV(k);return v>=90?3:v>=60?2:v>=30?1:0};
-const DIPN=["Tanıdık","Dost","Müttefik","Kardeş Devlet"];
-const dipCost=k=>Math.round((120+8*dipV(k))*(1-ctDg(S.at)));
-const taxHeat=k=>`hsl(${Math.round(130-130*Math.min(1,Math.max(0,(taxSt(k)-.04)/.09)))},65%,45%)`;
-const smugRisk=c=>{const k=C[c].st;return Math.max(.03,(.18+(TAXS[k].r-.07)*2-.03*dipTier(k)-.02*rl())*(S.smugNet?.6:1))};
-function dipGift(k){
-  const c=dipCost(k);
-  if(S.gold<c)setLog("Hediye için "+c+" altın gerekiyor.","warn");
-  else{S.gold-=c;S.dip[k]=Math.min(100,(S.dip[k]||0)+12);S.xp=(S.xp||0)+8;S.nGift=(S.nGift||0)+1;setLog(STATES[k].n+" sarayına elçi gönderildi: ilişki "+dipV(k)+"/100, "+DIPN[dipTier(k)]+".","good");beep(560,.12)}
-  save();render();
-}
-const MUSL=[...MUSLIM_ST];
-const loanType=c=>MUSL.includes(C[c].st)?"mud":"faiz";
-const loanRate=c=>Math.max(.004,(C[c].st==="latin"?.014:C[c].st==="cyprus"?.010:.012)-.001*dipTier(C[c].st));
-const loanLimit=()=>Math.max(300,Math.round(.5*Math.max(0,nw())+400*rl()+300));
-function loanTake(x){
-  if(S.trip)return;
-  const t=loanType(S.at),L0=S.loan,room=Math.max(0,loanLimit()-(L0?L0.a:0)),n=Math.min(x<0?room:x,room);
-  if((S.noLoan||0)>day())setLog("Sarraflar haciz yüzünden sana "+(S.noLoan-day())+" gün kredi vermiyor.","warn");
-  else if(L0&&L0.t!==t)setLog("Önce mevcut "+(L0.t==="mud"?"ortaklık":"faizli")+" borcunu kapat; burası "+(t==="mud"?"ortaklık":"faizli")+" kredi veriyor.","warn");
-  else if(n<=0)setLog("Kredi limitin dolu (limit "+loanLimit()+").","warn");
-  else{
-    const add=t==="mud"?Math.round(n*1.15):n;S.gold+=n;
-    S.loan=L0?Object.assign({},L0,{a:L0.a+add}):{a:add,t,r:loanRate(S.at),d0:day(),due:day()+24};
-    setLog(n+" altın kredi çektin"+(t==="mud"?" (borç "+add+", ortaklık)":" (günlük %"+(S.loan.r*100).toFixed(1)+")")+".","info");beep(520,.1);
-  }
-  save();render();
-}
-function loanPay(x){
-  const L0=S.loan;if(!L0)return;
-  const n=Math.min(x<0?L0.a:x,S.gold,L0.a);
-  if(n<=0)setLog("Ödeyecek altının yok.","warn");
-  else{S.gold-=n;L0.a-=n;if(L0.a<=0){S.loan=null;S.loanPaid=(S.loanPaid||0)+1;setLog("Borcun tamamen kapandı. Sarraflar sana güveniyor.","good")}else setLog(n+" altın ödedin, kalan borç "+L0.a+".","good");beep(600,.1)}
-  save();render();
-}
-function haciz(){
-  const a=S.loan.a,pay=Math.min(S.gold,a);S.gold-=pay;let rest=a-pay;
-  G.forEach((g,i)=>{if(rest>0&&S.inv[i]>0){const u=g[2]*.8,take=Math.min(S.inv[i],Math.ceil(rest/u));S.inv[i]-=take;rest-=take*u;if(!S.inv[i])S.avg[i]=0}});
-  S.loan=null;S.noLoan=day()+16;S.rep=Math.max(0,(S.rep||0)-10);
-  setLog("🔨 Sarraf haczi: borç kapatıldı, altınına ve mallarına el kondu. 16 gün kredi alamazsın.","bad");
-}
-function loanDay(){
-  const L0=S.loan;if(!L0)return;
-  const od=day()>L0.due;
-  if(L0.t==="faiz"||od)L0.a=Math.round(L0.a*(1+(od?Math.max(L0.r,.025):L0.r)));
-  if(od)S.rep=Math.max(0,(S.rep||0)-1.5);
-  if(day()>L0.due+16)haciz();
-  else if(day()===L0.due+1)setLog("⚠️ Sarraf borcunun vadesi geçti! Faiz %2,5'e çıktı, itibarın düşüyor; 16 gün sonra haciz gelir.","bad");
-}
-function loanHtml(){
-  const t=loanType(S.at),L0=S.loan,lim=loanLimit(),room=Math.max(0,lim-(L0?L0.a:0));
-  let h=`<h3>${t==="mud"?"Sarraf (Ortaklık)":"Banker (Faizli Kredi)"}</h3><p class="key">${t==="mud"?"Müslüman sarraflar faiz almaz: borca %15 ek yazar ve her kârlı satışının %30'unu borçtan keser.":"Hristiyan bankerler faizle borç verir: günlük %"+(loanRate(S.at)*100).toFixed(1)+" (bileşik)."} Limitin ${lim} altın (net varlığın, itibarın, atölye ve kervanların teminat sayılır). Vade 24 gün; geçerse faiz günlük %2,5 olur, 16 gün sonra haciz gelir.</p>`;
-  if(L0)h+=`<div class="row"><div class="nm"><b>Borcun: ${L0.a} altın</b><small>${L0.t==="mud"?"Ortaklık":"Faizli"} • ${L0.due>=day()?(L0.due-day())+" gün vade kaldı":"VADE GEÇTİ ("+(day()-L0.due)+" gün)"}</small></div><div class="bt"><button onclick="loanPay(250)">250 öde</button><button onclick="loanPay(-1)">Hepsini öde</button></div></div>`;
-  h+=`<div class="row"><div class="nm"><b>Kredi çek</b><small>Kullanılabilir: ${room} altın${(S.noLoan||0)>day()?" • kredi yasağı "+(S.noLoan-day())+" gün":""}</small></div><div class="bt"><button onclick="loanTake(500)">500</button><button onclick="loanTake(1500)">1500</button><button onclick="loanTake(-1)">Limit</button></div></div>`;
-  return h;
-}
-const VK=[
-  {n:"Çeşme",n2:"Çeşme",e:"⛲",c:900,p:1,d:3,r:2},
-  {n:"Hamam",n2:"Hamam",e:"🛁",c:1800,p:2,d:5,r:4},
-  {n:"Medrese",n2:"Hastane",e:"🕌",e2:"🏥",c:3000,p:3,d:8,r:6}
-];
-const vkN=(t,c)=>MUSL.includes(C[c].st)?VK[t].n:VK[t].n2,vkE=(t,c)=>MUSL.includes(C[c].st)?VK[t].e:(VK[t].e2||VK[t].e);
-function vkBuild(t){
-  const T=VK[t];if(S.trip)return;S.vk=S.vk||[];
-  if(S.vk.some(v=>v.t===t&&v.c===S.at))setLog("Bu şehirde zaten bir "+vkN(t,S.at)+" yaptırdın.","warn");
-  else if(S.vk.length>=15)setLog("En fazla 15 vakıf eseri yaptırabilirsin.","warn");
-  else if(S.gold<T.c)setLog("Yetersiz altın: "+T.c+" gerekiyor.","warn");
-  else{S.gold-=T.c;S.vk.push({t,c:S.at});const st=C[S.at].st;S.dip[st]=Math.min(100,(S.dip[st]||0)+T.d);S.rep=(S.rep||0)+T.r;S.xp=(S.xp||0)+T.c/20;setLog(C[S.at].n+" şehrine "+vkN(t,S.at)+" yaptırdın! İlişki +"+T.d+", itibar +"+T.r+", miras +"+T.p+".","good");beep(700,.2)}
-  save();render();
-}
+const financeSystem=createFinanceSystem({getState:()=>S,C,G,STATES,TAXS,ctDg,taxSt,rl,beep,save,render,setLog,day,nw,TY,rnd});
+const {dipV,dipTier,DIPN,dipCost,taxHeat,smugRisk,dipGift,MUSL,loanType,loanRate,loanLimit,loanTake,loanPay,haciz,loanDay,loanHtml,VK,vkN,vkE,vkBuild,tefLimit,tefTake,tefPay,tefRaid,tefDay,tefLend,tefCollect,buySmugNet,tefHtml,vkHtml}=financeSystem;
 
-const tefLimit=()=>Math.min(8000,Math.max(1500,Math.round(.7*Math.max(0,nw())+1500)));
-function tefTake(x){
-  if(S.trip)return;
-  const T0=S.tef, lim=tefLimit(), room=Math.max(0,lim-(T0?T0.a:0)), n=Math.min(x,room);
-  if(n<=0){setLog("Tefeci sana daha fazla borç vermiyor (tavan "+lim+" altın).","warn");save();render();return}
-  const debtAdd=Math.round(n*1.15);
-  S.gold+=n;
-  S.tef=T0?Object.assign({},T0,{a:T0.a+debtAdd}):{a:debtAdd,d0:day(),due:day()+10};
-  S.rep=Math.max(0,(S.rep||0)-2);
-  setLog("🩸 Tefeciden "+n+" altın aldın (borç +"+debtAdd+" yazıldı, günlük %4 faiz, 10 gün vade).","warn");
-  beep(400,.14);save();render();
-}
-function tefPay(x){
-  const T0=S.tef;if(!T0)return;
-  const n=Math.min(x<0?T0.a:x,S.gold,T0.a);
-  if(n<=0){setLog("Ödeyecek altının yok.","warn");save();render();return}
-  S.gold-=n;T0.a-=n;
-  if(T0.a<=0){S.tef=null;setLog("Tefeci borcu tamamen kapandı. Derin bir nefes aldın.","good")}
-  else setLog("Tefeciye "+n+" altın ödedin, kalan borç "+T0.a+".","info");
-  beep(580,.1);save();render();
-}
-function tefRaid(){
-  const T0=S.tef;if(!T0)return;
-  let rem=T0.a;
-  const takeG=Math.min(S.gold,rem);S.gold-=takeG;rem-=takeG;
-  G.forEach((g,i)=>{if(rem>0&&S.inv[i]>0){const u=g[2]*.75,tk=Math.min(S.inv[i],Math.ceil(rem/u));S.inv[i]-=tk;rem-=tk*u;if(!S.inv[i])S.avg[i]=0}});
-  let lostAsset="";
-  if(rem>0&&S.cv.length>0){const c=S.cv.pop();rem-=Math.min(rem,(TY[c.y]||TY[0]).pr);lostAsset=" 1 kervanına";}
-  if(rem>0&&S.ws.length>0){S.ws.pop();lostAsset+=" 1 atölyene";}
-  S.tef=null;
-  S.rep=Math.max(0,(S.rep||0)-15);
-  const st=C[S.at].st;S.dip[st]=Math.max(0,(S.dip[st]||0)-12);
-  setLog("🩸 Tefeci baskını! Borç için altınına, mallarına"+(lostAsset?" ve"+lostAsset:"")+" zorla el konuldu (-15 itibar).","bad");
-  beep(220,.25);
-}
-function tefDay(){
-  const T0=S.tef;
-  if(T0){
-    const od=day()>T0.due;
-    T0.a=Math.round(T0.a*(od?1.07:1.04));
-    if(od)S.rep=Math.max(0,(S.rep||0)-3);
-    if(day()>T0.due+4)tefRaid();
-    else if(day()===T0.due+1)setLog("⚠️ Tefeci kapına dayandı! Vade geçti, faiz %7'ye çıktı; 4 gün içinde ödemezsen baskın gelecek.","bad");
-  }
-  (S.tefOut||[]).forEach(o=>{
-    if(!o.done&&day()>=o.due){
-      o.done=1;
-      if(Math.random()<0.20){o.busted=1;setLog("💸 Tefe verdiğin tüccar ("+o.to+") borcunu ödemeden şehirden kaçtı! ("+o.a+" altın battı)","bad")}
-      else{setLog("💰 Tefe verdiğin borcun vadesi doldu ("+o.to+"): +"+o.ret+" altın tahsil edilmeyi bekliyor.","good")}
-    }
-  });
-}
-function tefLend(amt){
-  if(S.trip)return;
-  S.tefOut=S.tefOut||[];
-  if(S.tefOut.length>=3){setLog("Aynı anda en fazla 3 kişiye tefe verebilirsin.","warn");save();render();return}
-  if(S.gold<amt){setLog("Tefe vermek için "+amt+" altın gerekiyor.","warn");save();render();return}
-  S.gold-=amt;
-  const ret=Math.round(amt*(1.28+Math.random()*0.07));
-  const names=["Hacı Şaban","İlyas Çelebi","Nikolaos","Sinan Kalfa","Davud"];
-  S.tefOut.push({a:amt,ret,due:day()+6,to:names[rnd(names.length)],done:0,busted:0});
-  S.rep=Math.max(0,(S.rep||0)-4);
-  setLog("🩸 "+amt+" altın tefe verdin (6 gün sonra ~"+ret+" altın, %20 batma riski, -4 Ahi itibarı).","warn");
-  beep(480,.1);save();render();
-}
-function tefCollect(i){
-  const o=(S.tefOut||[])[i];if(!o||!o.done)return;
-  S.tefOut.splice(i,1);
-  if(o.busted){setLog("Batık tefe kaydı silindi.","info")}
-  else{S.gold+=o.ret;S.profit+=(o.ret-o.a);setLog("💰 Tefeden "+o.ret+" altın tahsil ettin (kâr +"+(o.ret-o.a)+").","good");beep(640,.14)}
-  save();render();
-}
-function buySmugNet(){
-  if(S.smugNet)return;
-  if(S.gold<1000){setLog("Gizli Mahzen için 1000 altın gerekiyor.","warn");save();render();return}
-  S.gold-=1000;S.smugNet=1;S.rep=Math.max(0,(S.rep||0)-5);
-  setLog("🕶️ Gizli Mahzen ağı kuruldu: kaçak satışta yakalanma riskin %40 azaldı.","good");
-  beep(500,.12);save();render();
-}
-function tefHtml(){
-  const T0=S.tef, lim=tefLimit(), room=Math.max(0,lim-(T0?T0.a:0));
-  const out=S.tefOut||[];
-  let h=`<h3>🩸 Tefecilik (Yeraltı)</h3><p class="key">Sarraflar kredi vermediğinde tefeciden %15 açılış farkı ve <b>günlük %4 faizle</b> (10 gün vade, gecikmede %7 + baskın) acil nakit alabilir veya elindeki altını yüksek getiriyle (%28–%35, 6 gün, %20 batma riski, -4 Ahi itibarı) tefe verebilirsin.</p>`;
-  if(T0){
-    const od=day()>T0.due;
-    h+=`<div class="row" style="border-left-color:var(--brick)"><div class="nm"><b>Tefeci Borcun: ${T0.a} altın</b><small>${od?"⚠️ VADE GEÇTİ ("+(day()-T0.due)+"/4 gün sonra baskın!)":(T0.due-day())+" gün vade kaldı • günlük %4"}</small></div><div class="bt"><button onclick="tefPay(250)">250 öde</button><button onclick="tefPay(1000)">1000 öde</button><button onclick="tefPay(-1)">Hepsini öde</button></div></div>`;
-  }
-  h+=`<div class="row"><div class="nm"><b>Tefeciden Acil Nakit Al</b><small>Kullanılabilir tavan: ${room} altın (itibar -2)</small></div><div class="bt"><button onclick="tefTake(500)">500 Al</button><button onclick="tefTake(1500)">1500 Al</button><button onclick="tefTake(3000)">3000 Al</button></div></div>`;
-  h+=`<div class="row"><div class="nm"><b>Tefe Ver (Yüksek Faizle Borç Dağıt)</b><small>6 gün vade • +%28–35 getiri • %20 batma riski • -4 itibar (${out.length}/3)</small></div><div class="bt"><button onclick="tefLend(1000)">1000 Ver</button><button onclick="tefLend(2500)">2500 Ver</button></div></div>`;
-  h+=`<div class="row"><div class="nm"><b>🕶️ Gizli Mahzen (Kaçakçı Ağı)</b><small>Kaçak satışta yakalanma riskini %40 düşürür (-5 itibar)</small></div>${S.smugNet?`<span class="px">Aktif ✓</span>`:`<button onclick="buySmugNet()">1000 🪙</button>`}</div>`;
-  out.forEach((o,i)=>{
-    h+=`<div class="row"><div class="nm"><b>${o.to}</b> (${o.a} → ${o.ret} 🪙)<small>${o.busted?"💸 Borçlu kaçtı!":o.done?"✅ Vade doldu, tahsilata hazır":"⏳ "+(o.due-day())+" gün kaldı"}</small></div>${o.done?`<button onclick="tefCollect(${i})">${o.busted?"Sil":"Tahsil Et"}</button>`:`<span class="px">Bekliyor</span>`}</div>`;
-  });
-  return h;
-}
-
-function vkHtml(){
-  S.vk=S.vk||[];const own=S.vk.map(v=>vkE(v.t,v.c)+" "+vkN(v.t,v.c)+" ("+C[v.c].n+")").join(", ")||"henüz yok";
-  return `<h3>Hayır İşleri (Vakıf)</h3><p class="key">Bulunduğun şehre hayır eseri yaptır: o şehirde gümrük eser başına %1 düşer, devletle ilişkin ve itibarın artar, bir sonraki mirasına puan eklenir. Yaptırdıkların: ${own}.</p>`+VK.map((T,t)=>{const done=S.vk.some(v=>v.t===t&&v.c===S.at);return `<div class="row"><div class="nm">${vkE(t,S.at)} <b>${vkN(t,S.at)}</b><small>${T.c} altın • ilişki +${T.d}, itibar +${T.r}, miras +${T.p}</small></div>${done?`<span class="px">Var</span>`:`<button onclick="vkBuild(${t})">Yaptır</button>`}</div>`}).join("");
-}
 const ENG=[
  "Anadolu halıları Konya ve Aksaray çevresinde dokunurdu; sağlam ve renkli desenleri uzak ülkelere kadar ihraç edilirdi.",
  "Çin'den İpek Yolu'yla gelen ipek, Bizans ve Anadolu pazarlarında altın değerindeydi; kervansaraylar bu ticareti korurdu.",
@@ -2630,206 +1961,36 @@ const _spRaw=(c,g)=>Math.floor(_basePr(c,g)*(CF.spread+.01*(S.sk[0]||0))*(1+.02*
    aynı pazarda al-sat döngüsü artık kâr getirmez; gerçek ticaret şehirler arasındadır. */
 const sp=(c,g)=>{const v=_spRaw(c,g);return(S.src&&S.src[g]===c&&S.inv[g]>0)?Math.min(v,Math.floor(_basePr(c,g)*.97)):v};
 const L=()=>S.inv.reduce((a,b)=>a+(+b||0),0);
+const investmentUI={iqtaSel:0,portSel:PORTS[0],whSel:0};
+const fleetUI={shipA:PORTS[0],shipB:PORTS[3],shipRen:-1};
+const investmentSystem=createInvestmentSystem({
+  ui:investmentUI,getState:()=>S,C,G,CAPS,PORTS,PORTS_SET,SILK,MAJOR_HUBS,SHIP_TYPES,
+  FLEET_MAX,setLog,render,beep,save,stateBadgeHtml,sp,effectiveCap,L,
+  worldEvFor,isFair,warAt,cityProdCap,ssnIdx,computeShipEffectiveCap,
+});
+const {
+  iqtaCost,iqtaDaily,iqtaDayIncome,iqtaTotalValue,buyIqta,iqtaHtml,
+  isPortHub,portDayIncome,portsTotalValue,fleetTotalValue,fleetDayUpkeep,
+  buyPortConcession,portsHtml,getWh,whUsed,whFree,whDayUpkeep,whTotalValue,
+  buyWarehouse,whDeposit,whWithdraw,whHtml,propRentInfo,propsDayIncome,
+  propsTotalValue,buyProperty,sellProperty,propsHtml,
+}=investmentSystem;
 
-function initCityStock(ci,gi){
-  if(isAlcohol(gi)&&isMuslimCity(ci))return 0;
-  if(gi===20){
-    const st=C[ci].st;
-    return st==="cyprus"?2:(["latin","venice","antioch","jerusalem","nicaea"].includes(st)?1:0);
-  }
-  const m=C[ci].m[gi]||1,cap=cityProdCap(ci),spec=m<=0.85?1.35:(m>=1.15?0.72:1);
-  return Math.max(3,Math.round((22-G[gi][3]*10)/m*cap*spec));
-}
-function ensureStock(){
-  while(S.inv.length<G.length)S.inv.push(0);
-  while(S.avg.length<G.length)S.avg.push(0);
-  if(Array.isArray(S.dr)){
-    for(let ci=0;ci<C.length;ci++){
-      if(!Array.isArray(S.dr[ci]))S.dr[ci]=[];
-      while(S.dr[ci].length<G.length)S.dr[ci].push(1);
-    }
-  }
-  if(!Array.isArray(S.stock)||S.stock.length!==C.length){
-    S.stock=C.map((_,ci)=>G.map((_,gi)=>initCityStock(ci,gi)));
-  }else{
-    for(let ci=0;ci<C.length;ci++){
-      if(!Array.isArray(S.stock[ci]))S.stock[ci]=[];
-      while(S.stock[ci].length<G.length){
-        const gi=S.stock[ci].length;
-        S.stock[ci].push(initCityStock(ci,gi));
-      }
-      for(const gi of ALCOHOL_SET){
-        if(isMuslimCity(ci))S.stock[ci][gi]=0;
-        else if(gi===20)S.stock[ci][gi]=Math.min(S.stock[ci][gi],initCityStock(ci,20));
-      }
-    }
-  }
-}
-function cityMaxStock(ci,gi){
-  if(isAlcohol(gi)&&isMuslimCity(ci))return 0;
-  if(gi===20)return initCityStock(ci,20);
-  const m=C[ci].m[gi]||1,cap=cityProdCap(ci),spec=m<=0.85?1.40:(m>=1.15?0.75:1);
-  return Math.max(5,Math.round((26-G[gi][3]*11)/m*cap*spec));
-}
-function agentDailyTick(){
-  if(!Array.isArray(S.agents)||!S.agents.length)return;
-  S.agents.forEach(ag=>{
-    const ci=ag.c;if(ci<0||ci>=C.length)return;
-    recAt(ci);
-    if(!ag.auto)return;
-    ensureStock();
-    // Auto-sell goods stored in this city's warehouse if local price beats avg by >= 18%
-    const wh=S.wh&&S.wh[ci];
-    if(wh&&wh.lv>0&&wh.inv){
-      for(let gi=0;gi<G.length;gi++){
-        const wq=wh.inv[gi]||0;
-        if(wq>0&&!(isAlcohol(gi)&&isMuslimCity(ci))){
-          const p=sp(ci,gi),avg=(wh.avg&&wh.avg[gi])||G[gi][2];
-          if(p>=avg*1.18){
-            const q=Math.min(5,wq);
-            wh.inv[gi]-=q;if(wh.inv[gi]<=0){delete wh.inv[gi];if(wh.avg)delete wh.avg[gi]}
-            S.gold+=q*p;S.profit=(S.profit||0)+Math.round(q*(p-avg));
-            S.stock[ci][gi]=Math.min(cityMaxStock(ci,gi)+12,(S.stock[ci][gi]||0)+q);
-            ag.earned=(ag.earned||0)+q*p;
-          }
-        }
-      }
-    }
-    // Auto-sell held goods if local sell price beats avg by >= 22%
-    for(let gi=0;gi<G.length;gi++){
-      if(S.inv[gi]>0&&!(isAlcohol(gi)&&isMuslimCity(ci))){
-        const p=sp(ci,gi),avg=S.avg[gi]||G[gi][2];
-        if(p>=avg*1.22){
-          const q=Math.min(3,S.inv[gi]);
-          S.inv[gi]-=q;if(!S.inv[gi])S.avg[gi]=0;S.gold+=q*p;S.profit=(S.profit||0)+Math.round(q*(p-avg));
-          S.stock[ci][gi]=Math.min(cityMaxStock(ci,gi)+12,(S.stock[ci][gi]||0)+q);
-          ag.earned=(ag.earned||0)+q*p;
-        }
-      }
-    }
-    // Auto-buy local bargain specialty if affordable and space available
-    const prof=cityProfile(ci);
-    for(const gi of prof.primaryGoods){
-      const bp=pr(ci,gi);
-      if(bp<=G[gi][2]*0.78&&(S.stock[ci][gi]||0)>=4&&L()<totalCap()&&S.gold>=bp*2){
-        const q=Math.min(2,totalCap()-L(),S.stock[ci][gi]-2,Math.floor(S.gold/bp));
-        if(q>0){
-          const o=S.inv[gi];S.gold-=q*bp;S.stock[ci][gi]-=q;
-          S.avg[gi]=(S.avg[gi]*o+q*bp)/(o+q);S.inv[gi]=o+q;
-          ag.bought=(ag.bought||0)+q;
-        }
-      }
-    }
-  });
-}
-function step(){
-  ensureStock();
-  const affected=new Set([S.at]);
-  (ADJ[S.at]||[]).forEach(e=>affected.add(e.to));
-  (S.agents||[]).forEach(a=>affected.add(a.c));
-  (S.worldEv||[]).forEach(e=>{if(e.city!=null)affected.add(e.city);});
-  const start=S.stepCur||0;
-  for(let k=0;k<28;k++)affected.add((start+k)%C.length);
-  S.stepCur=(start+28)%C.length;
 
-  affected.forEach(ci=>{
-    if(typeof ci!=="number"||ci<0||ci>=C.length||!C[ci]||!S.dr[ci])return;
-    const r=S.dr[ci],prof=cityProfile(ci),popF=prof.popDemandFactor,cap=cityProdCap(ci);
-    for(let i=0;i<G.length;i++){
-      const v=r[i];
-      r[i]=Math.min(1.50,Math.max(.58,v+(1-v)*.08+(Math.random()-.5)*.14));
-      const mx=cityMaxStock(ci,i),m=(C[ci].m&&C[ci].m[i])||1;
-      if(S.stock[ci][i]<mx&&Math.random()<(m<=0.88?0.62:0.42)){
-        const add=m<=0.85?Math.max(1,Math.round((1+rnd(3))*cap)):1+rnd(2);
-        S.stock[ci][i]=Math.min(mx,S.stock[ci][i]+add);
-      }else if(m>=1.15&&S.stock[ci][i]>2&&Math.random()<Math.min(0.45,0.22*popF)){
-        S.stock[ci][i]=Math.max(1,S.stock[ci][i]-1);
-      }
-    }
-  });
+const marketSimulation=createMarketSimulation({
+  getState:()=>S,C,G,PORTS,PORTS_SET,ADJ,isAlcohol,isMuslimCity,ALCOHOL_SET,
+  cityProdCap,cityProfile,pr,sp,L,totalCap,day,rnd,recAt,setLog,warAt,
+});
+const {initCityStock,ensureStock,cityMaxStock,agentDailyTick,step}=marketSimulation;
 
-  const d=day();
-  if(S.econDay!==d){
-    S.econDay=d;
-    S.worldEv=(S.worldEv||[]).filter(e=>e.untilDay>=d);
-    if(S.worldEv.length<3&&Math.random()<0.22){
-      const ne=rollWorldEconEvent(d,PORTS,S.worldEv);
-      if(ne){S.worldEv.push(ne);setLog("🌍 "+ne.title+": "+ne.desc,ne.kind==="revival"||ne.kind==="privilege"?"good":"warn");}
-    }
-    S.tenders=(S.tenders||[]).filter(t=>t&&t.untilDay>=d);
-    if(S.tenders.length<2&&Math.random()<0.35){
-      const crisisCities=[];
-      (S.worldEv||[]).forEach(e=>{if(e.city!=null&&(e.kind==="siege"||e.kind==="blockade"))crisisCities.push(e.city)});
-      if(!crisisCities.length){
-        for(let i=0;i<C.length;i++)if(warAt(i))crisisCities.push(i);
-      }
-      if(crisisCities.length){
-        const tc=crisisCities[rnd(crisisCities.length)];
-        if(!S.tenders.some(t=>t.city===tc)){
-          const tgPool=[5,4,12,7,3,2].filter(gi=>gi<G.length);
-          const tg=tgPool[rnd(tgPool.length)];
-          const qty=6+rnd(8);
-          const rew=Math.round((G[tg][2]||50)*qty*2.15);
-          S.tenders.push({id:d*100+tc,city:tc,good:tg,qty,reward:rew,rep:12,untilDay:d+4});
-          setLog("📜 Saray İhalesi: "+C[tc].n+" için "+qty+" "+G[tg][0]+" tedarikine "+rew.toLocaleString("tr-TR")+" 🪙 ödül!","info");
-        }
-      }
-    }
-    const netRes=stepTradeNetwork({stock:S.stock,dr:S.dr,maxStockFn:cityMaxStock,activeEvents:S.worldEv,portsSet:PORTS_SET,cursor:S.netCur||0,batchSize:24});
-    S.netCur=netRes.nextCursor;
-    agentDailyTick();
-  }
-}
-function buy(g,n){
-  if(S.trip)return;
-  if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap ticareti yasaktır.","bad");beep(260,.15);return}
-  if(n<0)n=999;
-  ensureStock();
-  let k=0,c=0;const d=S.dr[S.at],cap=effectiveCap(),stk=S.stock[S.at];
-  const imp=Math.max(CF.impact,0.28/Math.max(6,cityMaxStock(S.at,g)));while(k<n&&L()<cap&&S.gold>=pr(S.at,g)&&stk[g]>0){const p=pr(S.at,g);S.gold-=p;c+=p;S.inv[g]++;stk[g]--;k++;d[g]=Math.min(1.50,d[g]+imp)}
-  if(!k)setLog(stk[g]<=0?"Bu pazarda "+G[g][0]+" stoğu tükendi.":"Altın ya da yük yeri yetmiyor.","warn");
-  else{(S.tg=S.tg||{})[g]=1;(S.src=S.src||{})[g]=S.at;S.nBuy=(S.nBuy||0)+1;S.avg[g]=(S.avg[g]*(S.inv[g]-k)+c)/S.inv[g];beep(440,.08);setLog(k+" "+G[g][0]+" aldın, ortalama "+Math.round(c/k)+" altın.","good")}
-  save();render();
-}
-function sell(g,n){
-  if(S.trip)return;
-  if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap satışı yasaktır.","bad");beep(260,.15);return}
-  if(n<0)n=S.inv[g];
-  let k=0,r=0;const d=S.dr[S.at],sm=!!S.smug,caught=sm&&Math.random()<smugRisk(S.at);
-  ensureStock();const stk=S.stock[S.at],imp=Math.max(CF.impact,0.28/Math.max(6,cityMaxStock(S.at,g)));while(k<n&&S.inv[g]>0){const p=sm?Math.floor(sp(S.at,g)/(1-tax(S.at,g))):sp(S.at,g);if(!caught){S.gold+=p;stk[g]=Math.min(cityMaxStock(S.at,g)+18,stk[g]+1)}r+=p;S.inv[g]--;k++;if(!caught){S.vol[S.at]=(S.vol[S.at]||0)+1;S.rep=(S.rep||0)+.1;d[g]=Math.max(.58,d[g]-imp)}}
-  if(!k)setLog("Satacak mal yok.","warn");
-  else if(caught){
-    const fine=Math.min(S.gold,Math.round(r*.4)),st=C[S.at].st;
-    S.gold-=fine;S.dip[st]=Math.max(0,(S.dip[st]||0)-10);S.rep=Math.max(0,(S.rep||0)-6);S.smug=0;if(!S.inv[g])S.avg[g]=0;
-    setLog("Kaçakçılık ortaya çıktı! "+k+" "+G[g][0]+" müsadere edildi, "+fine+" altın ceza ödedin.","bad");beep(300,.2);
-  }
-  else{
-    if(g===1)S.gq.silk=(S.gq.silk||0)+k;
-    if(G[g][3])S.gq.rare=(S.gq.rare||0)+k;
-    if(ssnIdx()===3&&[0,2,3,7,16].includes(g))S.gq.winter=(S.gq.winter||0)+k;
-    if(EAST_CITIES.includes(S.at))S.gq.east=(S.gq.east||0)+k;
-    (S.tg=S.tg||{})[g]=1;S.nSell=(S.nSell||0)+1;const f=Math.round(r-S.avg[g]*k);let sh=0;S.profit+=f;S.best=Math.max(S.best||0,f);S.xp=(S.xp||0)+Math.max(0,f)*.25*(1+ctXp(S.at));if(!sm){const st=C[S.at].st;S.dip[st]=Math.min(100,(S.dip[st]||0)+.15*k);syncTaxYear();const txRate=tax(S.at,g),paid=txRate<0.95?Math.max(0,Math.round(r/(1-txRate)-r)):0;S.stTaxYr[st]=(S.stTaxYr[st]||0)+paid;S.stTaxTot=S.stTaxTot||{};S.stTaxTot[st]=(S.stTaxTot[st]||0)+paid}
-    if(S.loan&&S.loan.t==="mud"&&f>0){sh=Math.min(S.loan.a,Math.round(f*.3));S.gold-=sh;S.loan.a-=sh;if(S.loan.a<=0){S.loan=null;S.loanPaid=(S.loanPaid||0)+1}}
-    beep(f>0?660:330,.12);
-    setLog(k+" "+G[g][0]+" sattın, kâr "+(f>=0?"+":"")+f+" altın"+(sm?" (kaçak)":"")+(sh?", sarraf payı "+sh:"")+".",f>=0?"good":"bad");
-    if(!S.inv[g])S.avg[g]=0;
-  }
-  save();render();
-}
-function go(to,mode){
-  if(S.trip||to===S.at||to<0||to>=C.length)return;
-  setFull(false);fpClear();
-  const rt=findPath(S.at,to,true,mode||routeMode);
-  if(L()>totalCap()&&!(rt.hasSea&&PORTS_SET.has(to))){
-    setLog("Kara kervan kapasiten ("+L()+"/"+totalCap()+") aşıldı! İç şehirlere gitmeden önce limanda fazla yükünü sat.","warn");
-    render();return;
-  }
-  let t=Date.now();const legs=[t];
-  for(let i=0;i<rt.path.length-1;i++){t+=edgeSecs(rt.path[i],rt.path[i+1],true)*1000;legs.push(t)}
-  S.trip={from:S.at,to,path:rt.path,legs,start:legs[0],end:legs[legs.length-1],passed:0,evDone:0,noRaid:0,hasSea:rt.hasSea};
-  if(S.rested)S.rested=0;
-  selRoad=null;S.enc=null;setLog(rt.path.map(i=>C[i].n).join(" → ")+(rt.hasSea?" (Deniz & Kara)":"")+" rotasına çıkıldı.","info");sel=null;save();render();
-}
+const tradeActions=createTradeActions({
+  getState:()=>S,C,G,PORTS_SET,CF,EAST_CITIES,setLog,beep,save,render,isAlcohol,isMuslimCity,
+  ensureStock,effectiveCap,L,pr,cityMaxStock,sp,tax,ssnIdx,ctXp,syncTaxYear,smugRisk,
+  findPath,getRouteMode:()=>routeMode,setFull,fpClear,edgeSecs,totalCap,
+  setSel:v=>{sel=v},setSelRoad:v=>{selRoad=v},
+});
+const {buy,sell,go}=tradeActions;
+
 function reset(){
   if(!rs){armConfirm("rs");S.log="Sıfırlamak için 5 sn içinde bir kez daha dokun.";render();return}
   rs=0;const _o=S;S=def();["snd","mus","fx","hap","sv","mv","theme","defZoom"].forEach(k=>{if(_o[k]!==undefined)S[k]=_o[k]});musSync();applyTheme();tab="m";mapInited=false;setFull(false);save();render();
@@ -3579,6 +2740,18 @@ const mapUI={
   }
 };
 
+const fleetSimulation=createFleetSimulation({
+  getState:()=>S,ui:fleetUI,C,G,PORTS,PORTS_SET,ADJ,CF,SHIP_TYPES,FLEET_MAX,
+  render,beep,save,fleetDayUpkeep:()=>investmentSystem.fleetDayUpkeep(),MapEng,XY,
+  setSel:v=>{sel=v},setSelRoad:v=>{selRoad=v},setTab:v=>{tab=v},getMapZoom:()=>mapZoom,
+  edgeSecs,edgeRisk,isAlcohol,isMuslimCity,computeShipEffectiveCap,
+  computeShipSpeedMult,pr,hasAnyTersane,activeFlagship,worldEvFor,sp,setLog,
+});
+const {findSeaPath,shipPlan,shipArrive,shipStep,buyShip,setFlagship,repairShip,shipToggle,shipStrat,shipName,shipShow,sellShip,shipLaunchTrade,fleetTab}=fleetSimulation;
+const dayProgression=createDayProgression({getState:()=>S,C,G,PORTS,FAIR_HUBS,rumor,loanDay,tefDay,iqtaDayIncome,portDayIncome,fleetDayUpkeep,propRentInfo,whDayUpkeep,sp,genDeal,rnd,day,yr,isAlcohol,isMuslimCity,setLog});
+const {newDay}=dayProgression;
+
+
 /* ---------- Genel API (eski çağrılarla uyumlu) ---------- */
 function pick(i){
   if(i<0||i>=C.length)return;
@@ -4147,12 +3320,12 @@ function bindWindowGlobals() {
     qtyVal: [() => qtyVal, (v) => { qtyVal = v; }],
     hA: [() => hA, (v) => { hA = v; }],
     hB: [() => hB, (v) => { hB = v; }],
-    portSel: [() => portSel, (v) => { portSel = v; }],
-    shipA: [() => shipA, (v) => { shipA = v; }],
-    shipB: [() => shipB, (v) => { shipB = v; }],
-    shipRen: [() => shipRen, (v) => { shipRen = v; }],
-    whSel: [() => whSel, (v) => { whSel = v; }],
-    iqtaSel: [() => iqtaSel, (v) => { iqtaSel = v; }],
+    portSel: [() => investmentUI.portSel, (v) => { investmentUI.portSel = v; }],
+    shipA: [() => fleetUI.shipA, (v) => { fleetUI.shipA = v; }],
+    shipB: [() => fleetUI.shipB, (v) => { fleetUI.shipB = v; }],
+    shipRen: [() => fleetUI.shipRen, (v) => { fleetUI.shipRen = v; }],
+    whSel: [() => investmentUI.whSel, (v) => { investmentUI.whSel = v; }],
+    iqtaSel: [() => investmentUI.iqtaSel, (v) => { investmentUI.iqtaSel = v; }],
     ren: [() => ren, (v) => { ren = v; }],
     showBoard: [() => showBoard, (v) => { showBoard = v; }],
   };
