@@ -1,15 +1,15 @@
-// @ts-nocheck
+import type { FleetSimulationDependencies, GameState } from "./types.ts";
 import { findShortestRoute } from "./routing.ts";
 import { escapeHtml } from "./html.ts";
 import { shipBuildCost, shipRepairCost } from "./mechanics.ts";
 
 /** Fleet trip planning and arrival simulation, isolated from UI actions. */
-export function createFleetSimulation(deps) {
+export function createFleetSimulation(deps: FleetSimulationDependencies) {
   const ui = deps.ui;
   const { getState } = deps;
-  const S = new Proxy({}, {
-    get: (_target, key) => getState()?.[key],
-    set: (_target, key, value) => { getState()[key] = value; return true; },
+  const S = new Proxy({} as GameState, {
+    get: (_target, key) => Reflect.get(getState(), key),
+    set: (_target, key, value) => Reflect.set(getState(), key, value),
   });
   const {
     C, G, PORTS, PORTS_SET, ADJ, CF, SHIP_TYPES, FLEET_MAX,
@@ -116,7 +116,7 @@ function buyShip(y){
   const mode=hasFlag?"trade":"flagship";
   let a=S.at,b=ui.shipB;
   if(!PORTS_SET.has(b)||b===a||!findSeaPath(a,b))b=PORTS.find(p=>p!==a&&findSeaPath(a,p))||a;
-  const sh={id:Date.now()+Math.floor(Math.random()*999),y,hull:T.maxHull,mode,a,b,at:a,to:b,start:0,end:0,path:[a],cargo:[-1,0],cost:0,earned:0,runs:0,paused:0,strat:0};
+  const sh={id:Date.now()+Math.floor(Math.random()*999),y,hull:T.maxHull,mode,a,b,at:a,to:b,start:0,end:0,path:[a],cargo:[-1,0] as [number, number],cost:0,earned:0,runs:0,paused:0,strat:0};
   if(mode==="trade")shipPlan(sh,Date.now());
   S.fleet.push(sh);
   beep(560,.15);
@@ -144,7 +144,7 @@ function repairShip(i){
   const sh=(S.fleet||[])[i];if(!sh)return;
   const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0];
   const portLv=PORTS_SET.has(S.at)?((S.ports&&S.ports[S.at])||0):0;
-  const cost=shipRepairCost(sh.y,sh.hull,T.maxHull,portLv);
+  const cost=shipRepairCost(sh.y,sh.hull??T.maxHull,T.maxHull,portLv);
   if(cost<=0){setLog("Gemi gövdesi zaten tam sağlam.","info");render();return}
   if(S.gold<cost){setLog("Tersane onarımı için "+cost+" altın gerekiyor.","warn");render();return}
   S.gold-=cost;sh.hull=T.maxHull;
@@ -180,7 +180,7 @@ function sellShip(i){
   const sh=(S.fleet||[])[i];if(!sh)return;
   const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0];
   const ref=Math.round(T.price*0.5*(0.5+0.5*((sh.hull??T.maxHull)/T.maxHull)));
-  S.gold+=ref;S.fleet.splice(i,1);
+  if(!S.fleet)return;S.gold+=ref;S.fleet.splice(i,1);
   setLog(T.name+" "+ref+" altına satıldı.","info");
   save();render();
 }

@@ -1,10 +1,10 @@
-// @ts-nocheck
+import type { GameState, TradeActionDependencies } from "./types.ts";
 /** Purchase, sale and overland trip actions for the market loop. */
-export function createTradeActions(deps) {
+export function createTradeActions(deps: TradeActionDependencies) {
   const { getState } = deps;
-  const S = new Proxy({}, {
-    get: (_target, key) => getState()?.[key],
-    set: (_target, key, value) => { getState()[key] = value; return true; },
+  const S = new Proxy({} as GameState, {
+    get: (_target, key) => Reflect.get(getState(), key),
+    set: (_target, key, value) => Reflect.set(getState(), key, value),
   });
   const {
     C,G,PORTS_SET,CF,EAST_CITIES,setLog,beep,save,render,isAlcohol,isMuslimCity,

@@ -1,12 +1,12 @@
-// @ts-nocheck
+import type { DayProgressionDependencies, GameState } from "./types.ts";
 import { PROPERTY_TYPES } from "./mechanics.ts";
 
 /** Daily economy, upkeep, tax and world-event progression. */
-export function createDayProgression(deps) {
+export function createDayProgression(deps: DayProgressionDependencies) {
   const { getState } = deps;
-  const S = new Proxy({}, {
-    get: (_target, key) => getState()?.[key],
-    set: (_target, key, value) => { getState()[key] = value; return true; },
+  const S = new Proxy({} as GameState, {
+    get: (_target, key) => Reflect.get(getState(), key),
+    set: (_target, key, value) => Reflect.set(getState(), key, value),
   });
   const {
     C,G,PORTS,FAIR_HUBS,rumor,loanDay,tefDay,iqtaDayIncome,portDayIncome,

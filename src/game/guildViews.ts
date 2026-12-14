@@ -1,6 +1,7 @@
-// @ts-nocheck
+import type { GuildViewDependencies } from "./types.ts";
+
 /** Guild contracts and daily/weekly quest screen templates. */
-export function createGuildViews(readDeps) {
+export function createGuildViews(readDeps: () => GuildViewDependencies) {
   return {
     loncaTab() {
       const { S,qHtml,GUILD_Q,hasPerk,gqVal,C,G,day } = readDeps();

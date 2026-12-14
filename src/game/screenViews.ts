@@ -1,11 +1,12 @@
-// @ts-nocheck
+import type { ScreenViewDependencies } from "./types.ts";
+
 /** Screen-level HTML templates; game state and actions stay owned by runtime. */
-export function createScreenViews(readDeps) {
+export function createScreenViews(readDeps: () => ScreenViewDependencies) {
   return {
     tripPanelHtml() {
       const { S,C,G,ic,boostTrip,tab,render } = readDeps();
 
-  const T=S.trip,path=T.path||[T.from,T.to];
+  const T=S.trip;if(!T)return"";const path=T.path||[T.from,T.to];
   const chips=path.map((i,k)=>`<span class="rt-chip${k<=T.passed?" done":""}${k===path.length-1?" dest":""}">${C[i].n}</span>`).join(`<i class="rt-sep">›</i>`);
   let h=`<div class="card trip-card"><div class="trip-h">${ic(T.hasSea?"ship":"caravan")}<div><b>${T.hasSea?"Deniz & kara seferi":"Kara seferi"}</b><small>${C[T.from].n} → ${C[T.to].n}</small></div><div class="trip-eta"><small>Kalan</small><b id="left"></b></div></div>
     <div class="pb"><i id="bar"></i></div><div class="rt-chips">${chips}</div>

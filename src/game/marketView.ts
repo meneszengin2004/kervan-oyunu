@@ -1,4 +1,3 @@
-// @ts-nocheck
 /** Renders the market workspace from the current game snapshot and UI helpers. */
 export function createMarketView(readDeps) {
   return function marketHtml() {
@@ -9,7 +8,7 @@ export function createMarketView(readDeps) {
       cityProdCap,mktQuery,mktSort,mktFilter,mktInStock,mktCat,G_CATS,render,
       stockPressure,evm,ssnMult,routeAnalyzeForGood,gCatObj,demandLabel,goodWeight,
       isPerishable,sparkSvg,buy,sell,openQty,buildCargoManifest,cityDisplayName,
-      kcOpen,kcHtml,STATES,TAXS,lv,tax,news,cityTraitLine,smugHtml,showBoard,boardHtml,
+      kcOpen,kcHtml,STATES,TAXS,lv,tax,news,cityTraitLine,smugHtml,showBoard,boardHtml,mktInfoOpen,
     } = readDeps();
 
   const cap=effectiveCap(),curCity=C[S.at],simple=simpleUI();
@@ -106,7 +105,7 @@ export function createMarketView(readDeps) {
     const maxBuy=alcBanned?0:Math.max(0,Math.min(stQty,cap-L(),Math.floor(S.gold/Math.max(1,buyP))));
     const canBuy=maxBuy>=1;
     const disBuyWhy=alcBanned?"Müslüman şehirlerde alkol ticareti yasaktır":(stQty<=0?"Bu pazarda stok tükendi":(L()>=cap?"Kargo kapasitesi dolu":"Altın yetersiz"));
-    const bd=[];
+    const bd:string[]=[];
     if(Math.abs(pct)>=8)bd.push(`<span class="tag ${pct<0?"lo":"hi"}">${pct>0?"+":""}${pct}%</span>`);
     if(g[3])bd.push(`<span class="tag rare">Nadir</span>`);
     if(alcBanned)bd.push(`<span class="tag bad" title="Müslüman şehirlerde alkol ticareti yasaktır">🔒 Yasak</span>`);

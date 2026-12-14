@@ -1,4 +1,3 @@
-// @ts-nocheck
 /** Context, historical, rival, encyclopedia and tax view templates. */
 export function createContextViews(readDeps) {
   return {
@@ -10,7 +9,7 @@ export function createContextViews(readDeps) {
   return `<div class="world-ev-strip" aria-label="Küresel ekonomik olaylar">${evs.map(e=>{
     const rem=Math.max(1,e.untilDay-day()+1);
     const cls=e.kind==="revival"||e.kind==="privilege"?"good":"warn";
-    const fx=[];
+    const fx:string[]=[];
     if(e.taxMod)fx.push(`Gümrük ${e.taxMod>0?"+":""}${Math.round(e.taxMod*100)}%`);
     if(e.riskMod)fx.push(`Risk ${e.riskMod>0?"+":""}${Math.round(e.riskMod*100)}%`);
     if(e.capMod)fx.push(`Kapasite ${e.capMod>0?"+":""}${Math.round(e.capMod*100)}%`);
@@ -56,8 +55,8 @@ export function createContextViews(readDeps) {
       const { syncTaxYear,C,stateAnnualCustoms,yr,TAXS,STATES,S,taxSt } = readDeps();
 
   syncTaxYear();
-  const used=[...new Set(C.map(c=>c.st))].sort((a,b)=>stateAnnualCustoms(b)-stateAnnualCustoms(a));
-  const tot=used.reduce((s,k)=>s+stateAnnualCustoms(k),0);
+  const used:string[]=[...new Set<string>(C.map(c=>c.st))].sort((a,b)=>stateAnnualCustoms(b)-stateAnnualCustoms(a));
+  const tot=used.reduce<number>((s,k)=>s+stateAnnualCustoms(k),0);
   return `<h3>Devlet Vergi ve Yıllık Gümrük Geliri (${yr()})</h3><p class="key">Şehirlerin ticaret hacmi, gümrük oranı ve senin ödediğin vergilerden oluşan yıllık devlet gümrük gelirleri. Toplam bölge geliri: <b>${tot.toLocaleString("tr-TR")} altın/yıl</b>.</p>`+used.map(k=>{
     const T=TAXS[k],st=STATES[k],cnt=C.filter(c=>c.st===k).length,rev=stateAnnualCustoms(k),pYr=(S.stTaxYr&&S.stTaxYr[k])||0;
     return `<div class="row ach"><div class="nm"><i class="st-dot" style="background:${st.c}"></i> <b>${st.sn}</b><small>${T.n} (${cnt} şehir) • %${Math.round(taxSt(k)*100)} / lüks %${Math.round(taxSt(k,0)*100)}${pYr?` • senden +${pYr.toLocaleString("tr-TR")}`:""}</small></div><div class="px">${rev.toLocaleString("tr-TR")} 🪙<small>yıllık gelir</small></div></div>`;

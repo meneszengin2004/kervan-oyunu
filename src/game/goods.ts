@@ -1,7 +1,7 @@
 import { C, G, G_CATS } from "./geoData.ts";
+import type { City, Good } from "./types.ts";
 
-type GoodRow = readonly [name: string, icon: string, basePrice: number, rare?: number];
-type GoodCategory = { id: string; g: Set<number> | null };
+type GoodCategory = { id: string; g: ReadonlySet<number> | null };
 export interface GoodMeta {
   w: number;
   perish: 0 | 1;
@@ -10,8 +10,8 @@ export interface GoodMeta {
   dem: string;
 }
 
-const goods = G as unknown as GoodRow[];
-const categories = G_CATS as GoodCategory[];
+const goods: readonly Good[] = G;
+const categories: readonly GoodCategory[] = G_CATS;
 
 // Medieval trade data used by inventory, market, and cargo UI.
 const weightByGood: Record<number, number> = {
@@ -73,15 +73,15 @@ export const G_META: GoodMeta[] = goods.map((good, index) => {
   };
 });
 
-export const ALCOHOL_SET = new Set([20, 87, 88, 89, 90, 91]);
-export const MUSLIM_ST = new Set(["seljuk", "artuqid", "ayyubid", "abbasid", "khwarazm", "rasulid", "uyunid", "oman", "arab", "delhi", "kilwa", "almohad", "hafsid"]);
+export const ALCOHOL_SET: ReadonlySet<number> = new Set([20, 87, 88, 89, 90, 91]);
+export const MUSLIM_ST: ReadonlySet<string> = new Set(["seljuk", "artuqid", "ayyubid", "abbasid", "khwarazm", "rasulid", "uyunid", "oman", "arab", "delhi", "kilwa", "almohad", "hafsid"]);
 
 export function isAlcohol(index: number): boolean {
   return ALCOHOL_SET.has(index);
 }
 
 export function isMuslimCity(cityIndex: number): boolean {
-  const city = C[cityIndex] as { st?: string } | undefined;
+  const city = C[cityIndex] as City | undefined;
   return !!city && MUSLIM_ST.has(city.st ?? "");
 }
 

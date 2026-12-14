@@ -1,4 +1,4 @@
-// @ts-nocheck
+import type { GameState, InvestmentDependencies } from "./types.ts";
 import {
   PORT_CONCESSION_NAMES,
   PORT_MAX,
@@ -22,10 +22,10 @@ export interface InvestmentUiState {
 }
 
 /** State-bound investment actions and panels, kept behind a runtime dependency boundary. */
-export function createInvestmentSystem(deps: Record<string, any>) {
+export function createInvestmentSystem(deps: InvestmentDependencies) {
   const ui: InvestmentUiState = deps.ui;
   const { getState } = deps;
-  const S: Record<string, any> = new Proxy({}, {
+  const S = new Proxy({} as GameState, {
     get: (_target, key) => getState()?.[key],
     set: (_target, key, value) => { getState()[key] = value; return true; },
   });
@@ -147,9 +147,9 @@ function portsHtml(){
     h+=`<div class="row"><div class="nm"><b>⚓ ${c.n}</b> ${stateBadgeHtml(c.st)}<small>${PORT_CONCESSION_NAMES[lv]} (Sv.${lv}/3) • +${portConcessionDaily(isPortHub(ci),lv)} 🪙/gün • -%${Math.round(portTaxDiscount(lv)*100)} gümrük</small></div>${lv>=3?`<span class="px">Tersane</span>`:`<button onclick="buyPortConcession(${ci})">Yükselt (${nc.toLocaleString("tr-TR")})</button>`}</div>`;
   });
   if(owned.length<PORT_MAX){
-    if(!PORTS_SET.has(ui.portSel))ui.portSel=PORTS[0];
-    const optsP=PORTS.map(i=>`<option value="${i}"${i===ui.portSel?" selected":""}>${C[i].n} (${portConcessionCost(isPortHub(i),(S.ports[i]||0)).toLocaleString("tr-TR")} 🪙)</option>`).join("");
-    const selLv=S.ports[ui.portSel]||0;
+    if(!PORTS_SET.has(ui.portSel))ui.portSel=PORTS[0];const ownedPorts=S.ports||{};
+    const optsP=PORTS.map(i=>`<option value="${i}"${i===ui.portSel?" selected":""}>${C[i].n} (${portConcessionCost(isPortHub(i),(ownedPorts[i]||0)).toLocaleString("tr-TR")} 🪙)</option>`).join("");
+    const selLv=ownedPorts[ui.portSel]||0;
     h+=`<div class="row"><div class="nm">Başka limanda imtiyaz<small>Seçili: ${C[ui.portSel].n} (+${portConcessionDaily(isPortHub(ui.portSel),Math.min(3,selLv+1))} 🪙/gün)</small></div><div class="px"><select aria-label="Liman şehri" onchange="portSel=+this.value;render()">${optsP}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button onclick="buyPortConcession(${ui.portSel})">${selLv?"Yükselt":"İmtiyaz Al"}</button>`}</div>`;
   }
   return h;
@@ -228,7 +228,7 @@ function whHtml(){
   let h=`<p class="key">Şehirlerde ambar açarak ucuzken aldığın malları depola; fiyat fırladığında kendin sat ya da <b>Ticaret Temsilcin</b> senin yerine otomatik satsın. Günlük ambar bakımı: <b>-${whDayUpkeep()} 🪙/gün</b>.</p>`;
   const curCost=curLv<3?warehouseCost(curLv):0;
   h+=`<div class="row"><div class="nm"><b>📦 ${C[S.at].n} Ambarı</b><small>${curLv?WAREHOUSE_NAMES[curLv]+" (Sv."+curLv+"/3) • "+whUsed(S.at)+"/"+warehouseCap(curLv)+" yük":"Henüz ambarın yok • Kapasite 40 yük"}</small></div>${curLv>=3?`<span class="px">Antrepo</span>`:`<button onclick="buyWarehouse(${S.at})">${curLv?"Yükselt":"Ambar Aç"} (${curCost.toLocaleString("tr-TR")})</button>`}</div>`;
-  if(curLv>0){
+  if(curW&&curLv>0){
     const carGoods=G.map((g,i)=>({g,i,n:S.inv[i]||0})).filter(x=>x.n>0);
     if(carGoods.length){
       h+=`<div class="row"><div class="nm"><b>Kervandan Ambara Aktar</b><small>Boş ambar yeri: ${whFree(S.at)} yük</small></div><div class="bt">${carGoods.map(x=>`<button onclick="whDeposit(${x.i},5)">${x.g[1]} ${x.g[0]} (${x.n}) → Depo</button><button onclick="whDeposit(${x.i},-1)">Tümü</button>`).join("")}</div></div>`;
@@ -244,6 +244,7 @@ function whHtml(){
     }
   }
   owned.forEach(([ciStr,w])=>{
+    if(!w)return;
     const ci=+ciStr;if(ci===S.at)return;
     const stCount=whUsed(ci),hasAg=(S.agents||[]).some(a=>a.c===ci&&a.auto);
     const itemsTxt=Object.entries(w.inv||{}).filter(([,n])=>n>0).map(([gi,n])=>`${G[+gi][1]}${n}`).join(" ");
@@ -251,7 +252,7 @@ function whHtml(){
   });
   if(owned.length<WAREHOUSE_MAX){
     const optsW=C.map((c,i)=>`<option value="${i}"${i===ui.whSel?" selected":""}>${c.n}</option>`).join("");
-    const selLv=(getWh(ui.whSel)&&getWh(ui.whSel).lv)||0;
+    const selectedWh=getWh(ui.whSel),selLv=selectedWh?.lv||0;
     if(ui.whSel!==S.at)h+=`<div class="row"><div class="nm">Başka şehirde ambar<small>${C[ui.whSel].n} • ${selLv?WAREHOUSE_NAMES[selLv]:"Yeni ambar"}</small></div><div class="px"><select aria-label="Ambar şehri" onchange="whSel=+this.value;render()">${optsW}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button onclick="buyWarehouse(${ui.whSel})">${selLv?"Yükselt":"Ambar Aç"} (${warehouseCost(selLv)})</button>`}</div>`;
   }
   return h;
@@ -264,7 +265,7 @@ function propRentInfo(pr){
   const isWar=!!warAt(pr.c);
   const cap=cityProdCap(pr.c);
   const rent=computePropertyDailyRent({typeIdx:pr.k,cityProdCap:cap,hasGoodEvent:hasGood,hasBadEvent:hasBad,isWar,seasonIdx:ssnIdx()});
-  const tags=[];
+  const tags:string[]=[];
   if(cap>=1.1)tags.push("Üretim +%"+Math.round((cap-1)*100));
   else if(cap<=0.85)tags.push("Üretim -%"+Math.round((1-cap)*100));
   if(hasGood)tags.push("Şenlik/İmtiyaz");
@@ -293,7 +294,7 @@ function sellProperty(i){
   const p=(S.props||[])[i];if(!p)return;
   const T=PROPERTY_TYPES[p.k]||PROPERTY_TYPES[0];
   const ref=Math.round(T.price*0.6);
-  S.gold+=ref;S.props.splice(i,1);
+  S.gold+=ref;S.props?.splice(i,1);
   setLog(C[p.c].n+" — "+T.name+" "+ref.toLocaleString("tr-TR")+" altına satıldı.","info");
   save();render();
 }
@@ -302,7 +303,7 @@ function propsHtml(){
   const daily=propsDayIncome();
   let h=`<p class="key">Şehirlerde <b>Bedesten Dükkânı</b>, <b>Boyahane</b> ve <b>Çiftlik</b> satın al. Kiralar sabit değildir: şehrin üretim kapasitesine, barış/şenlik veya savaş/kuşatma olaylarına göre her gün değişir; yılda bir kez bakım masrafı kesilir. Bugünkü kira geliri: <b>+${daily.toLocaleString("tr-TR")} 🪙/gün</b>.</p>`;
   h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Mülk Piyasası (${S.props.length}/${PROP_MAX})</b><small>Şehir üretim kapasitesi: %${Math.round(cityProdCap(S.at)*100)}</small></div><div class="bt">${PROPERTY_TYPES.map((t,k)=>`<button onclick="buyProperty(${k})">${t.emoji} ${t.name} (${t.price.toLocaleString("tr-TR")})</button>`).join("")}</div></div>`;
-  S.props.forEach((p,i)=>{
+  S.props!.forEach((p,i)=>{
     const T=PROPERTY_TYPES[p.k]||PROPERTY_TYPES[0],info=propRentInfo(p);
     h+=`<div class="row"><div class="nm">${T.emoji} <b>${T.name}</b> — ${C[p.c].n} <small>+${info.rent} 🪙/gün • Bakım ${T.annualUpkeep} 🪙/yıl${info.tags.length?" • "+info.tags.join(", "):""}</small></div><div class="px"><span>Toplam</span><span>${Math.round(p.earned||0)} 🪙</span></div><button onclick="sellProperty(${i})">Sat (+${Math.round(T.price*0.6)})</button></div>`;
   });

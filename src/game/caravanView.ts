@@ -1,6 +1,7 @@
-// @ts-nocheck
+import type { CaravanViewDependencies } from "./types.ts";
+
 /** Caravan management screen template. */
-export function createCaravanView(readDeps) {
+export function createCaravanView(readDeps: () => CaravanViewDependencies) {
   return function cvTab() {
     const { cvSub,S,FLEET_MAX,fleetTab,TY,ren,escapeHtml,C,G,render,opts,hA,hB } = readDeps();
 
