@@ -48,6 +48,7 @@ import {
 import { escapeHtml } from "./html.ts";
 import { isSaveEnvelope, migrateSaveSchema, sanitizeSeenPrices, SAVE_SCHEMA_VERSION } from "./saveValidation.ts";
 import { createSaveScheduler } from "./saveScheduler.ts";
+import { analyzeGoodRoute } from "./tradeAnalysis.ts";
 import { advanceFixedSteps } from "./simulationClock.ts";
 import { G_META, ALCOHOL_SET, MUSLIM_ST, isAlcohol, isMuslimCity, goodWeight, isPerishable } from "./goods.ts";
 import {
@@ -100,23 +101,17 @@ const worldRiskMod=(a,b)=>{if(!S||!Array.isArray(S.worldEv))return 0;const d=day
 const cityProdCap=ci=>Math.round(computeCityProdCap(ci,CAPS,PORTS_SET,CTR)*worldCapMod(ci)*100)/100;
 const cityProfile=ci=>getCityEconProfile(ci,CAPS,PORTS_SET,CTR,WS);
 const stockPressure=(ci,gi)=>{const stk=(S.stock&&S.stock[ci])?S.stock[ci][gi]:null;if(stk===null||stk===undefined)return 1;const mx=Math.max(6,cityMaxStock(ci,gi));const ratio=stk/mx;if(ratio<0.25)return 1+(0.25-ratio)*1.05;if(ratio>1.0)return Math.max(0.75,1-(ratio-1.0)*0.45);return 1;};
-function routeAnalyzeForGood(gi){
-  const buyP=pr(S.at,gi),st=S.stock[S.at]?S.stock[S.at][gi]:0;
-  if(!buyP||st<=0)return null;
-  let best=null;
-  for(let ci=0;ci<C.length;ci++){
-    if(ci===S.at||(isAlcohol(gi)&&isMuslimCity(ci)))continue;
-    const sn=S.seen&&S.seen[ci+"-"+gi];
-    const estSell=sn?sn.p:Math.floor(G[gi][2]*(C[ci].m[gi]||1)*0.90);
-    const unitNet=estSell-buyP;
-    if(unitNet<=0)continue;
-    const d=km(S.at,ci);
-    const score=unitNet/Math.max(1,d*0.02);
-    if(!best||score>best.score)best={ci,estSell,unitNet,score,known:!!sn,km:Math.round(d)};
-  }
-  return best;
-}
-
+const routeAnalyzeForGood=gi=>analyzeGoodRoute({
+  goodIndex:gi,
+  originCity:S.at,
+  buyPrice:pr(S.at,gi),
+  originStock:S.stock[S.at]?S.stock[S.at][gi]:0,
+  goods:G,
+  cities:C,
+  seenPrices:S.seen||{},
+  distanceKm:km,
+  isForbidden:ci=>isAlcohol(gi)&&isMuslimCity(ci),
+});
 
 
 const WARS=[
