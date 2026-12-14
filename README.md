@@ -51,13 +51,14 @@ Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 - `src/game/profileViews.ts`: hanedan, ayarlar ve başarımlar şablonları.
 - `src/game/analyticsViews.ts`: tüccar karnesi ve gelişmiş ekonomi raporu.
 - `src/game/contextViews.ts`: küresel olay, rakip, ansiklopedi, şehir bilgi, tarih ve vergi görünüm şablonları.
+- `src/game/mapView.ts`: harita kabuğu, şehir/rota kartları ve katman kontrolleri.
 - `src/game/html.ts`: HTML metin/öznitelik bağlamında kullanılacak metin kaçışı.
 - `src/game/simulationClock.ts`: gecikme sonrası sabit adımlı simülasyonu zaman kaybetmeden parçalı ilerletme.
 - `src/game/goods.ts`: ürün ağırlıkları, bozulma, nadirlik, alkol kısıtları ve pazar metadata'sı.
 - `src/map/`: projeksiyon, harita çizimi, etiket yerleşimi ve hit-test kodu.
 - `public/KERVAN-v45-HARITA-DUZELTILMIS.html`: `npm run build:html` ile üretilen tek dosyalı dağıtım.
 
-Oyun kuralları ve pazar, kervan, lonca, hanedan, ayarlar, başarımlar ve rapor görünümleri ayrı modüllerdedir; `runtime.ts` başlangıç ve ekran yönlendirme işlerini yürütür. Haritanın birleşik şehir kartı ve birkaç küçük uzman paneli runtime çevresinde kalır. UI modülleri oyun durumunu kendileri sahiplenmez; gerekli durum ve render yardımcılarını runtime'dan okur.
+Oyun kuralları ve pazar, kervan, lonca, hanedan, ayarlar, başarımlar, rapor ve harita görünümleri ayrı modüllerdedir; `runtime.ts` başlangıç, durum sahipliği ve ekran yönlendirme işlerini yürütür. Bazı eski durum eylemleri ve başlangıç formu yardımcıları runtime'da kalır. UI modülleri oyun durumunu kendileri sahiplenmez; gerekli durum ve render yardımcılarını runtime'dan okur.
 
 ## İlk oyun döngüsü
 

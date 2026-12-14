@@ -1,0 +1,279 @@
+// @ts-nocheck
+/** Map shell, city cards and route details. State stays owned by runtime. */
+export function createMapUI(readDeps) {
+  const MAP_MODES=[
+    {v:-1,l:"Siyasi",i:"flag"},{v:-5,l:"Coğrafi",i:"layers"},{v:-3,l:"Ticari",i:"trend"},{v:-4,l:"Tehlike",i:"skull"},{v:-2,l:"Vergi",i:"tax"},{v:-6,l:"Ekonomi",i:"coin"},{v:-7,l:"İklim",i:"sun"},{v:-8,l:"Mülklerim",i:"invest"}
+  ];
+  function cityEcon(i) {
+    const { cityProfile,G,ADJ,edgeRisk,S,WS,worldEvFor,HISTORICAL_POP,C } = readDeps();
+const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
+  const ad=ADJ[i]||[],avg=ad.length?ad.reduce((s,e)=>s+edgeRisk(i,e.to),0)/ad.length:.2;
+  const sec=Math.max(0,Math.min(100,Math.round(100-avg*220))),vol=Math.round((S.vol||{})[i]||0);
+  const wsList=prof.workshopAffinities.map(k=>WS[k]?.e+WS[k]?.n.split(" ")[0]).join(", ");
+  const evs=worldEvFor(i).map(e=>`<span class="tag">${e.title}</span>`).join(" ");
+  const histNote=!prof.isEstimate&&HISTORICAL_POP[C[i].n]?.note?`<br><small class="mut">📜 ${HISTORICAL_POP[C[i].n].note}</small>`:"";
+  return `<div class="sh-econ"><b>Uzmanlık:</b> ${prof.specialtyLabel} • <b>Nüfus:</b> ~${prof.population.toLocaleString("tr-TR")}${prof.isEstimate?" <small>(tahmin)</small>":""}${histNote}<br><b>Ana Üretim:</b> ${prof.primaryGoods.map(gn).join(" ")} • <small>İkincil:</small> ${prof.secondaryGoods.slice(0,2).map(gn).join(" ")}<br><b>İhtiyaç:</b> ${prof.consumptionNeeds.slice(0,3).map(gn).join(" ")}${prof.importDeps.length?` • <b>İthalat Bağımlılığı:</b> ${prof.importDeps.slice(0,2).map(gn).join(" ")}`:""}<br><b>Kapasite:</b> %${Math.round(prof.prodCap*100)} • <b>Hacim:</b> ${vol} • <b>Güvenlik:</b> %${sec}${wsList?`<br><b>Uygun Atölyeler:</b> ${wsList}`:""}${evs?`<div style="margin-top:4px">${evs}</div>`:""}</div>`;
+}
+  const mapUI={
+  shellHtml(){
+    const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
+      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
+      ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
+      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+
+    const modes=MAP_MODES.map(m=>`<button class="mx-chip${mapGood===m.v?" on":""}" data-mv="${m.v}" onclick="setMapGood(${m.v})">${ic(m.i)}<span>${m.l}</span></button>`).join("");
+    const goodSel=`<label class="mx-chip mx-sel${mapGood>=0?" on":""}">${ic("coin")}<select id="mxGood" aria-label="Mal fiyat katmanı" onchange="setMapGood(this.value)"><option value="-1"${mapGood<0?" selected":""}>Mal fiyatı…</option>${G.map((g,i)=>`<option value="${i}"${mapGood===i?" selected":""}>${g[1]} ${g[0]}</option>`).join("")}</select></label>`;
+    return `<section class="mapx${mapFull?" fs":""}" id="mapShell">
+  <div class="mx-stage" id="mapWrap">
+    <canvas id="mapc" role="img" aria-label="1229 ticaret haritası"></canvas>
+    <div class="mx-vig" aria-hidden="true"></div>
+    <div class="mx-top">
+      <div class="mx-modes" id="mxModes">${modes}${goodSel}</div>
+      <div class="mx-pills" id="mxPills"></div>
+    </div>
+    <div class="mx-ctrl" id="mxCtrl">
+      <button onclick="toggleFull()" id="mxFull" aria-label="Tam ekran">${ic(mapFull?"fullx":"full")}</button>
+      <button onclick="toggleMapSearch()" aria-label="Şehir ara" id="mxSearchBtn">${ic("search")}</button>
+      <button onclick="zoomMap(.6)" aria-label="Yakınlaştır">${ic("plus")}</button>
+      <button onclick="zoomMap(-.6)" aria-label="Uzaklaştır">${ic("minus")}</button>
+      <button onclick="focusCity()" aria-label="Konumuma odakla">${ic("locate")}</button>
+      <button onclick="toggleMinimap()" id="mxMiniBtn" aria-label="Mini harita" class="${showMinimap?"on":""}">${ic("map2")}</button>
+      <button onclick="toggleLegend()" id="mxLegBtn" aria-label="Lejant" class="${mapLegend?"on":""}">${ic("info")}</button>
+    </div>
+    <div class="mx-zoom" id="mapZoomLbl">${mapZoom.toFixed(1)}×</div>
+    <div class="mx-search" id="mxSearch" hidden>
+      <div class="mx-search-in">${ic("search")}<input id="mxSearchInp" type="search" placeholder="Şehir ara…" autocomplete="off" oninput="onMapSearch(this.value)" aria-label="Şehir ara"><button onclick="toggleMapSearch(false)" aria-label="Kapat">${ic("close")}</button></div>
+      <div id="mapSearchRes" class="mx-search-res"></div>
+    </div>
+    <canvas id="mapmini" class="mx-mini" aria-label="Mini harita"></canvas>
+    <div class="mx-legend" id="mxLegend" hidden></div>
+  </div>
+  <aside class="mx-sheet" id="mxSheet" aria-label="Şehir bilgisi"></aside>
+</section>`;
+  },
+
+  /* render() çağırır: kabuk yoksa kurar, varsa yalnızca eşitler */
+  show(app){
+    const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
+      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
+      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+
+    let shell=document.getElementById("mapShell");
+    if(!shell){
+      app.innerHTML=this.shellHtml();
+      this.mount();
+    }else{
+      this.syncHud();
+    }
+    MapEng.sync();
+    this.refresh();
+  },
+  mount(){
+    const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
+      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
+      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+
+    const cv=document.getElementById("mapc"),wrap=document.getElementById("mapWrap");
+    if(!cv||!wrap)return;
+    const rect=wrap.getBoundingClientRect();
+    const W=Math.max(120,Math.round(rect.width)),H=Math.max(120,Math.round(rect.height));
+    if(!mapInited){
+      setMapZoom(defaultZoomForViewport(W,H,S.defZoom));setMapCenter(XY(S.trip?S.trip.from:S.at));setMapInited(true);
+    }
+    MapEng.mount(cv,wrap);
+    const mini=document.getElementById("mapmini");MapEng.mountMini(mini);
+    if(mini)mini.style.display=showMinimap?"":"none";
+    this.syncHud();
+  },
+  unmount(){
+    const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
+      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
+      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+    MapEng.unmount();
+  },
+
+  syncHud(){
+    const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
+      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
+      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+
+    const $$=id=>document.getElementById(id);
+    document.querySelectorAll("#mxModes .mx-chip[data-mv]").forEach(b=>b.classList.toggle("on",+b.dataset.mv===mapGood));
+    const gs=$$("mxGood");if(gs){gs.value=mapGood>=0?String(mapGood):"-1";gs.parentElement.classList.toggle("on",mapGood>=0)}
+    const sh=$$("mapShell");if(sh)sh.classList.toggle("fs",!!mapFull);
+    const fb=$$("mxFull");if(fb){fb.innerHTML=ic(mapFull?"fullx":"full");fb.setAttribute("aria-label",mapFull?"Tam ekrandan çık":"Tam ekran")}
+    const mb=$$("mxMiniBtn");if(mb)mb.classList.toggle("on",showMinimap);
+    const mn=$$("mapmini");if(mn)mn.style.display=showMinimap?"":"none";
+    const lb=$$("mxLegBtn");if(lb)lb.classList.toggle("on",!!mapLegend);
+    const lg=$$("mxLegend");if(lg){lg.hidden=!mapLegend;if(mapLegend)lg.innerHTML=this.legendHtml()}
+    // üst bilgi hapları
+    const wars=activeWars();
+    const pills=mapFull?[`<span class="mx-pill">${ssn().e} ${ssn().n} • ${yr()}</span>`]:[];
+    if(wars.length)pills.push(`<span class="mx-pill war">${ic("swords")} ${wars.length} savaş</span>`);
+    if(S.fair&&S.fair.until>=day())pills.push(`<span class="mx-pill gold">✦ ${cityDisplayName(C[S.fair.c].n)} panayırı</span>`);
+    (S.worldEv||[]).filter(e=>e.untilDay>=day()).slice(0,2).forEach(e=>{const rem=Math.max(1,e.untilDay-day()+1);pills.push(`<span class="mx-pill${e.kind==="revival"||e.kind==="privilege"?" gold":" war"}" title="${String(e.desc||"").replace(/"/g,"&quot;")}">🌍 ${e.title} (${rem}g)</span>`);});
+    const pe=$$("mxPills");if(pe)pe.innerHTML=pills.join("");
+  },
+  legendHtml(){
+    const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
+      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
+      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+
+    const ow_=mapGood===-8?`<div><i class="lg-dot" style="background:#d4a22c"></i>Mülk, İkta, Liman, Ambar veya Han bulunan şehirler</div><div><span>⛵</span>Otonom ticaret gemisi • <span>🐪</span>Kervan</div>`:"";
+    const pr_=mapGood===-3?`<div><i class="lg-dot" style="background:#0b7a84"></i>Elindeki mal kârla satılır</div><div><i class="lg-dot" style="background:#a87310"></i>Pazar fırsatı</div>`:"";
+    return `<h4>Harita Rehberi</h4><div class="lg-grid">
+      <div><i class="lg-dot cur"></i>Bulunduğun şehir</div><div><i class="lg-dot dest"></i>Seçili hedef</div>
+      <div><i class="lg-line gold"></i>Kara yolu</div><div><i class="lg-line sea"></i>Deniz yolu</div>
+      <div><i class="lg-star"></i>Başkent</div><div>★ Han seviyesi</div>
+      <div>! Fiyat olayı</div><div>⚑ Haftalık sefer</div>${ow_}${pr_}
+    </div>
+    <p>Katmanlar: Siyasi, Coğrafi, Ticari, Tehlike, Vergi, Ekonomi (refah halkaları) ve İklim (dağ, çöl, ova; mevsime göre renk değişir).</p><p>Yola dokun: mesafe, süre, vergi, han ve baskın riski. Dağlar ve çöller yavaşlatır, ovalar hızlandırır; geçitlerde haydut riski yüksektir.</p>
+    <p>Dokun: şehir seç. Seçili şehrin kartındaki düğmeyle sefere çık. Parmaklarınla kıstırıp yakınlaştır.</p>`;
+  },
+
+  /* durum değişince: şehir kartı / sefer paneli + motor */
+  refresh(){
+    const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
+      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
+      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+
+    const sheet=document.getElementById("mxSheet");
+    if(sheet){const h=this.sheetHtml();if(sheet._h!==h){sheet.innerHTML=h;sheet._h=h}sheet.classList.toggle("open",!!h);const w=document.getElementById("mapWrap");if(w)w.classList.toggle("has-sheet",!!h)}
+    MapEng.sync();
+  },
+
+  sheetHtml(){
+    const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
+      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
+      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+
+    if(selRoad&&!S.trip)return this.roadCard();
+    const T=S.trip;
+    if(T){
+      const path=T.path||[T.from,T.to];
+      const names=path.map(i=>C[i].n);
+      const mid=names.length>4?[names[0],"…",names[names.length-1]]:names;
+      let h=`<div class="sh-trip">
+        <div class="sh-row"><div class="sh-ico trip">${ic(T.hasSea?"ship":"caravan")}</div>
+        <div class="sh-main"><b>${mid.join(" → ")}</b><small>${T.hasSea?"Deniz & kara seferi":"Kara seferi"} • kalan <span id="left" data-eta="1"></span></small></div>
+        ${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn sm gold" onclick="boostTrip()">${ic("trend")} Menzil Atı <em>120</em></button>`:""}</div>
+        <div class="pb"><i id="bar"></i></div></div>`;
+      if(sel!==null&&sel!==undefined&&C[sel])h+=this.cityCard(sel,true);
+      return h;
+    }
+    if(sel===null||sel===undefined||!C[sel])return "";
+    return this.cityCard(sel,false);
+  },
+
+  roadCard(){
+    const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
+      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
+      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+
+    const [a,b]=selRoad,sea=isSeaEdge(a,b),t=terrainOf(a,b);
+    const k=Math.round(km(a,b)),secs=edgeSecs(a,b,true),rk=Math.round(edgeRisk(a,b)*100),rkc=rk>=28?"bad":rk>=16?"mid":"good";
+    const han=(S.ks[a]||0)+(S.ks[b]||0);
+    const main=typeof SILK!=="undefined"&&SILK.includes(C[a].n)&&SILK.includes(C[b].n);
+    const kind=sea?"Deniz yolu":(main?"İpek Yolu ana hattı":"Kara yolu");
+    const tr=t.z?t.z[0]+(t.z[5]>1.02?" (yavaş)":t.z[5]<.98?" (hızlı)":""):(sea?"Açık deniz":"Açık arazi");
+    const stat=(l,v,cl)=>`<div class="sh-stat ${cl||""}"><small>${l}</small><b>${v}</b></div>`;
+    return `<div class="sh-city"><div class="sh-head"><div class="sh-title"><b>${C[a].n} ⇄ ${C[b].n}</b></div><button class="sh-x" onclick="selRoad=null;mapUI.refresh()" aria-label="Kapat">${ic("close")}</button></div>
+      <div class="sh-sub">${kind} • ${tr}${t.pass?` • ${t.pass[0]}`:""}</div>
+      <div class="sh-stats">${stat("Mesafe",k+" km")}${stat("Süre",secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Han",han+" seviye")}</div>
+      <div class="sh-econ">${ic("tax")} Vergi: ${C[a].n} %${Math.round(tax(a)*100)} • ${C[b].n} %${Math.round(tax(b)*100)}<br>${ic("warn")} Sefer ücretsizdir; maliyet, baskında yük kaybı riskidir (%${rk}).${t.z&&t.z[7]==="des"?"<br>Çölde yolculuk uzar, risk artar.":""}${t.z&&t.z[7]==="mtn"&&ssnIdx()===3?"<br>Kışın dağ geçitleri yavaşlar.":""}${sea&&ssnIdx()>=2?"<br>Güz ve kış fırtınaları deniz seferini uzatır.":""}</div>
+      <div class="sh-act"><button class="btn pri" onclick="go(${b})">${ic("route")} Sefer: ${C[b].n}</button><button class="btn" onclick="go(${a})" aria-label="Ters yön: ${C[a].n}" title="Ters yön: ${C[a].n}">⇄</button></div></div>`;
+  },
+
+  cityCard(i,noTravel){
+    const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
+      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      activeWars,ssn,yr,day,cityDisplayName,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,
+      ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
+      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+
+    const c=C[i],st=STATES[c.st],cap=CAPS.has(c.n)||i===0;
+    const here=i===S.at;
+    const T=ctT(i);
+    const fresh=seenFreshnessInfo(i);
+    const head=`<div class="sh-head"><div class="sh-title"><b>${cityDisplayName(c.n)}</b>${stateBadgeHtml(c.st)}${cap?`<span class="tag cap">başkent</span>`:""}<span class="sh-fresh ${fresh.cls}">${fresh.label}</span></div>
+      <button class="sh-x" onclick="sel=null;mapUI.refresh()" aria-label="Kapat">${ic("close")}</button></div>`;
+    const sub=`<div class="sh-sub">${st.r?`${ic("user")} ${st.r} • `:""}${TAXS[c.st]?`${TAXS[c.st].n} %${Math.round(tax(i)*100)}`:""} • Refah ${lv(i)}/5${(S.ks[i]||0)?` • Han ${S.ks[i]}/3`:""}${isMuslimCity(i)?" • 🔒 Alkol yasak":""}</div>`;
+    let trait="";
+    if(T.length)trait=`<div class="sh-tags">${T.map(t=>`<span class="tag">${t.e} ${t.n}</span>`).join("")}</div>`;
+    if(here){
+      return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}<div class="sh-act"><button class="btn pri" onclick="tab='m';setFull(false);render()">${ic("market")} Pazara git</button></div></div>`;
+    }
+    const rt=findPath(S.at,i,true,routeMode),alt=findPath(S.at,i,true,routeMode==="safe"?"fast":"safe");
+    const rk=Math.round(rt.risk*100);
+    const rkc=rk>=28?"bad":rk>=16?"mid":"good";
+    const evs=(S.ev||[]).filter(e=>e.c===i&&e.until>=day()).map(e=>`${G[e.g][0]} ${e.m>1?"kıtlığı":"bolluğu"}`);
+    ensureStock();
+    const arb=evaluateCityArbitrage({
+      fromCityIdx:S.at,
+      targetCityIdx:i,
+      inv:S.inv,
+      avg:S.avg,
+      gold:S.gold,
+      freeCap:Math.max(0,totalCap()-L()),
+      fromBuyPrices:G.map((_,gi)=>pr(S.at,gi)),
+      fromStock:S.stock[S.at]||[],
+      seen:S.seen||{},
+    });
+    const lossLeads=G.map((g,gi)=>{
+      const q=S.inv[gi]||0;
+      if(q<=0)return null;
+      if(isAlcohol(gi)&&isMuslimCity(i))return `${g[0]} (🔒 Yasak)`;
+      const sn=(S.seen||{})[`${i}-${gi}`];
+      if(!sn)return null;
+      const diff=Math.round(sn.p-(S.avg[gi]||0));
+      return diff<0?`${g[0]} (${diff} 🪙)`:null;
+    }).filter(Boolean);
+    const safeSellLeads=arb.sellLeads.filter(l=>!(isAlcohol(l.goodIdx)&&isMuslimCity(i)));
+    const safeHoldProfit=safeSellLeads.reduce((a,l)=>a+l.totalProfit,0);
+    const sellBlock=safeSellLeads.length
+      ?`<div class="sh-arb-block good"><div class="sh-arb-title"><span>📦 Elindeki Kârlı Satışlar</span><span class="pos">+${fmt(safeHoldProfit)} 🪙</span></div>${safeSellLeads.slice(0,3).map(l=>`${G[l.goodIdx][1]} ${G[l.goodIdx][0]} ×${l.qty} <b class="pos">+${l.unitProfit}/br</b>`).join(" · ")}</div>`
+      :(L()>0&&!fresh.known?`<div class="sh-arb-block">Elde ${L()} yük var ancak ${cityDisplayName(c.n)} fiyatları henüz bilinmiyor.</div>`:"");
+    const lossBlock=lossLeads.length?`<div class="sh-arb-block loss"><div class="sh-arb-title"><span>⚠️ Zarar / Kısıtlı Mallar</span></div>${lossLeads.slice(0,3).join(" · ")}</div>`:"";
+    const buyBlock=arb.bestBuyLead
+      ?`<div class="sh-lead"><div><b>🛒 Buradan Alıp Götür:</b> ${arb.bestBuyLead.qty} ${G[arb.bestBuyLead.goodIdx][0]} (${arb.bestBuyLead.unitBuy} → ${arb.bestBuyLead.targetSell} 🪙, <b class="pos">+${fmt(arb.bestBuyLead.totalProfit)} 🪙</b>)</div>${noTravel?`<button class="btn sm pri" disabled title="Sefer sürerken alım yapılamaz">Yükle &amp; Git</button>`:`<button class="btn sm pri" onclick="buyAndGo(${i},${arb.bestBuyLead.goodIdx},${arb.bestBuyLead.qty})">Yükle &amp; Git</button>`}</div>`
+      :(fresh.known?`<div class="sh-arb-block">Bu şehir için kârlı alış arbitrajı görünmüyor.</div>`:"");
+    const arbSection=`<div class="sh-arb">${sellBlock}${lossBlock}${buyBlock}</div>`;
+    const stat=(l,v,cl)=>`<div class="sh-stat ${cl||""}"><small>${l}</small><b>${v}</b></div>`;
+    return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}
+      <div class="sh-stats">${stat("Süre",rt.secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Yol",rt.hasSea?"Deniz+kara":"Kara")}${stat("Durak",rt.path.length-2<=0?"doğrudan":(rt.path.length-2)+" şehir")}${countCorridorEdges(rt.path,S.ks||[])?stat("Koridor",countCorridorEdges(rt.path,S.ks||[])+" hat","pos"):""}</div>
+      ${rt.path.length>2?`<div class="sh-route">${rt.path.map(k=>cityDisplayName(C[k].n)).join(" → ")}</div>`:""}
+      ${evs.length?`<div class="sh-note">${ic("scroll")} ${evs.join(" • ")}</div>`:""}
+      ${arbSection}
+      <div class="sh-modes"><button class="seg${routeMode==="fast"?" on":""}" onclick="setRouteMode('fast')">${ic("hourglass")} Hızlı <small>${routeMode==="fast"?rt.secs:alt.secs} sn</small></button><button class="seg${routeMode==="safe"?" on":""}" onclick="setRouteMode('safe')">${ic("shield")} Güvenli <small>%${Math.round((routeMode==="safe"?rt:alt).risk*100)}</small></button></div>
+      <div class="sh-act">${noTravel?`<span class="sh-dis">Sefer sürüyor</span>`:`<button class="btn pri" onclick="go(${i})">${ic("route")} Sefere çık</button>`}<button class="btn" onclick="MapEng.flyTo(...XY(${i}),Math.max(mapZoom,3.2),420)" aria-label="Şehre odaklan" title="Şehre odaklan">${ic("target")}</button></div></div>`;
+  }
+};
+  return mapUI;
+}
