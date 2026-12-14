@@ -8,7 +8,7 @@ const outPath = path.join(root, "public", "KERVAN-v45-HARITA-DUZELTILMIS.html");
 execSync("npx vite build", {
   cwd: root,
   stdio: "inherit",
-  env: { ...process.env, NODE_ENV: "production" },
+  env: { ...process.env, NODE_ENV: "production", KERVAN_STANDALONE: "1" },
 });
 
 const assetsDir = path.join(root, "dist", "assets");

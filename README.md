@@ -35,6 +35,8 @@ Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 - `src/game/mechanics.ts` ve `src/game/economy.ts`: saf oyun kuralları ve ekonomi hesapları.
 - `src/game/saveValidation.ts`: yerel ve içe aktarılan kayıtlar için temel şekil doğrulaması.
 - `src/game/html.ts`: HTML metin/öznitelik bağlamında kullanılacak metin kaçışı.
+- `src/game/simulationClock.ts`: gecikme sonrası sabit adımlı simülasyonu zaman kaybetmeden parçalı ilerletme.
+- `src/game/goods.ts`: ürün ağırlıkları, bozulma, nadirlik, alkol kısıtları ve pazar metadata'sı.
 - `src/map/`: projeksiyon, harita çizimi, etiket yerleşimi ve hit-test kodu.
 - `public/KERVAN-v45-HARITA-DUZELTILMIS.html`: `npm run build:html` ile üretilen tek dosyalı dağıtım.
 
