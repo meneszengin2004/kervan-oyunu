@@ -53,7 +53,16 @@ export default function App() {
 
       <header id="top">
         <div className="top-row">
-          <div className="brand"><b>Kervan</b><small id="eraLbl">1229</small></div>
+          <div className="brand">
+            <svg className="brand-crest" viewBox="0 0 36 36" aria-hidden="true">
+              <circle cx="18" cy="18" r="15.5" fill="none" stroke="#d9aa43" strokeOpacity="0.45" strokeWidth="1" />
+              <polygon points="18,3 21.5,14.5 33,18 21.5,21.5 18,33 14.5,21.5 3,18 14.5,14.5" fill="none" stroke="#e5ba56" strokeWidth="1.4" strokeLinejoin="miter" />
+              <rect x="9.5" y="9.5" width="17" height="17" fill="none" stroke="#45cbd3" strokeOpacity="0.7" strokeWidth="1.1" transform="rotate(45 18 18)" />
+              <polygon points="18,12.5 23.5,18 18,23.5 12.5,18" fill="#179aa3" stroke="#f4d98a" strokeWidth="1" />
+              <circle cx="18" cy="18" r="2.1" fill="#f7e7b4" />
+            </svg>
+            <span className="brand-word"><b>KERVAN</b><small id="eraLbl">1229</small></span>
+          </div>
           <div className="top-r">
             <span id="ssnLbl"></span>
             <button id="pauseBtn" onClick={() => (window as any).togglePause?.()} aria-label="Duraklat" title="Duraklat (Esc)"><svg className="ic" aria-hidden="true"><use href="#i-pause" /></svg></button>
@@ -80,44 +89,54 @@ export default function App() {
       <div id="tut" role="dialog" aria-modal="true" aria-label="Kervan Giriş Ekranı">
         <svg className="tut-bg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
           <defs>
-            <radialGradient id="tutGlow" cx="50%" cy="38%" r="55%">
-              <stop offset="0%" stopColor="#d4a22c" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="#0a1630" stopOpacity="0" />
+            <radialGradient id="tutGlow" cx="35%" cy="45%" r="60%">
+              <stop offset="0%" stopColor="#146d75" stopOpacity="0.22" />
+              <stop offset="55%" stopColor="#c89228" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="#09111c" stopOpacity="0" />
             </radialGradient>
           </defs>
           <rect width="1200" height="700" fill="url(#tutGlow)" />
-          <path d="M80 490 Q 260 390 420 430 T 760 360 T 1120 270" fill="none" stroke="#e2b13c" strokeOpacity="0.22" strokeWidth="2.5" strokeDasharray="8 8" />
-          <path d="M160 560 Q 340 480 510 500 T 880 420 T 1140 380" fill="none" stroke="#3dc1c9" strokeOpacity="0.18" strokeWidth="2" strokeDasharray="4 7" />
-          <g transform="translate(600 320)" opacity="0.09" fill="none" stroke="#f4d98a" strokeWidth="2">
-            <rect x="-150" y="-150" width="300" height="300" />
-            <rect x="-150" y="-150" width="300" height="300" transform="rotate(45)" />
-            <circle cx="0" cy="0" r="190" />
+          <path d="M60 470 Q 260 365 440 410 T 790 340 T 1140 245" fill="none" stroke="#e2b13c" strokeOpacity="0.24" strokeWidth="2" strokeDasharray="6 6" />
+          <path d="M130 555 Q 340 465 520 490 T 880 410 T 1150 365" fill="none" stroke="#45cbd3" strokeOpacity="0.2" strokeWidth="1.6" strokeDasharray="3 6" />
+          <g transform="translate(260 350)" opacity="0.11" fill="none" stroke="#e5ba56" strokeWidth="1.5">
+            <circle cx="0" cy="0" r="210" />
+            <circle cx="0" cy="0" r="155" strokeDasharray="4 6" />
+            <polygon points="0,-230 22,-22 230,0 22,22 0,230 -22,22 -230,0 -22,-22" />
+            <rect x="-125" y="-125" width="250" height="250" transform="rotate(45)" />
           </g>
         </svg>
         <div className="tb">
-          <div className="crest">
-            <svg className="ic" viewBox="0 0 48 48" aria-hidden="true">
-              <g fill="none" stroke="currentColor" strokeWidth="2.2">
-                <rect x="11" y="11" width="26" height="26" rx="1.5" />
-                <rect x="11" y="11" width="26" height="26" rx="1.5" transform="rotate(45 24 24)" />
-                <circle cx="24" cy="24" r="5.5" fill="currentColor" fillOpacity="0.25" />
-              </g>
-            </svg>
+          <div className="tb-grid">
+            <div className="tb-hero">
+              <div className="crest">
+                <svg className="ic" viewBox="0 0 48 48" aria-hidden="true">
+                  <circle cx="24" cy="24" r="20.5" fill="none" stroke="#e5ba56" strokeOpacity="0.4" strokeWidth="1.2" />
+                  <polygon points="24,4 28.8,19.2 44,24 28.8,28.8 24,44 19.2,28.8 4,24 19.2,19.2" fill="none" stroke="#f0c561" strokeWidth="1.8" strokeLinejoin="miter" />
+                  <rect x="13" y="13" width="22" height="22" fill="none" stroke="#45cbd3" strokeOpacity="0.75" strokeWidth="1.4" transform="rotate(45 24 24)" />
+                  <polygon points="24,16.5 31.5,24 24,31.5 16.5,24" fill="#12858e" stroke="#f7e7b4" strokeWidth="1.2" />
+                  <circle cx="24" cy="24" r="2.8" fill="#f7e7b4" />
+                </svg>
+              </div>
+              <div className="tb-kicker">İPEK YOLU ATLASI · HİCRÎ 626</div>
+              <h2>KERVAN</h2>
+              <p className="lead">1229 · Alâeddin Keykubad’ın Anadolu’su ve İpek Yolu</p>
+              <ul>
+                <li><svg className="ic" aria-hidden="true"><use href="#i-market" /></svg><div><b>Ucuza al, pahalıya sat</b><span id="tutN1">Yüzlerce şehirde onlarca mal ticareti yap.</span></div></li>
+                <li><svg className="ic" aria-hidden="true"><use href="#i-map" /></svg><div><b>Canlı ticaret haritası</b>Şehirleri ve kervan yollarını keşfet, kârlı seferlere çık.</div></li>
+                <li><svg className="ic" aria-hidden="true"><use href="#i-caravan" /></svg><div><b>Ticaret ağı kur</b>Otomatik kervanlar, atölyeler ve Lonca kontratlarıyla büyü.</div></li>
+                <li><svg className="ic" aria-hidden="true"><use href="#i-swords" /></svg><div><b>Tarihin dönüm noktaları</b>1243 Kösedağ ve yeni çağlar gelmeden hanedanını güçlendir.</div></li>
+              </ul>
+            </div>
+            <div className="tb-panel">
+              <div className="tb-panel-h">Sefer Hazırlığı</div>
+              <div className="tb-form">
+                <label>Tüccar adın<input id="startName" type="text" maxLength={24} placeholder="Örn. Hacı Kemal" autoComplete="off" /></label>
+                <label>Başlangıç şehri<select id="startCity"></select></label>
+              </div>
+              <button id="tutOkBtn" data-start="true" className="btn pri block" onClick={() => (window as any).tutOk?.()}><svg className="ic" aria-hidden="true"><use href="#i-play" /></svg> Kervanı Yola Çıkar</button>
+              <p className="tb-hint">Başlamak için Enter veya Boşluk · Haritada WASD/Oklar ile gez, Esc ile duraklat</p>
+            </div>
           </div>
-          <h2>Kervan</h2>
-          <p className="lead">1229 · Alâeddin Keykubad’ın Anadolu’su ve İpek Yolu</p>
-          <ul>
-            <li><svg className="ic" aria-hidden="true"><use href="#i-market" /></svg><div><b>Ucuza al, pahalıya sat</b><span id="tutN1">Yüzlerce şehirde onlarca mal ticareti yap.</span></div></li>
-            <li><svg className="ic" aria-hidden="true"><use href="#i-map" /></svg><div><b>Canlı ticaret haritası</b>Şehirleri ve kervan yollarını keşfet, kârlı seferlere çık.</div></li>
-            <li><svg className="ic" aria-hidden="true"><use href="#i-caravan" /></svg><div><b>Ticaret ağı kur</b>Otomatik kervanlar, atölyeler ve Lonca kontratlarıyla büyü.</div></li>
-            <li><svg className="ic" aria-hidden="true"><use href="#i-swords" /></svg><div><b>Tarihin dönüm noktaları</b>1243 Kösedağ ve yeni çağlar gelmeden hanedanını güçlendir.</div></li>
-          </ul>
-          <div className="tb-form">
-            <label>Tüccar adın<input id="startName" type="text" maxLength={24} placeholder="Örn. Hacı Kemal" autoComplete="off" /></label>
-            <label>Başlangıç şehri<select id="startCity"></select></label>
-          </div>
-          <button id="tutOkBtn" data-start="true" className="btn pri block" onClick={() => (window as any).tutOk?.()}><svg className="ic" aria-hidden="true"><use href="#i-play" /></svg> Yola çık</button>
-          <p className="tb-hint">Başlamak için Enter veya Boşluk · Haritada WASD/Oklar ile gez, Esc ile duraklat</p>
         </div>
       </div>
     </>
