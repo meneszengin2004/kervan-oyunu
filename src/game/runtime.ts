@@ -45,6 +45,8 @@ import {
   smoothRiverD,
   XYp,
 } from "../map/projection.ts";
+import { escapeHtml } from "./html.ts";
+import { isSaveEnvelope } from "./saveValidation.ts";
 import {
   buildCargoManifest,
   computeDynastyGrade,
@@ -1130,7 +1132,7 @@ function dynHtml(){
       <div class="dyn-stat"><small>Miras Puanı</small><b>${S.leg||0}</b></div>
     </div>
   </div>`;
-  return `<h3>Ticaret İmparatorluğu ve Hanedan</h3>${tierHtml}<p class="key">${yr()}, ${era()?"Moğol dönemi":"Keykubad dönemi, Selçuklu ticaretinin altın çağı"}. ${S.playerName?`Tüccar <b>${S.playerName}</b> • `:""}Nesil ${S.gen||1}, miras puanı ${S.leg||0}: her puan satışlara +%1 ve başlangıç altınına +150 verir.</p><div class="row"><div class="nm"><b>Nesil devri</b><small>Şimdi devredersen ${gain()} miras puanı kazanırsın. Altın, mal, han, kervan ve atölyeler sıfırlanır; beceriler ve lonca avantajları kalır.</small></div><button onclick="heir()">Devret</button></div><div class="row"><div class="nm"><b>Oyun ayarları &amp; sıfırlama</b><small>Tema, ses, harita yakınlaştırma ve kayıt sıfırlama seçenekleri</small></div><button onclick="openSettings()">⚙️ Ayarlar</button></div>`;
+  return `<h3>Ticaret İmparatorluğu ve Hanedan</h3>${tierHtml}<p class="key">${yr()}, ${era()?"Moğol dönemi":"Keykubad dönemi, Selçuklu ticaretinin altın çağı"}. ${S.playerName?`Tüccar <b>${escapeHtml(S.playerName)}</b> • `:""}Nesil ${S.gen||1}, miras puanı ${S.leg||0}: her puan satışlara +%1 ve başlangıç altınına +150 verir.</p><div class="row"><div class="nm"><b>Nesil devri</b><small>Şimdi devredersen ${gain()} miras puanı kazanırsın. Altın, mal, han, kervan ve atölyeler sıfırlanır; beceriler ve lonca avantajları kalır.</small></div><button onclick="heir()">Devret</button></div><div class="row"><div class="nm"><b>Oyun ayarları &amp; sıfırlama</b><small>Tema, ses, harita yakınlaştırma ve kayıt sıfırlama seçenekleri</small></div><button onclick="openSettings()">⚙️ Ayarlar</button></div>`;
 }
 
 function openSettings(){setFull(false);isPaused=false;tab="a";rs=0;hc=0;render()}
@@ -1200,7 +1202,7 @@ function initTutForm(){
 }
 function tutOk(){
   const nmEl=$("#startName"),ctEl=$("#startCity");
-  const nm=(nmEl&&nmEl.value.trim())||"Selçuklu Tüccarı";
+  const nm=((nmEl&&nmEl.value.trim())||"Selçuklu Tüccarı").slice(0,40);
   S.playerName=nm;
   if(ctEl&&!S.trips&&!S.nSell&&!S.nBuy){
     const ci=+ctEl.value;
@@ -1583,7 +1585,7 @@ function cvTab(){
   h+=`${S.cv.length>1?`<div class="row"><div class="nm"><b>Toplu Kervan Kontrolü</b><small>${S.cv.filter(c=>!c.paused).length}/${S.cv.length} kervan aktif</small></div><button onclick="cvToggleAll()">${S.cv.some(c=>!c.paused)?"⏸️ Tümünü Duraklat":"▶️ Tümünü Başlat"}</button></div>`:""}
   <div class="row"><div class="nm"><b>Kasa koruması</b><small>Kervanlar kasada en az ${res} altın bırakır</small></div><div class="px"><select aria-label="Kasa koruması" onchange="setCvRes(this.value)">${[0,500,1000,2000,3500].map(v=>`<option value="${v}"${v===res?" selected":""}>${v} altın</option>`).join("")}</select></div></div>`;
   S.cv.forEach((c,i)=>{const T=TY[c.y]||TY[0],[g,n]=c.cargo;
-    h+=`<div class="row"><div class="nm">${T.e} ${ren===i?`<input class="cv-nm" maxlength="22" value="${(c.name||"").replace(/"/g,"&quot;")}" placeholder="${T.n}" onchange="cvName(${i},this.value)" onblur="cvName(${i},this.value)" aria-label="Kervan adı">`:`<b>${c.name||T.n}</b><button class="cv-ed" onclick="ren=${i};render()" aria-label="Adlandır">✎</button><button class="cv-ed" onclick="cvShow(${i})" aria-label="Haritada göster">📍</button>`} ${C[c.a].n} – ${C[c.b].n}<small>${c.paused?"Beklemede":(n?n+" "+G[g][0]+" taşıyor":"boş gidiyor")+", varış: "+C[c.to].n+", kalan <span data-end=\""+c.end+"\"></span>"}</small></div><div class="px"><span>Kazanç</span><span>${Math.round(c.earned)}</span><small style="font-size:11px;color:var(--mut)">${c.runs>0?("Ort. "+Math.round(c.earned/c.runs)+"/sefer"):"İlk sefer"}</small></div><div class="bt cvb"><button onclick="cvStrat(${i})">Strateji: ${["Dengeli","Nadir/Emtia","Güvenli"][c.strat||0]}</button>${c.upCap?"":`<button onclick="cvUp(${i},'cap')">+5 Yük (600)</button>`}${c.upEsc?"":`<button onclick="cvUp(${i},'esc')">🛡️ Eskort (800)</button>`}<button onclick="cvToggle(${i})">${c.paused?"Devam et":"Duraklat"}</button><button onclick="cvSell(${i})">Sat (+${Math.round(T.pr*.5)})</button></div></div>`});
+    h+=`<div class="row"><div class="nm">${T.e} ${ren===i?`<input class="cv-nm" maxlength="22" value="${escapeHtml(c.name||"")}" placeholder="${T.n}" onchange="cvName(${i},this.value)" onblur="cvName(${i},this.value)" aria-label="Kervan adı">`:`<b>${escapeHtml(c.name||T.n)}</b><button class="cv-ed" onclick="ren=${i};render()" aria-label="Adlandır">✎</button><button class="cv-ed" onclick="cvShow(${i})" aria-label="Haritada göster">📍</button>`} ${C[c.a].n} – ${C[c.b].n}<small>${c.paused?"Beklemede":(n?n+" "+G[g][0]+" taşıyor":"boş gidiyor")+", varış: "+C[c.to].n+", kalan <span data-end=\""+c.end+"\"></span>"}</small></div><div class="px"><span>Kazanç</span><span>${Math.round(c.earned)}</span><small style="font-size:11px;color:var(--mut)">${c.runs>0?("Ort. "+Math.round(c.earned/c.runs)+"/sefer"):"İlk sefer"}</small></div><div class="bt cvb"><button onclick="cvStrat(${i})">Strateji: ${["Dengeli","Nadir/Emtia","Güvenli"][c.strat||0]}</button>${c.upCap?"":`<button onclick="cvUp(${i},'cap')">+5 Yük (600)</button>`}${c.upEsc?"":`<button onclick="cvUp(${i},'esc')">🛡️ Eskort (800)</button>`}<button onclick="cvToggle(${i})">${c.paused?"Devam et":"Duraklat"}</button><button onclick="cvSell(${i})">Sat (+${Math.round(T.pr*.5)})</button></div></div>`});
   h+=`<div class="row"><div class="nm">Yeni kervan<small>Hattı seç (${S.cv.length}/6)</small></div><div class="px"><select aria-label="Başlangıç" onchange="hA=+this.value">${opts(hA)}</select> <select aria-label="Varış" onchange="hB=+this.value">${opts(hB)}</select></div><div class="bt">${TY.map((t,i)=>`<button onclick="hire(${i})">${t.e} ${t.n} ${t.pr}</button>`).join("")}</div></div>`;
   return sw+h;
 }
@@ -2021,7 +2023,7 @@ function load(){
     if(!j){j=localStorage.getItem("kervan_selcuklu_v7");mig=j?1:0}
     if(j){j=j.split("Nikosia").join("Nikosia").split("Hasankeyf").join("Hasankeyf");
       const s=JSON.parse(j);
-      if(s&&Array.isArray(s.inv)&&Array.isArray(s.dr)){
+      if(isSaveEnvelope(s,C.length,G.length)){
         if(!s.gz){
           const m=i=>i===19?18:i>19?i-1:i;
           if(Array.isArray(s.dr)&&s.dr.length===47){
@@ -2040,7 +2042,7 @@ function load(){
           }else s.mg=0;
           s.gz=1;
         }
-        s.v=13;s.hist=Array.isArray(s.hist)?s.hist:[];s.riv=Array.isArray(s.riv)?s.riv.filter(r=>r&&typeof r.w==="number").map(r=>Object.assign({ws:1,cv:1,bankrupt:0,lastGain:0},r)):[];s.worldEv=Array.isArray(s.worldEv)?s.worldEv.filter(e=>e&&typeof e.untilDay==="number"&&(e.city==null||(e.city>=0&&e.city<C.length))):[];s.agents=Array.isArray(s.agents)?s.agents.filter(a=>a&&a.c>=0&&a.c<C.length):[];s.econDay=+s.econDay||0;s.netCur=+s.netCur||0;s.stepCur=+s.stepCur||0;s.chief=+s.chief||0;s.chainN=+s.chainN||0;s.loan=(s.loan&&typeof s.loan.a==="number"&&s.loan.a>0)?s.loan:null;
+        s.v=13;s.playerName=typeof s.playerName==="string"?s.playerName.slice(0,40):"";s.hist=Array.isArray(s.hist)?s.hist:[];s.riv=Array.isArray(s.riv)?s.riv.filter(r=>r&&typeof r.w==="number").map(r=>Object.assign({ws:1,cv:1,bankrupt:0,lastGain:0},r)):[];s.worldEv=Array.isArray(s.worldEv)?s.worldEv.filter(e=>e&&typeof e.untilDay==="number"&&(e.city==null||(e.city>=0&&e.city<C.length))):[];s.agents=Array.isArray(s.agents)?s.agents.filter(a=>a&&a.c>=0&&a.c<C.length):[];s.econDay=+s.econDay||0;s.netCur=+s.netCur||0;s.stepCur=+s.stepCur||0;s.chief=+s.chief||0;s.chainN=+s.chainN||0;s.loan=(s.loan&&typeof s.loan.a==="number"&&s.loan.a>0)?s.loan:null;
         s.tef=(s.tef&&typeof s.tef.a==="number"&&s.tef.a>0)?s.tef:null;
         s.tefOut=Array.isArray(s.tefOut)?s.tefOut.filter(x=>x&&typeof x.a==="number"&&x.a>0):[];
         s.smugNet=+s.smugNet||0;
@@ -2903,6 +2905,7 @@ function reset(){
 
 
 /* ---- 40-tick.js ---- */
+let _catchupT=0;
 function tick(){
   try{
     const now=Date.now();
@@ -2927,7 +2930,10 @@ function tick(){
     _pauseAt=0;
     let k=0;
     while(Date.now()-S.ld>=20000&&k<40){step();S.ld+=20000;k++}
-    if(k>=40)S.ld=Date.now();
+    if(k>=40&&Date.now()-S.ld>=20000){
+      if(!_catchupT)_catchupT=setTimeout(()=>{_catchupT=0;tick()},0);
+      return;
+    }
     const t=S.trip;
     if(t){
       if(S.enc){
@@ -3063,7 +3069,7 @@ window.importSave=function(input){
   r.onload=()=>{
     try{
       const parsed=JSON.parse(String(r.result||""));
-      if(!parsed||!Array.isArray(parsed.inv)||!Array.isArray(parsed.dr))throw new Error("Geçersiz kayıt dosyası");
+      if(!isSaveEnvelope(parsed,C.length,G.length))throw new Error("Geçersiz veya desteklenmeyen kayıt dosyası");
       localStorage.setItem(KEY,JSON.stringify(parsed));
       S=load();applyTheme();musSync();mapInited=false;sel=null;
       setLog("Kayıt başarıyla yüklendi (Yıl "+yr()+").","good");
@@ -3773,7 +3779,7 @@ function chromeSync(){
   document.getElementById("st").innerHTML=`
     <div class="hud-gold">${ic("coin")}<b>${fmt(S.gold)}</b></div>
     <div class="hud-mid"><div class="hud-city">${S.trip?(S.trip.hasSea?ic("ship")+" Denizde":ic("caravan")+" Yolda"):`<b>${cityDisplayName(cur_.n)}</b> ${stateBadgeHtml(cur_.st)}`}${buffs}</div>
-      <div class="hud-sub">${S.playerName?S.playerName+" • ":""}Sv ${lvl()} • ${rankTxt}</div></div>
+      <div class="hud-sub">${S.playerName?escapeHtml(S.playerName)+" • ":""}Sv ${lvl()} • ${rankTxt}</div></div>
     <div class="hud-load${pct>=100?" full":""}" title="Yük"><span>${ic("pack")} ${ld}/${cap}</span><div class="meter"><i style="width:${pct.toFixed(0)}%"></i></div></div>`;
   const rq=readyQuests();
   document.querySelectorAll("#tabs button").forEach(b=>{
@@ -4250,7 +4256,7 @@ document.getElementById("tabs").addEventListener("click",e=>{
 /* saat koruması + otomatik yedek */
 clockGuard();
 if(!bkList()[0]||Date.now()-bkList()[0].t>=300000)bkPush();
-setInterval(()=>{clockGuard();const b=bkList()[0];if(!b||Date.now()-b.t>=300000)bkPush()},1000);
+setInterval(()=>{clockGuard();const b=bkList()[0];if(!b||Date.now()-b.t>=300000)bkPush()},60000);
 
 /* kaydı kaybetme: arka plana geçerken / kapanırken hemen yaz */
 const _flush=()=>{try{clockGuard();saveFlush()}catch(e){reportError(e,"flush")}};
