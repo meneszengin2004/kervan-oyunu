@@ -1060,8 +1060,6 @@ function cvTab(){
 const warAt=c=>WARS.find(w=>{const y=yr();return y>=w.y1&&y<=w.y2&&(C[c].st===w.a||C[c].st===w.b)});
 const WARG=["Buğday","Tuz","Demir","Deri","Koyun"];
 const evm=(c,g)=>(S.ev||[]).filter(e=>e.c===c&&e.g===g&&e.until>=day()).reduce((a,e)=>a*e.m,1)*(warAt(c)&&WARG.includes(G[g][0])?1.25:1);
-const dayProgression=createDayProgression({getState:()=>S,C,G,PORTS,FAIR_HUBS,rumor,loanDay,tefDay,iqtaDayIncome,portDayIncome,fleetDayUpkeep,propRentInfo,whDayUpkeep,sp,genDeal,rnd,day,yr,isAlcohol,isMuslimCity,setLog});
-const {newDay}=dayProgression;
 const openOrd=()=>S.od?S.od.l.filter(x=>!x.done).length:0;
 const news=()=>`<p class="key news">${ssn().e} <b>${ssn().n}:</b> ${ssn().tip}.</p>`+(era()?`<p class="key news">Moğol dönemi: Anadolu, Doğu ve Gürcü topraklarında gümrük +%3, baskın riski +%20, ticaret anlaşmaları iki kat.</p>`:"")+(S.rm?`<p class="key news">Söylenti: ${C[S.rm.c].n} pazarında ${G[S.rm.g][0]} ${S.rm.up?"kıtlığı":"bolluğu"} bekleniyor, kesin değil.</p>`:"")+(S.wk&&!S.wk.done?`<p class="key news">Haftalık sefer: ${C[S.wk.c].n} pazarına ${S.wk.n} ${G[S.wk.g][0]} götür, ödül ${S.wk.r} altın.${S.at===S.wk.c&&!S.trip?` <button onclick="wkDo()">Teslim et</button>`:""}</p>`:"")+(openOrd()?`<p class="key news">${openOrd()} açık lonca siparişi var, Lonca sekmesine bak.</p>`:"")+(S.tef&&day()>S.tef.due?`<p class="key news" style="border-left-color:var(--brick)">🩸 Tefeci borcunun vadesi geçti (${S.tef.a} altın)! 4 gün gecikmede tahsilat baskını gelir.</p>`:"")+(S.fair&&S.fair.until>=day()?`<p class="key news" style="border-left-color:var(--tq)">🎪 <b>${C[S.fair.c].n} Panayırı:</b> Gümrük yarıya indi, satışlar +%8 (${S.fair.until-day()+1} gün daha).</p>`:"")+(activeWars().length?`<p class="key news" style="border-left-color:var(--brick)">⚔️ <b>${activeWars()[0].n}:</b> Savaşan devlet sınırlarında baskın riski +%12 arttı.</p>`:"")+(wx()>1?`<p class="key news">Hava: kar ve fırtına, yolculuklar %30 uzun sürüyor.</p>`:"")+(S.ev||[]).filter(e=>e.until>=day()).map(e=>`<p class="key news">${C[e.c].n}: ${G[e.g][0]} ${e.m>1?"kıtlığı":"bolluğu"}, ${e.until-day()+1} gün daha.</p>`).join("");
 
@@ -2750,6 +2748,8 @@ const fleetSimulation=createFleetSimulation({
   computeShipSpeedMult,pr,hasAnyTersane,activeFlagship,worldEvFor,sp,setLog,
 });
 const {findSeaPath,shipPlan,shipArrive,shipStep,buyShip,setFlagship,repairShip,shipToggle,shipStrat,shipName,shipShow,sellShip,shipLaunchTrade,fleetTab}=fleetSimulation;
+const dayProgression=createDayProgression({getState:()=>S,C,G,PORTS,FAIR_HUBS,rumor,loanDay,tefDay,iqtaDayIncome,portDayIncome,fleetDayUpkeep,propRentInfo,whDayUpkeep,sp,genDeal,rnd,day,yr,isAlcohol,isMuslimCity,setLog});
+const {newDay}=dayProgression;
 
 
 /* ---------- Genel API (eski çağrılarla uyumlu) ---------- */
