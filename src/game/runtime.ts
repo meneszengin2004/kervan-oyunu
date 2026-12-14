@@ -46,7 +46,7 @@ import {
   XYp,
 } from "../map/projection.ts";
 import { escapeHtml } from "./html.ts";
-import { isSaveEnvelope } from "./saveValidation.ts";
+import { isSaveEnvelope, sanitizeSeenPrices } from "./saveValidation.ts";
 import { advanceFixedSteps } from "./simulationClock.ts";
 import { G_META, ALCOHOL_SET, MUSLIM_ST, isAlcohol, isMuslimCity, goodWeight, isPerishable } from "./goods.ts";
 import {
@@ -84,6 +84,9 @@ import {
 const $=s=>document.querySelector(s);
 
 const gCatObj=i=>G_CATS.find(c=>c.g&&c.g.has(i));
+const isCityIndex=i=>Number.isInteger(i)&&i>=0&&i<C.length;
+const isGoodIndex=i=>Number.isInteger(i)&&i>=0&&i<G.length;
+const validCargo=c=>Array.isArray(c)&&c.length>=2&&Number.isInteger(c[0])&&(c[0]===-1||isGoodIndex(c[0]))&&Number.isFinite(c[1])&&c[1]>=0;
 let mktCat="all";
 
 const totalWeight=()=>S.inv.reduce((a,n,i)=>a+(+n||0)*goodWeight(i),0);
@@ -771,8 +774,8 @@ function fleetTab(){
     const [g,n]=sh.cargo||[-1,0];
     const sub=isFlag
       ?`Bayrak Gemisi • Gövde ${Math.round(sh.hull??T.maxHull)}/${T.maxHull} • Deniz yükü +${computeShipEffectiveCap(sh.y,sh.hull??T.maxHull)}`
-      :`${C[sh.a].n} ↔ ${C[sh.b].n} • ${sh.paused?"Limanda":(n>0?n+" "+G[g][0]+" taşıyor":"Boş")+" → "+C[sh.to].n+" (<span data-end=\""+sh.end+"\"></span>)"} • Gövde ${Math.round(sh.hull??T.maxHull)}/${T.maxHull}`;
-    h+=`<div class="row"><div class="nm">${T.emoji} ${shipRen===i?`<input class="cv-nm" maxlength="22" value="${(sh.name||"").replace(/"/g,"&quot;")}" placeholder="${T.name}" onchange="shipName(${i},this.value)" onblur="shipName(${i},this.value)" aria-label="Gemi adı">`:`<b>${sh.name||T.name}</b><button class="cv-ed" onclick="shipRen=${i};render()" aria-label="Adlandır">✎</button>${!isFlag?`<button class="cv-ed" onclick="shipShow(${i})" aria-label="Haritada göster">📍</button>`:""}`}<small>${sub}</small></div><div class="px"><span>${isFlag?"Bayrak":"Kazanç"}</span><span>${isFlag?"+ "+computeShipEffectiveCap(sh.y,sh.hull??T.maxHull)+" yük":Math.round(sh.earned||0)}</span></div><div class="bt cvb"><button onclick="setFlagship(${i})">${isFlag?"Ticaret Hattına Al":"⚓ Bayrak Gemisi Yap"}</button>${repCost>0?`<button onclick="repairShip(${i})">🔧 Onar (${repCost})</button>`:""}${!isFlag?`<button onclick="shipStrat(${i})">Strateji: ${sh.strat?"Nadir":"Dengeli"}</button><button onclick="shipToggle(${i})">${sh.paused?"Yelken Aç":"Limana Bağla"}</button><button onclick="shipLaunchTrade(${i})">Hat Güncelle</button>`:""}<button onclick="sellShip(${i})">Sat</button></div></div>`;
+      :`${C[sh.a].n} ↔ ${C[sh.b].n} • ${sh.paused?"Limanda":(n>0?n+" "+G[g][0]+" taşıyor":"Boş")+" → "+C[sh.to].n+" (<span data-end=\""+escapeHtml(sh.end)+"\"></span>)"} • Gövde ${Math.round(sh.hull??T.maxHull)}/${T.maxHull}`;
+    h+=`<div class="row"><div class="nm">${T.emoji} ${shipRen===i?`<input class="cv-nm" maxlength="22" value="${escapeHtml(sh.name||"")}" placeholder="${T.name}" onchange="shipName(${i},this.value)" onblur="shipName(${i},this.value)" aria-label="Gemi adı">`:`<b>${escapeHtml(sh.name||T.name)}</b><button class="cv-ed" onclick="shipRen=${i};render()" aria-label="Adlandır">✎</button>${!isFlag?`<button class="cv-ed" onclick="shipShow(${i})" aria-label="Haritada göster">📍</button>`:""}`}<small>${sub}</small></div><div class="px"><span>${isFlag?"Bayrak":"Kazanç"}</span><span>${isFlag?"+ "+computeShipEffectiveCap(sh.y,sh.hull??T.maxHull)+" yük":Math.round(sh.earned||0)}</span></div><div class="bt cvb"><button onclick="setFlagship(${i})">${isFlag?"Ticaret Hattına Al":"⚓ Bayrak Gemisi Yap"}</button>${repCost>0?`<button onclick="repairShip(${i})">🔧 Onar (${repCost})</button>`:""}${!isFlag?`<button onclick="shipStrat(${i})">Strateji: ${sh.strat?"Nadir":"Dengeli"}</button><button onclick="shipToggle(${i})">${sh.paused?"Yelken Aç":"Limana Bağla"}</button><button onclick="shipLaunchTrade(${i})">Hat Güncelle</button>`:""}<button onclick="sellShip(${i})">Sat</button></div></div>`;
   });
   h+=`<div class="row"><div class="nm"><b>Ticaret Gemisi Hattı</b><small>Yeni hat atamak veya güncellemek için başlangıç/varış limanı seç</small></div><div class="px"><select aria-label="Başlangıç limanı" onchange="shipA=+this.value">${optsP(shipA)}</select> <select aria-label="Varış limanı" onchange="shipB=+this.value">${optsP(shipB)}</select></div></div>`;
   h+=`<div class="row"><div class="nm"><b>Tersane: Yeni Gemi İnşası (${S.fleet.length}/${FLEET_MAX})</b><small>${herePort?C[S.at].n+" tersanesi"+(portLv>=3?" (%15 imtiyaz indirimi)":portLv===2?" (%6 indirim)":""):"Gemi inşası için bir liman şehrinde olmalısın"}</small></div><div class="bt">${SHIP_TYPES.map((t,idx)=>`<button${herePort?"":` disabled title="Liman şehrinde olmalısın"`} onclick="buyShip(${idx})">${t.emoji} ${t.name} (+${t.cap} yük) · ${shipBuildCost(idx,portLv).toLocaleString("tr-TR")} 🪙</button>`).join("")}</div></div>`;
@@ -1521,7 +1524,7 @@ function cvTab(){
   h+=`${S.cv.length>1?`<div class="row"><div class="nm"><b>Toplu Kervan Kontrolü</b><small>${S.cv.filter(c=>!c.paused).length}/${S.cv.length} kervan aktif</small></div><button onclick="cvToggleAll()">${S.cv.some(c=>!c.paused)?"⏸️ Tümünü Duraklat":"▶️ Tümünü Başlat"}</button></div>`:""}
   <div class="row"><div class="nm"><b>Kasa koruması</b><small>Kervanlar kasada en az ${res} altın bırakır</small></div><div class="px"><select aria-label="Kasa koruması" onchange="setCvRes(this.value)">${[0,500,1000,2000,3500].map(v=>`<option value="${v}"${v===res?" selected":""}>${v} altın</option>`).join("")}</select></div></div>`;
   S.cv.forEach((c,i)=>{const T=TY[c.y]||TY[0],[g,n]=c.cargo;
-    h+=`<div class="row"><div class="nm">${T.e} ${ren===i?`<input class="cv-nm" maxlength="22" value="${escapeHtml(c.name||"")}" placeholder="${T.n}" onchange="cvName(${i},this.value)" onblur="cvName(${i},this.value)" aria-label="Kervan adı">`:`<b>${escapeHtml(c.name||T.n)}</b><button class="cv-ed" onclick="ren=${i};render()" aria-label="Adlandır">✎</button><button class="cv-ed" onclick="cvShow(${i})" aria-label="Haritada göster">📍</button>`} ${C[c.a].n} – ${C[c.b].n}<small>${c.paused?"Beklemede":(n?n+" "+G[g][0]+" taşıyor":"boş gidiyor")+", varış: "+C[c.to].n+", kalan <span data-end=\""+c.end+"\"></span>"}</small></div><div class="px"><span>Kazanç</span><span>${Math.round(c.earned)}</span><small style="font-size:11px;color:var(--mut)">${c.runs>0?("Ort. "+Math.round(c.earned/c.runs)+"/sefer"):"İlk sefer"}</small></div><div class="bt cvb"><button onclick="cvStrat(${i})">Strateji: ${["Dengeli","Nadir/Emtia","Güvenli"][c.strat||0]}</button>${c.upCap?"":`<button onclick="cvUp(${i},'cap')">+5 Yük (600)</button>`}${c.upEsc?"":`<button onclick="cvUp(${i},'esc')">🛡️ Eskort (800)</button>`}<button onclick="cvToggle(${i})">${c.paused?"Devam et":"Duraklat"}</button><button onclick="cvSell(${i})">Sat (+${Math.round(T.pr*.5)})</button></div></div>`});
+    h+=`<div class="row"><div class="nm">${T.e} ${ren===i?`<input class="cv-nm" maxlength="22" value="${escapeHtml(c.name||"")}" placeholder="${T.n}" onchange="cvName(${i},this.value)" onblur="cvName(${i},this.value)" aria-label="Kervan adı">`:`<b>${escapeHtml(c.name||T.n)}</b><button class="cv-ed" onclick="ren=${i};render()" aria-label="Adlandır">✎</button><button class="cv-ed" onclick="cvShow(${i})" aria-label="Haritada göster">📍</button>`} ${C[c.a].n} – ${C[c.b].n}<small>${c.paused?"Beklemede":(n?n+" "+G[g][0]+" taşıyor":"boş gidiyor")+", varış: "+C[c.to].n+", kalan <span data-end=\""+escapeHtml(c.end)+"\"></span>"}</small></div><div class="px"><span>Kazanç</span><span>${Math.round(c.earned)}</span><small style="font-size:11px;color:var(--mut)">${c.runs>0?("Ort. "+Math.round(c.earned/c.runs)+"/sefer"):"İlk sefer"}</small></div><div class="bt cvb"><button onclick="cvStrat(${i})">Strateji: ${["Dengeli","Nadir/Emtia","Güvenli"][c.strat||0]}</button>${c.upCap?"":`<button onclick="cvUp(${i},'cap')">+5 Yük (600)</button>`}${c.upEsc?"":`<button onclick="cvUp(${i},'esc')">🛡️ Eskort (800)</button>`}<button onclick="cvToggle(${i})">${c.paused?"Devam et":"Duraklat"}</button><button onclick="cvSell(${i})">Sat (+${Math.round(T.pr*.5)})</button></div></div>`});
   h+=`<div class="row"><div class="nm">Yeni kervan<small>Hattı seç (${S.cv.length}/6)</small></div><div class="px"><select aria-label="Başlangıç" onchange="hA=+this.value">${opts(hA)}</select> <select aria-label="Varış" onchange="hB=+this.value">${opts(hB)}</select></div><div class="bt">${TY.map((t,i)=>`<button onclick="hire(${i})">${t.e} ${t.n} ${t.pr}</button>`).join("")}</div></div>`;
   return sw+h;
 }
@@ -1984,8 +1987,8 @@ function load(){
         s.smugNet=+s.smugNet||0;
         s.t0=+s.t0||Date.now();
         const dNow=day(s);
-        s.fair=(s.fair&&s.fair.until>=dNow)?s.fair:null;
-        s.deal=(s.deal&&s.deal.d===dNow)?s.deal:null;
+        s.fair=(s.fair&&isCityIndex(s.fair.c)&&Number.isFinite(s.fair.until)&&s.fair.until>=dNow)?s.fair:null;
+        s.deal=(s.deal&&isCityIndex(s.deal.c)&&isGoodIndex(s.deal.g)&&Number.isFinite(s.deal.qty)&&s.deal.qty>0&&Number.isFinite(s.deal.price)&&s.deal.price>=0&&s.deal.d===dNow)?s.deal:null;
         if(!Array.isArray(s.stock)||s.stock.length!==C.length){
           s.stock=C.map((c,ci)=>G.map((g,gi)=>Math.max(5,Math.round((24-g[3]*10)/(c.m[gi]||1)))));
         }s.noLoan=+s.noLoan||0;s.loanPaid=+s.loanPaid||0;s.tg=(s.tg&&typeof s.tg==="object")?s.tg:{};s.vs=(s.vs&&typeof s.vs==="object")?s.vs:{};s.ency=Array.isArray(s.ency)?s.ency:(Array.isArray(s.enc)?s.enc.filter(x=>typeof x==="string"):[]);if(Array.isArray(s.enc))s.enc=null;s.dq=(s.dq&&Array.isArray(s.dq.l))?s.dq:null;s.wq=(s.wq&&Array.isArray(s.wq.l))?s.wq:null;["nSell","nBuy","nCv","nGift","nWs","qDone"].forEach(k=>{s[k]=+s[k]||0});s.mus=s.mus?1:0;s.fx=s.fx===0?0:1;s.vk=Array.isArray(s.vk)?s.vk.filter(v=>v&&v.t>=0&&v.t<VK.length&&v.c>=0&&v.c<C.length):[];s.ach=Array.isArray(s.ach)?s.ach:[];s.dip=(s.dip&&typeof s.dip==="object")?s.dip:{};s.smug=s.smug?1:0;s.gold=Number.isFinite(+s.gold)?+s.gold:CF.gold;
@@ -1993,7 +1996,8 @@ function load(){
         s.at=(typeof s.at==="number"&&s.at>=0&&s.at<C.length)?s.at:0;
         s.avg=Array.isArray(s.avg)?s.avg:[];
         s.profit=Number.isFinite(+s.profit)?+s.profit:0;
-        s.cv=Array.isArray(s.cv)?s.cv.filter(c=>c&&c.a>=0&&c.a<C.length&&c.b>=0&&c.b<C.length):[];
+        s.cv=Array.isArray(s.cv)?s.cv.filter(c=>c&&isCityIndex(c.a)&&isCityIndex(c.b)&&isCityIndex(c.at)&&isCityIndex(c.to)):[];
+        s.cv.forEach(c=>{if(!validCargo(c.cargo))c.cargo=[-1,0];if(typeof c.name==="string")c.name=c.name.slice(0,22);else delete c.name;if(!Number.isFinite(c.end))c.end=Date.now()});
         s.cvRes=Number.isFinite(+s.cvRes)?+s.cvRes:0;
         s.ks=Array.isArray(s.ks)?s.ks:[];
         while(s.ks.length<C.length)s.ks.push(0);
@@ -2008,18 +2012,24 @@ function load(){
         s.vol=s.vol||{};s.rep=+s.rep||0;s.fm=+s.fm||0;
         s.ws=Array.isArray(s.ws)?s.ws.filter(w=>w&&w.c>=0&&w.c<C.length&&w.k>=0&&w.k<WS.length):[];
         s.ports=(s.ports&&typeof s.ports==="object"&&!Array.isArray(s.ports))?s.ports:{};
-        s.fleet=Array.isArray(s.fleet)?s.fleet.filter(sh=>sh&&typeof sh.y==="number"&&sh.y>=0&&sh.y<SHIP_TYPES.length):[];
+        s.fleet=Array.isArray(s.fleet)?s.fleet.filter(sh=>sh&&Number.isInteger(sh.y)&&sh.y>=0&&sh.y<SHIP_TYPES.length&&isCityIndex(sh.a)&&isCityIndex(sh.b)&&isCityIndex(sh.at)&&isCityIndex(sh.to)):[];
+        s.fleet.forEach(sh=>{if(!validCargo(sh.cargo))sh.cargo=[-1,0];if(typeof sh.name==="string")sh.name=sh.name.slice(0,22);else delete sh.name;if(!Number.isFinite(sh.end))sh.end=Date.now()+10000;if(sh.mode!=="flagship"&&sh.mode!=="trade")sh.mode="trade"});
         s.wh=(s.wh&&typeof s.wh==="object"&&!Array.isArray(s.wh))?s.wh:{};
         s.props=Array.isArray(s.props)?s.props.filter(p=>p&&p.c>=0&&p.c<C.length&&p.k>=0&&p.k<PROPERTY_TYPES.length):[];
         s.tenders=Array.isArray(s.tenders)?s.tenders.filter(t=>t&&t.city>=0&&t.city<C.length&&t.untilDay>=dNow):[];
-        s.seen=s.seen||{};
+        s.seen=sanitizeSeenPrices(s.seen,C.length,G.length);
         if(!Array.isArray(s.sk)){s.stk=+s.sk||0;s.sk=[0,0,0]}
         s.tut=s.tut||(s.trips>0?1:0);s.xp=+s.xp||0;s.npc=[];
         s.leg=+s.leg||0;s.gen=+s.gen||1;s.y0=+s.y0||1229;
         s.theme=s.theme||"auto";s.sv=[0,1,2].includes(s.sv)?s.sv:1;s.mv=[0,1,2].includes(s.mv)?s.mv:1;s.defZoom=+s.defZoom||2.65;s.src=(s.src&&typeof s.src==="object")?s.src:{};s.enc=s.enc||null;
-        if(s.trip&&(s.trip.from<0||s.trip.from>=C.length||s.trip.to<0||s.trip.to>=C.length||(Array.isArray(s.trip.path)&&s.trip.path.some(p=>!(p>=0&&p<C.length)))))s.trip=null;
+        if(s.trip&&(!isCityIndex(s.trip.from)||!isCityIndex(s.trip.to)||!Array.isArray(s.trip.path)||!s.trip.path.every(isCityIndex)||!Array.isArray(s.trip.legs)||!s.trip.legs.every(Number.isFinite)||!Number.isFinite(s.trip.start)||!Number.isFinite(s.trip.end)))s.trip=null;
         s.cv=s.cv.filter(c=>typeof c.at==="number"&&c.at>=0&&c.at<C.length&&typeof c.to==="number"&&c.to>=0&&c.to<C.length);
-        s.lodgeKey=s.lodgeKey||"";s.rested=+s.rested||0;s.sofra=s.sofra||null;
+        s.ev=Array.isArray(s.ev)?s.ev.filter(e=>isCityIndex(e.c)&&isGoodIndex(e.g)&&Number.isFinite(e.m)&&e.m>0&&Number.isFinite(e.until)):[];
+        s.rm=s.rm&&isCityIndex(s.rm.c)&&isGoodIndex(s.rm.g)&&Number.isFinite(s.rm.d)?s.rm:null;
+        s.wk=s.wk&&isCityIndex(s.wk.c)&&isGoodIndex(s.wk.g)&&Number.isFinite(s.wk.d)&&Number.isFinite(s.wk.n)&&s.wk.n>0&&Number.isFinite(s.wk.r)&&s.wk.r>=0?s.wk:null;
+        s.od=s.od&&Number.isFinite(s.od.d)&&Array.isArray(s.od.l)&&s.od.l.every(x=>x&&isGoodIndex(x.g)&&Number.isFinite(x.n)&&x.n>0&&Number.isFinite(x.r)&&x.r>=0)?s.od:null;
+        s.sofra=s.sofra&&isCityIndex(s.sofra.c)&&Number.isFinite(s.sofra.until)?s.sofra:null;
+        s.lodgeKey=s.lodgeKey||"";s.rested=+s.rested||0;
         s.gq=Object.assign({silk:0,rare:0,winter:0,sea:0,east:0},s.gq||{});
         s.gqClaimed=Array.isArray(s.gqClaimed)?s.gqClaimed:[];
         s.haggleAt=typeof s.haggleAt==="number"?s.haggleAt:-1;
@@ -3002,6 +3012,7 @@ window.exportHtml=async function(){
 };
 window.importSave=function(input){
   const f=input&&input.files&&input.files[0];if(!f)return;
+  if(f.size>10*1024*1024){setLog("Kayıt dosyası 10 MB sınırını aşıyor.","bad");return}
   const r=new FileReader();
   r.onload=()=>{
     try{
@@ -3013,6 +3024,7 @@ window.importSave=function(input){
       render();
     }catch(e){setLog("Kayıt yüklenemedi: "+(e.message||e),"bad")}
   };
+  r.onerror=()=>setLog("Kayıt dosyası okunamadı.","bad");
   r.readAsText(f);
 };
 
@@ -3173,13 +3185,15 @@ window.loadSaveCode=function(){
   const inp=document.getElementById("saveCodeInp");
   if(!inp||!inp.value.trim()){setLog("Önce kayıt kodunu yapıştır.","warn");render();return}
   try{
-    const raw=decodeURIComponent(escape(atob(inp.value.trim())));
+    const code=inp.value.trim();
+    if(code.length>14*1024*1024)throw new Error("Kayıt kodu 10 MB sınırını aşıyor");
+    const raw=decodeURIComponent(escape(atob(code)));
     const parsed=JSON.parse(raw);
-    if(!parsed||!Array.isArray(parsed.inv)||!Array.isArray(parsed.dr))throw new Error("Geçersiz kayıt kodu");
+    if(!isSaveEnvelope(parsed,C.length,G.length))throw new Error("Geçersiz veya desteklenmeyen kayıt kodu");
     localStorage.setItem(KEY,JSON.stringify(parsed));
     S=load();applyTheme();musSync();mapInited=false;sel=null;
     setLog("Kayıt kodu başarıyla yüklendi (Yıl "+yr()+").","good");render();
-  }catch(e){setLog("Geçersiz kayıt kodu.","bad");render()}
+  }catch(e){setLog("Geçersiz kayıt kodu: "+(e.message||e),"bad");render()}
 };
 
 
@@ -3222,6 +3236,10 @@ let _bkArm=-1;
 function bkRestore(i){
   const b=bkList()[i];if(!b)return;
   if(_bkArm!==i){_bkArm=i;setLog("Yedeğe dönmek için butona tekrar bas (mevcut durum da yedeklenir).","bad");return;}
+  if(typeof b.d!=="string"||b.d.length>10*1024*1024){_bkArm=-1;setLog("Yedek bozuk veya 10 MB sınırını aşıyor.","bad");return}
+  let parsed;
+  try{parsed=JSON.parse(b.d)}catch(e){_bkArm=-1;setLog("Yedek bozuk veya okunamıyor.","bad");return}
+  if(!isSaveEnvelope(parsed,C.length,G.length)){_bkArm=-1;setLog("Yedek geçersiz veya bu sürümle uyumsuz.","bad");return}
   _bkArm=-1;
   bkPush();
   try{localStorage.setItem(KEY,b.d)}catch(e){setLog("Yedek yüklenemedi.","bad");return}
@@ -3729,7 +3747,7 @@ function chromeSync(){
 }
 
 /* ---------- Gövde ---------- */
-function logHtml(){return S.log?`<p class="log" role="status" aria-live="polite">${S.log}</p>`:""}
+function logHtml(){return S.log?`<p class="log" role="status" aria-live="polite">${escapeHtml(S.log)}</p>`:""}
 
 function deliverTender(id){
   if(S.trip)return;
