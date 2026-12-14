@@ -46,13 +46,15 @@ Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 - `src/game/loreData.ts`: karşılaşma metinleri ve ürünlerin ansiklopedik açıklamaları.
 - `src/game/marketView.ts`: pazar çalışma alanının HTML görünümü; mevcut oyun anlık görüntüsü ve görünüm yardımcılarını runtime'dan alır.
 - `src/game/screenViews.ts`: pazar/sefer sekme gövdesi ve sefer paneli HTML şablonları.
+- `src/game/caravanView.ts`: otomatik kervan yönetimi paneli.
+- `src/game/guildViews.ts`: lonca kontratları ve günlük/haftalık görev panelleri.
 - `src/game/html.ts`: HTML metin/öznitelik bağlamında kullanılacak metin kaçışı.
 - `src/game/simulationClock.ts`: gecikme sonrası sabit adımlı simülasyonu zaman kaybetmeden parçalı ilerletme.
 - `src/game/goods.ts`: ürün ağırlıkları, bozulma, nadirlik, alkol kısıtları ve pazar metadata'sı.
 - `src/map/`: projeksiyon, harita çizimi, etiket yerleşimi ve hit-test kodu.
 - `public/KERVAN-v45-HARITA-DUZELTILMIS.html`: `npm run build:html` ile üretilen tek dosyalı dağıtım.
 
-Oyun kuralları ve pazar görünümü ayrı modüllerdedir; `runtime.ts` başlangıç ve ekran yönlendirme işlerini yürütür. Kervan yönetimi, lonca, hanedan ve ayarlar gibi özelliklere özel eski panel şablonları hâlâ runtime çevresinde bulunur ve aynı açık bağımlılık aktarım deseniyle kademeli taşınabilir. UI modülleri oyun durumunu kendileri sahiplenmez; gerekli durum ve render yardımcılarını runtime'dan okur.
+Oyun kuralları ve pazar, kervan, lonca görünümleri ayrı modüllerdedir; `runtime.ts` başlangıç ve ekran yönlendirme işlerini yürütür. Hanedan, ayarlar ve bazı analiz panelleri hâlâ runtime çevresindedir ve aynı açık bağımlılık aktarım deseniyle kademeli taşınabilir. UI modülleri oyun durumunu kendileri sahiplenmez; gerekli durum ve render yardımcılarını runtime'dan okur.
 
 ## İlk oyun döngüsü
 
