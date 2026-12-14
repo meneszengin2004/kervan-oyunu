@@ -47,6 +47,7 @@ import {
 } from "../map/projection.ts";
 import { escapeHtml } from "./html.ts";
 import { isSaveEnvelope } from "./saveValidation.ts";
+import { advanceFixedSteps } from "./simulationClock.ts";
 import {
   buildCargoManifest,
   computeDynastyGrade,
@@ -2928,9 +2929,10 @@ function tick(){
       return;
     }
     _pauseAt=0;
-    let k=0;
-    while(Date.now()-S.ld>=20000&&k<40){step();S.ld+=20000;k++}
-    if(k>=40&&Date.now()-S.ld>=20000){
+    const batch=advanceFixedSteps(S.ld,now,20000,40,step);
+    let k=batch.steps;
+    S.ld=batch.cursorMs;
+    if(batch.hasBacklog){
       if(!_catchupT)_catchupT=setTimeout(()=>{_catchupT=0;tick()},0);
       return;
     }

@@ -268,6 +268,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     miniKey: '',
     baseBmp: null as HTMLCanvasElement | null,
     baseKey: '',
+    lastDrawTs: 0,
     raf: 0,
     tmr: 0,
     lastTs: 0,
@@ -2230,8 +2231,14 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       E.baseKey = '';
     }
     stepAnims(ts);
-    drawFrame(now);
     const moving = isMoving();
+    // At high device-pixel ratios, rebuilding the detailed base canvas every RAF
+    // is expensive. Keep input/animation updates at RAF cadence while limiting
+    // raster redraws during motion to about 30 FPS on those devices.
+    if (!moving || E.dpr < 1.75 || ts - E.lastDrawTs >= 32) {
+      drawFrame(now);
+      E.lastDrawTs = ts;
+    }
     const S = deps.getState();
     if (moving) {
       E.raf = requestAnimationFrame(loop);
@@ -2256,6 +2263,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     E.W = W;
     E.H = H;
     E.dpr = dpr;
+    E.lastDrawTs = 0;
     E.cv.width = Math.round(W * dpr);
     E.cv.height = Math.round(H * dpr);
     E.cv.style.width = W + 'px';
