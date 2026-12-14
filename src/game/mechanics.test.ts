@@ -14,6 +14,11 @@ import {
   shipRepairCost,
   computeShipEffectiveCap,
   computeShipSpeedMult,
+  PROPERTY_TYPES,
+  warehouseCost,
+  warehouseCap,
+  warehouseDailyUpkeep,
+  computePropertyDailyRent,
 } from './mechanics.ts';
 
 test('computeSmartCargoPlan picks highest guaranteed known arbitrage trade within budget & capacity', () => {
@@ -350,4 +355,49 @@ test('shipyard build/repair costs and hull-based fleet capacity/speed behave det
   const tersaneFast = computeShipSpeedMult(1, 120, true);
   assert.ok(damagedSlow > healthyFast);
   assert.ok(tersaneFast < healthyFast);
+});
+
+test('warehouse levels and property dynamic rents respond to city capacity and world events', () => {
+  assert.equal(warehouseCost(0), 750);
+  assert.equal(warehouseCost(3), 0);
+  assert.equal(warehouseCap(2), 90);
+  assert.equal(warehouseDailyUpkeep(3), 45);
+  assert.equal(PROPERTY_TYPES.length, 3);
+
+  const normalRent = computePropertyDailyRent({
+    typeIdx: 0,
+    cityProdCap: 1.0,
+    hasGoodEvent: false,
+    hasBadEvent: false,
+    isWar: false,
+    seasonIdx: 0,
+  });
+  const festivalRent = computePropertyDailyRent({
+    typeIdx: 0,
+    cityProdCap: 1.25,
+    hasGoodEvent: true,
+    hasBadEvent: false,
+    isWar: false,
+    seasonIdx: 1,
+  });
+  const siegeRent = computePropertyDailyRent({
+    typeIdx: 0,
+    cityProdCap: 1.0,
+    hasGoodEvent: false,
+    hasBadEvent: true,
+    isWar: true,
+    seasonIdx: 0,
+  });
+  const farmWinterRent = computePropertyDailyRent({
+    typeIdx: 2,
+    cityProdCap: 1.0,
+    hasGoodEvent: false,
+    hasBadEvent: false,
+    isWar: true,
+    seasonIdx: 3,
+  });
+
+  assert.ok(festivalRent > normalRent);
+  assert.ok(siegeRent < normalRent);
+  assert.ok(farmWinterRent > 140);
 });

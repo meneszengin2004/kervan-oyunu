@@ -405,3 +405,81 @@ export function computeShipSpeedMult(shipTypeIdx: number, hull: number, hasAnyTe
   const tersaneBoost = hasAnyTersane ? 0.9 : 1;
   return Number((t.speedMult * hullPen * tersaneBoost).toFixed(3));
 }
+
+export const WAREHOUSE_MAX = 8;
+export const WAREHOUSE_NAMES = ['', 'Küçük Ambar', 'Kâgir Depo', 'Büyük Antrepo'] as const;
+export const WAREHOUSE_CAPS = [0, 40, 90, 180] as const;
+export const WAREHOUSE_COSTS = [750, 1500, 3000] as const;
+export const WAREHOUSE_UPKEEPS = [0, 12, 25, 45] as const;
+
+export function warehouseCost(currentLv: number): number {
+  if (currentLv < 0 || currentLv >= 3) return 0;
+  return WAREHOUSE_COSTS[currentLv];
+}
+
+export function warehouseCap(lv: number): number {
+  return WAREHOUSE_CAPS[Math.max(0, Math.min(3, Math.floor(lv)))] || 0;
+}
+
+export function warehouseDailyUpkeep(lv: number): number {
+  return WAREHOUSE_UPKEEPS[Math.max(0, Math.min(3, Math.floor(lv)))] || 0;
+}
+
+export interface PropertyTypeDef {
+  id: string;
+  name: string;
+  emoji: string;
+  price: number;
+  baseRent: number;
+  annualUpkeep: number;
+  desc: string;
+}
+
+export const PROP_MAX = 10;
+export const PROPERTY_TYPES: PropertyTypeDef[] = [
+  {
+    id: 'bedesten',
+    name: 'Bedesten Dükkânı',
+    emoji: '🏪',
+    price: 2400,
+    baseRent: 85,
+    annualUpkeep: 120,
+    desc: 'Kapalı çarşıda perakende dükkân; barış ve şenlikte kirası artar',
+  },
+  {
+    id: 'boyahane',
+    name: 'Boyahane & İşlik',
+    emoji: '🧶',
+    price: 3800,
+    baseRent: 135,
+    annualUpkeep: 190,
+    desc: 'Üretim kapasitesi yüksek şehirlerde yüksek kira getirir',
+  },
+  {
+    id: 'ciftlik',
+    name: 'Çiftlik & Bağ',
+    emoji: '🌾',
+    price: 5200,
+    baseRent: 180,
+    annualUpkeep: 260,
+    desc: 'Kış ve savaş dönemlerinde bile gıda talebiyle dirençli gelir sağlar',
+  },
+];
+
+export function computePropertyDailyRent(params: {
+  typeIdx: number;
+  cityProdCap: number;
+  hasGoodEvent: boolean;
+  hasBadEvent: boolean;
+  isWar: boolean;
+  seasonIdx: number;
+}): number {
+  const def = PROPERTY_TYPES[params.typeIdx] || PROPERTY_TYPES[0];
+  let mult = Math.max(0.65, Math.min(1.45, params.cityProdCap || 1));
+  if (params.hasGoodEvent) mult *= 1.28;
+  if (params.hasBadEvent) mult *= params.typeIdx === 2 ? 0.78 : 0.60;
+  if (params.isWar) mult *= params.typeIdx === 2 ? 0.85 : 0.65;
+  if (params.seasonIdx === 3 && params.typeIdx === 2) mult *= 1.15;
+  if (params.seasonIdx === 1 && params.typeIdx === 0) mult *= 1.10;
+  return Math.max(15, Math.round(def.baseRent * mult));
+}
