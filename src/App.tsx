@@ -61,7 +61,7 @@ export default function App() {
               <polygon points="18,12.5 23.5,18 18,23.5 12.5,18" fill="#179aa3" stroke="#f4d98a" strokeWidth="1" />
               <circle cx="18" cy="18" r="2.1" fill="#f7e7b4" />
             </svg>
-            <span className="brand-word"><b>KERVAN</b><small id="eraLbl">1229</small></span>
+            <span className="brand-word"><b>KERVAN</b><small id="eraLbl">1 Mart 1229</small></span>
           </div>
           <div className="top-r">
             <span id="ssnLbl"></span>

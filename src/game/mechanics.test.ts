@@ -21,6 +21,7 @@ import {
   computePropertyDailyRent,
   isCaravanseraiCorridorEdge,
   countCorridorEdges,
+  computeGameDate,
 } from './mechanics.ts';
 
 test('computeSmartCargoPlan picks highest guaranteed known arbitrage trade within budget & capacity', () => {
@@ -409,4 +410,22 @@ test('caravanserai corridor edges require consecutive inns along a route', () =>
   assert.equal(isCaravanseraiCorridorEdge(2, 0), false);
   const hanLevels = [1, 2, 0, 1, 1];
   assert.equal(countCorridorEdges([0, 1, 2, 3, 4], hanLevels), 2);
+});
+
+test('computeGameDate formats day, month, year and seasons at 360 days/year pace', () => {
+  const d1 = computeGameDate(1, 1229);
+  assert.equal(d1.formatted, '1 Mart 1229');
+  assert.equal(d1.seasonIdx, 0);
+
+  const d31 = computeGameDate(31, 1229);
+  assert.equal(d31.formatted, '1 Nisan 1229');
+  assert.equal(d31.seasonIdx, 0);
+
+  const d91 = computeGameDate(91, 1229);
+  assert.equal(d91.formatted, '1 Haziran 1229');
+  assert.equal(d91.seasonIdx, 1);
+
+  const d301 = computeGameDate(301, 1229);
+  assert.equal(d301.formatted, '1 Ocak 1230');
+  assert.equal(d301.seasonIdx, 3);
 });

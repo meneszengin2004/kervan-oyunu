@@ -56,7 +56,7 @@ small{font-size:.84em}
 .brand-crest{width:28px;height:28px;flex:none;filter:drop-shadow(0 1px 4px rgba(0,0,0,.45))}
 .brand-word{display:flex;align-items:baseline;gap:7px}
 .brand b{font-weight:700;color:#f2d484;letter-spacing:.09em}
-.brand small{font:600 11px/1 var(--font-ui);color:#9fb4cc;letter-spacing:.08em;padding:2px 6px;border:1px solid rgba(218,174,84,.32);border-radius:3px;background:rgba(12,21,34,.55)}
+.brand small{font:600 11px/1 var(--font-ui);color:#9fb4cc;letter-spacing:.06em;white-space:nowrap;padding:2px 6px;border:1px solid rgba(218,174,84,.32);border-radius:3px;background:rgba(12,21,34,.55)}
 .top-r{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#c4cee4}
 #setBtn,#pauseBtn{min-height:34px;width:36px;padding:0;display:grid;place-items:center;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#f4e6bd;border-radius:10px}
 #setBtn.on,#pauseBtn.on{background:var(--gold2);color:#2a1d04;border-color:var(--gold2)}

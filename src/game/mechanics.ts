@@ -499,3 +499,54 @@ export function countCorridorEdges(path: number[], hanLevels: number[]): number 
   }
   return count;
 }
+
+export const MONTH_NAMES = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık',
+] as const;
+
+export interface GameDateInfo {
+  year: number;
+  monthIdx: number;
+  monthName: string;
+  dayOfMonth: number;
+  seasonIdx: 0 | 1 | 2 | 3;
+  formatted: string;
+}
+
+export function computeGameDate(elapsedDays: number, baseYear = 1229): GameDateInfo {
+  const safeDays = Math.max(1, Math.floor(elapsedDays || 1));
+  // Start at 1 Mart (monthIdx 2 => 60 days offset from 1 Ocak)
+  const absDay = safeDays - 1 + 60;
+  const year = baseYear + Math.floor(absDay / 360);
+  const dayOfYear = absDay % 360;
+  const monthIdx = Math.floor(dayOfYear / 30);
+  const dayOfMonth = (dayOfYear % 30) + 1;
+  const seasonIdx: 0 | 1 | 2 | 3 =
+    monthIdx >= 2 && monthIdx <= 4
+      ? 0
+      : monthIdx >= 5 && monthIdx <= 7
+        ? 1
+        : monthIdx >= 8 && monthIdx <= 10
+          ? 2
+          : 3;
+  const monthName = MONTH_NAMES[monthIdx];
+  return {
+    year,
+    monthIdx,
+    monthName,
+    dayOfMonth,
+    seasonIdx,
+    formatted: `${dayOfMonth} ${monthName} ${year}`,
+  };
+}

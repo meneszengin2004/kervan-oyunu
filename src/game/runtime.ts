@@ -71,6 +71,7 @@ import {
   computePropertyDailyRent,
   isCaravanseraiCorridorEdge,
   countCorridorEdges,
+  computeGameDate,
 } from "./mechanics.ts";
 
 // Fallback dummy reference if anything touches ADJ directly before init — defined below cleanly
@@ -280,8 +281,10 @@ const SSN=[
   {n:"Güz",e:"🍂",sp:1,rk:1.15,port:0,tip:"Hasat mevsimi (Buğday, Üzüm, Deri, Halı, Şeker Kamışı bol), baskın +%15"},
   {n:"Kış",e:"❄️",sp:1.25,rk:.8,port:0,tip:"Kereste, Halı, Deri, Baharat ve Sof Kumaşı +%22 pahalı; yollar %25 yavaş"}
 ];
-const yr=(st=S)=>((st&&st.y0)||1229)+Math.floor((day(st)-1)/8),era=()=>yr()>=1243?1:0;
-const ssnIdx=()=>Math.floor(((day()-1)%8)/2),ssn=()=>SSN[ssnIdx()];
+const gameDate=(st=S)=>computeGameDate(day(st),(st&&st.y0)||1229);
+const gameDateStr=(st=S)=>gameDate(st).formatted;
+const yr=(st=S)=>gameDate(st).year,era=()=>yr()>=1243?1:0;
+const ssnIdx=()=>gameDate().seasonIdx,ssn=()=>SSN[ssnIdx()];
 const ssnMult=g=>{
   const s=ssnIdx();
   if(s===0&&(g===6||g===13||g===11||g===14))return .85;
@@ -1596,8 +1599,8 @@ function newDay(){
   let prInc=0;(S.props||[]).forEach(p=>{const r=propRentInfo(p).rent;p.earned=(p.earned||0)+r;prInc+=r});
   if(prInc>0){S.gold+=prInc;setLog("🏪 Mülk kira geliri: +"+prInc.toLocaleString("tr-TR")+" altın.","good")}
   const whUpk=whDayUpkeep();if(whUpk>0)S.gold=Math.max(0,S.gold-whUpk);
-  const zy=yr();if(S.zakatYr==null)S.zakatYr=zy;
-  if(S.propYr==null)S.propYr=zy;
+  const zy=yr();if(S.zakatYr==null||zy<S.zakatYr)S.zakatYr=zy;
+  if(S.propYr==null||zy<S.propYr)S.propYr=zy;
   if(zy>S.propYr&&(S.props||[]).length){
     S.propYr=zy;
     const upk=(S.props||[]).reduce((a,p)=>a+((PROPERTY_TYPES[p.k]||PROPERTY_TYPES[0]).annualUpkeep),0);
@@ -3757,7 +3760,7 @@ const fmt=n=>Math.round(n).toLocaleString("tr-TR");
 
 /* ---------- Üst bilgi + alt gezinme ---------- */
 function chromeSync(){
-  const era_=document.getElementById("eraLbl");if(era_)era_.textContent=yr();
+  const era_=document.getElementById("eraLbl");if(era_)era_.textContent=gameDateStr();
   document.documentElement.style.setProperty("--ssn-accent",["#2e8b57","#d49b24","#b8542a","#2d6e8c"][Math.floor((day()-1)/30)%4]);
   const sl=document.getElementById("ssnLbl");if(sl)sl.innerHTML=`${ssn().e} ${ssn().n}`;
   const pb=document.getElementById("pauseBtn");if(pb)pb.classList.toggle("on",!!isPaused);
@@ -4045,7 +4048,7 @@ function overlays(){
   if(!h&&isPaused&&S.tut){
     h+=`<div class="scrim" onclick="resumeGame()"></div><div class="sheet modal-card" role="dialog" aria-label="Oyun Duraklatıldı">
       <h2>${ic("pause")} Oyun Duraklatıldı</h2>
-      <p>${C[S.at].n} • ${yr()} ${ssn().e} ${ssn().n} • ${fmt(S.gold)} 🪙</p>
+      <p>${C[S.at].n} • ${gameDateStr()} ${ssn().e} ${ssn().n} • ${fmt(S.gold)} 🪙</p>
       <div class="sheet-acts">
         <button class="btn pri" onclick="resumeGame()">${ic("play")} Devam Et</button>
         <button class="btn" onclick="openSettings()">${ic("settings")} Ayarlar</button>
