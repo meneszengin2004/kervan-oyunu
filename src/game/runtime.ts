@@ -50,7 +50,7 @@ import { isSaveEnvelope, migrateSaveSchema, sanitizeSeenPrices, SAVE_SCHEMA_VERS
 import { createSaveScheduler } from "./saveScheduler.ts";
 import { analyzeGoodRoute } from "./tradeAnalysis.ts";
 import { findShortestRoute } from "./routing.ts";
-import { createInvestmentSystem } from "./investments.ts";
+import { createInvestmentSystem, IQTA_MAX } from "./investments.ts";
 import { createFleetSimulation } from "./fleetSimulation.ts";
 import { createFinanceSystem } from "./financeSystem.ts";
 import { createTradeActions } from "./tradeActions.ts";
@@ -1388,7 +1388,7 @@ const TAXS={
   genoa:{n:"Compera Gümrüğü",r:.07,lx:.01,d:"Ceneviz Cumhuriyeti Akdeniz ve Karadeniz ticaret resmi"},
   florence:{n:"Gabella Gümrüğü",r:.08,lx:.01,d:"Toskana ve Arno vadisi yün, ipek ve bankacılık resmi"}
 };
-const financeSystem=createFinanceSystem({getState:()=>S,C,G,STATES,TAXS,ctDg,taxSt,rl,beep,save,render,setLog,day,nw,TY,rnd});
+const financeSystem=createFinanceSystem({getState:()=>S,C,G,STATES,TAXS,ctDg:(...a)=>ctDg(...a),taxSt:(...a)=>taxSt(...a),rl:(...a)=>rl(...a),beep:(...a)=>beep(...a),save:(...a)=>save(...a),render:(...a)=>render(...a),setLog:(...a)=>setLog(...a),day:(...a)=>day(...a),nw:(...a)=>nw(...a),TY,rnd:(...a)=>rnd(...a)});
 const {dipV,dipTier,DIPN,dipCost,taxHeat,smugRisk,dipGift,MUSL,loanType,loanRate,loanLimit,loanTake,loanPay,haciz,loanDay,loanHtml,VK,vkN,vkE,vkBuild,tefLimit,tefTake,tefPay,tefRaid,tefDay,tefLend,tefCollect,buySmugNet,tefHtml,vkHtml}=financeSystem;
 
 const ENCL=[
@@ -1722,7 +1722,7 @@ function calcMarketProfits(){
   });
   return {totalGain,totalQty,items};
 }
-window.sellAllProfitable=function(){
+const sellAllProfitable=window.sellAllProfitable=function(){
   if(S.trip)return;
   const info=calcMarketProfits();
   if(!info.items.length){setLog("Bu pazarda kâr getiren malın yok.","warn");render();return}
@@ -1742,7 +1742,7 @@ window.sellAllProfitable=function(){
 let mapSearchQ="";
 
 // 10) Kayıt Dışa Aktar / İçe Aktar
-window.exportSave=function(){
+const exportSave=window.exportSave=function(){
   try{
     save();
     const raw=JSON.stringify(S);
@@ -1774,7 +1774,7 @@ window.exportHtml=async function(){
     setLog("Tekil HTML oyun dosyası indirildi.","good");
   }catch(e){setLog("HTML indirilemedi: "+(e.message||e),"bad")}
 };
-window.importSave=function(input){
+const importSave=window.importSave=function(input){
   const f=input&&input.files&&input.files[0];if(!f)return;
   if(f.size>10*1024*1024){setLog("Kayıt dosyası 10 MB sınırını aşıyor.","bad");return}
   const r=new FileReader();
@@ -1795,7 +1795,7 @@ window.importSave=function(input){
 
 /* ---- 51-board-tellal.js ---- */
 let showBoard=false;
-window.toggleBoard=function(){showBoard=!showBoard;render()};
+const toggleBoard=window.toggleBoard=function(){showBoard=!showBoard;render()};
 function boardHtml(){
   if(!showBoard)return "";
   const idxs=[22,23,24,25,26,27,1,2,10,11,12,29];
@@ -1823,10 +1823,6 @@ function tellalBest(){
   const capFree=totalCap()-L();
   let best=null;
   // 1) Elde mal varsa en kârlı satış şehri
-  const _hereWh=getWh(S.at);
-  if(_hereWh&&_hereWh.lv>0){
-    main+=`<div class="key" style="margin:4px 0 6px">📦 <b>${C[S.at].n} Ambarı (${WAREHOUSE_NAMES[_hereWh.lv]}):</b> ${whUsed(S.at)}/${warehouseCap(_hereWh.lv)} yük • <a href="#" onclick="accOpen.wh=1;tab='h';render();return false">Depoyu Yönet</a></div>`;
-  }
   if(L()>0){
     C.forEach((c,ci)=>{
       if(ci===S.at)return;
@@ -1864,8 +1860,8 @@ function tellalBest(){
   }
   return best;
 }
-window.tellalGo=function(ci){tab="t";sel=ci;mapZoom=Math.max(mapZoom,2.8);mapCenter=XY(ci);mapInited=true;render()};
-window.tellalBuyAndGo=function(gi,qty,ci){
+const tellalGo=window.tellalGo=function(ci){tab="t";sel=ci;mapZoom=Math.max(mapZoom,2.8);mapCenter=XY(ci);mapInited=true;render()};
+const tellalBuyAndGo=window.tellalBuyAndGo=function(gi,qty,ci){
   if(S.trip)return;
   buy(gi,qty);
   tab="t";sel=ci;mapZoom=Math.max(mapZoom,2.8);mapCenter=XY(ci);mapInited=true;render();
@@ -1929,7 +1925,7 @@ function buyAndGo(toCity,goodIdx,qty){
 }
 
 // Kısa Kayıt Kodu Kopyala / Yapıştır
-window.copySaveCode=function(){
+const copySaveCode=window.copySaveCode=function(){
   try{
     save();
     const raw=JSON.stringify(S);
@@ -1945,7 +1941,7 @@ function fallbackCopy(txt){
   try{document.execCommand("copy");setLog("Kayıt kodu panoya kopyalandı.","good")}catch(e){setLog("Kopyalama başarısız.","warn")}
   ta.remove();render();
 }
-window.loadSaveCode=function(){
+const loadSaveCode=window.loadSaveCode=function(){
   const inp=document.getElementById("saveCodeInp");
   if(!inp||!inp.value.trim()){setLog("Önce kayıt kodunu yapıştır.","warn");render();return}
   try{

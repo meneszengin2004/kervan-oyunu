@@ -1,3 +1,4 @@
+export const IQTA_MAX = 5;
 import type { GameState, InvestmentDependencies } from "./types.ts";
 import {
   PORT_CONCESSION_NAMES,
@@ -37,7 +38,7 @@ export function createInvestmentSystem(deps: InvestmentDependencies) {
     computeShipEffectiveCap,
   } = deps;
 
-const IQTA_MAX=5,IQTA_NAMES=["","Nahiye İktası","Sancak İktası","Has İktası"];
+const IQTA_NAMES=["","Nahiye İktası","Sancak İktası","Has İktası"];
 function iqtaCost(ci,lv){
   const hub=CAPS.has(C[ci].n)?150000:(PORTS.includes(ci)||SILK.includes(C[ci].n))?125000:100000;
   return lv===0?hub:lv===1?Math.round(hub*1.8):Math.round(hub*3.0);
@@ -175,7 +176,7 @@ function whTotalValue(){
     for(let l=0;l<w.lv;l++)sum+=warehouseCost(l)*0.65;
     if(w.inv){
       Object.entries(w.inv).forEach(([gi,n])=>{
-        const q=+n||0;if(q>0)sum+=q*sp(+ci,+gi);
+        const q=+n||0;if(q>0)sum+=q*(G[+gi]?G[+gi][2]:0);
       });
     }
   });
