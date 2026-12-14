@@ -41,13 +41,14 @@ Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 - `src/game/fleetSimulation.ts`: gemi rotası planlama, varış simülasyonu, filo eylemleri ve filo paneli.
 - `src/game/financeSystem.ts`: diplomasi, sarraf kredisi, tefeci, vakıf ve bunların panelleri.
 - `src/game/tradeActions.ts`: mal alım/satım ve sefer başlatma işlemleri.
+- `src/game/marketSimulation.ts`: şehir stokları, temsilci otomasyonu ve kademeli pazar simülasyonu.
 - `src/game/html.ts`: HTML metin/öznitelik bağlamında kullanılacak metin kaçışı.
 - `src/game/simulationClock.ts`: gecikme sonrası sabit adımlı simülasyonu zaman kaybetmeden parçalı ilerletme.
 - `src/game/goods.ts`: ürün ağırlıkları, bozulma, nadirlik, alkol kısıtları ve pazar metadata'sı.
 - `src/map/`: projeksiyon, harita çizimi, etiket yerleşimi ve hit-test kodu.
 - `public/KERVAN-v45-HARITA-DUZELTILMIS.html`: `npm run build:html` ile üretilen tek dosyalı dağıtım.
 
-Runtime hâlâ ana oyun orkestratörü ve legacy UI katmanıdır. Kayıt, rota, yatırım, filo, finans ve temel ticaret eylemleri ayrılmıştır; pazar karar panelleri ve kalan ekran şablonları da aynı bağımlılık sınırlarına taşınmalıdır.
+Runtime hâlâ ana oyun orkestratörü ve legacy UI katmanıdır. Kayıt, rota, yatırım, filo, finans, temel ticaret eylemleri ve pazar simülasyonu ayrılmıştır; pazar karar panelleri, günlük dünya olayları ve kalan ekran şablonları da aynı bağımlılık sınırlarına taşınmalıdır.
 
 ## İlk oyun döngüsü
 
