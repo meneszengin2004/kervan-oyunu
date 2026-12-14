@@ -61,6 +61,8 @@ import { createScreenViews } from "./screenViews.ts";
 import { createCaravanView } from "./caravanView.ts";
 import { createGuildViews } from "./guildViews.ts";
 import { createProfileViews } from "./profileViews.ts";
+import { createAnalyticsViews } from "./analyticsViews.ts";
+import { createContextViews } from "./contextViews.ts";
 import { ENC_LAND, ENC_SEA, ENG, ENS } from "./loreData.ts";
 import { advanceFixedSteps } from "./simulationClock.ts";
 import { G_META, ALCOHOL_SET, MUSLIM_ST, isAlcohol, isMuslimCity, goodWeight, isPerishable } from "./goods.ts";
@@ -202,20 +204,9 @@ function seenFreshnessInfo(ci){
   if(ageDays<=3)return{known:true,ageDays,label:ageDays+" gün önce",cls:"live"};
   return{known:true,ageDays,label:ageDays+" gün önce (eski)",cls:"stale"};
 }
-function worldEventsStripHtml(){
-  const evs=(S&&S.worldEv||[]).filter(e=>e.untilDay>=day());
-  if(!evs.length)return"";
-  return `<div class="world-ev-strip" aria-label="Küresel ekonomik olaylar">${evs.map(e=>{
-    const rem=Math.max(1,e.untilDay-day()+1);
-    const cls=e.kind==="revival"||e.kind==="privilege"?"good":"warn";
-    const fx=[];
-    if(e.taxMod)fx.push(`Gümrük ${e.taxMod>0?"+":""}${Math.round(e.taxMod*100)}%`);
-    if(e.riskMod)fx.push(`Risk ${e.riskMod>0?"+":""}${Math.round(e.riskMod*100)}%`);
-    if(e.capMod)fx.push(`Kapasite ${e.capMod>0?"+":""}${Math.round(e.capMod*100)}%`);
-    if(e.portMod)fx.push(`Liman ${e.portMod>0?"+":""}${Math.round(e.portMod*100)}%`);
-    return `<div class="world-ev-pill ${cls}"><div><b>${e.kind==="revival"||e.kind==="privilege"?"📈":"🌍"} ${e.title}</b> <span class="tag">${rem} gün</span>${fx.length?` <span class="tag">${fx.join(" · ")}</span>`:""}<small>${e.desc}</small></div></div>`;
-  }).join("")}</div>`;
-}
+
+function worldEventsStripHtml(){return contextViews.worldEventsStripHtml()}
+
 const seljukStarSvg=(col="#d4a22c")=>`<svg class="slj-orn" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="${col}" stroke-width="1.3"><rect x="10" y="10" width="20" height="20" rx="1"/><rect x="10" y="10" width="20" height="20" rx="1" transform="rotate(45 20 20)"/><circle cx="20" cy="20" r="4.2"/></g></svg>`;
 let mapFull=false,mapZoom=2.65,mapCenter=[1400,980],mapInited=false,mapDragged=false,mapRO=null;
 
@@ -736,11 +727,8 @@ function rkCheck(){
   setLog(rank===1?"👑 "+y+": Tüccar Loncası başkanı sensin! +"+rw+" altın.":"📊 "+y+" lonca sıralaman: "+rank+"/"+(RIV.length+1)+(rw?" (+"+rw+" altın)":""),rank===1?"good":"info");
   return 1;
 }
-function rivHtml(){
-  S.riv=S.riv||[];
-  const L=RIV.map((r,i)=>{const rv=S.riv[i]||{w:0,ws:0,cv:1,bankrupt:0};const st=rv.bankrupt?"İflas":(rv.lastGain>80?"Büyüyor":(rv.lastGain<0?"Daralıyor":"Dengeli"));return{n:r.n,e:r.e,c:r.c,d:`${r.tr} • ${rv.cv||0} kervan • ${rv.ws||0} atölye (${st})`,w:rv.w||0};}).concat([{n:"Sen",e:"⭐",c:"#e0a928",d:`${curEmpireTier().title} • ${S.cv.length} kervan • ${S.ws.length} atölye`,w:nw(),me:1}]).sort((a,b)=>b.w-a.w);
-  return `<h3>Rakip Tüccarlar ve Ticaret Hanedanları</h3><p class="key">Rakipler gerçek pazar stoğundan alıp satar, kervan ve atölye kurar, kâr edemezse iflas edebilir. Yılbaşında ilk 3 sıra ödül alır.</p>`+L.map((x,i)=>`<div class="row ach"><div class="nm"><i class="st-dot" style="background:${x.c}"></i> ${["🥇","🥈","🥉"][i]||(i+1)+"."} ${x.e} <b>${x.n}</b>${x.me?" (sen)":""}<small>${x.d}</small></div><div class="px">${x.w.toLocaleString("tr-TR")}<small>altın</small></div></div>`).join("");
-}
+
+function rivHtml(){return contextViews.rivHtml()}
 
 const WS=[
   {n:"Halı atölyesi",e:"🧶",g:0,t:25,c:1500,in:[59,3,2],bn:"Halı (Yün→Halı)"},
@@ -997,93 +985,11 @@ function achCheck(){
   return k;
 }
 
-function ecoReportHtml(){
-  ensureStock();
-  const cityPower=C.map((c,ci)=>{
-    const prof=cityProfile(ci),vol=(S.vol||{})[ci]||0;
-    const totStk=(S.stock[ci]||[]).reduce((a,v)=>a+v,0);
-    const score=Math.round(prof.prodCap*100+prof.population/2200+vol*2+totStk*0.15);
-    return {ci,n:c.n,score,cap:Math.round(prof.prodCap*100),pop:prof.population,spec:prof.specialtyLabel};
-  }).sort((a,b)=>b.score-a.score);
-  const topCities=cityPower.slice(0,6),maxSc=Math.max(1,topCities[0]?.score||1);
 
-  // Scarcity & surplus regions
-  const scarcities=[],surpluses=[];
-  for(let ci=0;ci<C.length;ci++){
-    let sc=0,spCnt=0;
-    for(let gi=0;gi<G.length;gi++){
-      const mx=cityMaxStock(ci,gi);if(!mx)continue;
-      const ratio=(S.stock[ci][gi]||0)/mx;
-      if(ratio<0.22)sc++;else if(ratio>0.95)spCnt++;
-    }
-    if(sc>0)scarcities.push({ci,n:C[ci].n,sc});
-    if(spCnt>0)surpluses.push({ci,n:C[ci].n,spCnt});
-  }
-  scarcities.sort((a,b)=>b.sc-a.sc);surpluses.sort((a,b)=>b.spCnt-a.spCnt);
 
-  // Expensive & cheap goods across known markets (or sample)
-  const goodStats=G.map((g,gi)=>{
-    let sum=0,cnt=0,minP=1e9,maxP=0,minC="",maxC="";
-    for(let ci=0;ci<C.length;ci+=3){
-      if(isAlcohol(gi)&&isMuslimCity(ci))continue;
-      const p=sp(ci,gi);sum+=p;cnt++;
-      if(p<minP){minP=p;minC=C[ci].n}
-      if(p>maxP){maxP=p;maxC=C[ci].n}
-    }
-    const avg=cnt?Math.round(sum/cnt):g[2];
-    return {gi,name:g[0],e:g[1],avg,minP,maxP,minC,maxC,spread:maxP-minP};
-  });
-  const expensive=[...goodStats].sort((a,b)=>b.maxP-a.maxP).slice(0,4);
-  const cheap=[...goodStats].sort((a,b)=>a.minP/Math.max(1,G[a.gi][2])-b.minP/Math.max(1,G[b.gi][2])).slice(0,4);
-  const topRoutes=[...goodStats].sort((a,b)=>b.spread-a.spread).slice(0,4);
-
-  // Aggregate production/consumption/trade volume
-  let totProd=0,totCons=0;
-  for(let ci=0;ci<C.length;ci++){const p=cityProfile(ci);totProd+=Math.round(p.prodCap*100);totCons+=Math.round(p.popDemandFactor*100);}
-  const activeEvs=(S.worldEv||[]).filter(e=>e.untilDay>=day());
-
-  const barsSvg=`<svg viewBox="0 0 345 118" style="width:100%;height:auto;display:block;margin:4px 0">`+topCities.map((c,idx)=>{
-    const y=idx*19+4,w=Math.round(c.score/maxSc*155);
-    return `<text x="2" y="${y+11}" font-size="10" fill="currentColor">${c.n.slice(0,14)}</text><rect x="106" y="${y+2}" width="${w}" height="11" rx="3" fill="var(--gold,#d4a22c)" opacity="0.85"/><text x="${110+w}" y="${y+11}" font-size="9.5" fill="currentColor">${c.score} (%${c.cap})</text>`;
-  }).join("")+`</svg>`;
-
-  return `<h3>📊 Gelişmiş Ekonomi Raporu</h3>
-  <div class="card" style="margin:6px 14px 10px;padding:10px 12px">
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;font-size:12px">
-      <div><b>Üretim Endeksi:</b> ${totProd.toLocaleString("tr-TR")}</div>
-      <div><b>Tüketim Endeksi:</b> ${totCons.toLocaleString("tr-TR")}</div>
-      <div><b>İhracat / Alım:</b> ${S.nSell||0} / ${S.nBuy||0}</div>
-      <div><b>Aktif Temsilci:</b> ${(S.agents||[]).length} şehir</div>
-    </div>
-    <small style="color:var(--mut);display:block;margin-bottom:2px"><b>Şehir Ekonomik Güç Sıralaması</b></small>
-    ${barsSvg}
-  </div>
-  <div class="card" style="margin:0 14px 10px;padding:10px 12px;font-size:12px">
-    <b>🔥 En Pahalı Mallar:</b> ${expensive.map(x=>`${x.e}${x.name} (${x.maxC}: ${x.maxP}🪙)`).join(" • ")}<br>
-    <b>📉 En Ucuz Fırsatlar:</b> ${cheap.map(x=>`${x.e}${x.name} (${x.minC}: ${x.minP}🪙)`).join(" • ")}<br>
-    <b>🧭 Kârlı Ticaret Rotaları:</b> ${topRoutes.map(x=>`${x.e}${x.name}: ${x.minC}→${x.maxC} (+${x.spread}🪙)`).join(" • ")}<br>
-    <b>⚠️ Kıtlık Bölgeleri:</b> ${scarcities.slice(0,4).map(x=>`${x.n} (${x.sc})`).join(", ")||"Yok"}<br>
-    <b>🟢 Üretim Fazlası:</b> ${surpluses.slice(0,4).map(x=>`${x.n} (${x.spCnt})`).join(", ")||"Dengeli"}
-  </div>`+(activeEvs.length?`<div class="card" style="margin:0 14px 10px;padding:9px 12px;font-size:12px"><b>🌍 Aktif Dünya Olayları:</b><br>${activeEvs.map(e=>`• <b>${e.title}</b> (${e.untilDay-day()+1} gün): ${e.desc}`).join("<br>")}</div>`:"");
-}
-
-function stats(){
-  const v=S.inv.reduce((a,n,i)=>a+n*sp(S.at,i),0);
-  const seenCities=new Set(Object.keys(S.seen||{}).map(k=>k.split("-")[0])).size;
-  const visStates=Object.keys(S.vs||{}).length;
-  const totalStates=Object.keys(STATES).length;
-  const cityPct=Math.min(100,Math.round(seenCities/C.length*100));
-  const topVol=Object.entries(S.vol||{}).filter(([,q])=>q>0).sort((a,b)=>b[1]-a[1]).slice(0,4);
-  const kpiHtml=`<h3>Tüccar Karnesi</h3>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 14px 10px">
-    <div class="card slj-card" style="margin:0;padding:10px 12px">${seljukStarSvg("#d4a22c")}<small style="color:var(--mut);display:block">Net Varlık</small><b style="font-size:16px;color:var(--gold)">${nw().toLocaleString("tr-TR")} 🪙</b><small style="display:block;color:var(--mut)">Nakit: ${S.gold.toLocaleString("tr-TR")} • Yük: ${v.toLocaleString("tr-TR")}</small></div>
-    <div class="card" style="margin:0;padding:10px 12px"><small style="color:var(--mut);display:block">Toplam Kâr</small><b style="font-size:16px;color:var(--tq)">${(S.profit||0).toLocaleString("tr-TR")} 🪙</b><small style="display:block;color:var(--mut)">Rekor satış: ${(S.best||0).toLocaleString("tr-TR")} 🪙</small></div>
-    <div class="card" style="margin:0;padding:10px 12px"><small style="color:var(--mut);display:block">Keşif &amp; İstihbarat</small><b style="font-size:15px">${seenCities}/${C.length} Şehir (%${cityPct})</b><div class="pb" style="margin:4px 0 2px"><i style="width:${cityPct}%"></i></div><small style="color:var(--mut)">${visStates}/${totalStates} Devlet ziyaret edildi</small></div>
-    <div class="card" style="margin:0;padding:10px 12px"><small style="color:var(--mut);display:block">Ticaret Hacmi</small><b style="font-size:15px">${S.trips||0} Sefer</b><small style="display:block;color:var(--mut)">${S.nBuy||0} alış • ${S.nSell||0} satış • ${RN[rl()]}</small></div>
-  </div>`+(topVol.length?`<div class="card" style="margin:0 14px 10px;padding:9px 12px"><small style="color:var(--mut);display:block;margin-bottom:4px">📦 En Çok İşlem Gören Mallar</small><div style="display:flex;flex-wrap:wrap;gap:6px">${topVol.map(([gi,q])=>G[gi]?`<span class="tag">${G[gi][1]} ${G[gi][0]}: <b>${q}</b></span>`:"").join("")}</div></div>`:"");
-  const R=[["Gün",day()],["İtibar",RN[rl()]+" ("+Math.floor(S.rep||0)+")"],["Kervan sayısı",S.cv.length],["İkta sayısı",Object.keys(S.iqta||{}).length+" / "+IQTA_MAX],["Ödenen zekât",(S.zakatTot||0).toLocaleString("tr-TR")+" 🪙"]];
-  return kpiHtml+ecoReportHtml()+dynHtml()+skHtml()+`<h3>Detaylı Kayıtlar</h3>`+R.map(r=>`<div class="row"><div class="nm">${r[0]}</div><div class="px">${r[1]}</div></div>`).join("")+rivHtml()+taxHtml()+histHtml()+achHtml()+encHtml();
-}
+const analyticsViews=createAnalyticsViews(()=>({ensureStock,C,cityProfile,S,cityMaxStock,G,isAlcohol,isMuslimCity,sp,day,STATES,seljukStarSvg,nw,RN,rl,IQTA_MAX,ecoReportHtml,dynHtml,skHtml,rivHtml,taxHtml,histHtml,achHtml,encHtml}));
+function ecoReportHtml(){return analyticsViews.ecoReportHtml()}
+function stats(){return analyticsViews.stats()}
 
 // Kara ve Deniz Yol Karşılaşmaları
 function rescaleTripLegs(t,now,newEnd){
@@ -1494,12 +1400,9 @@ function encCheck(){
   ENCL.forEach(e=>{if(!S.ency.includes(e.id)&&e.u()){S.ency.push(e.id);S.gold+=20;S.xp=(S.xp||0)+10;k=1;setLog("📖 Ansiklopedi: "+e.n+" (+20 altın)","good")}});
   return k;
 }
-function encHtml(){
-  S.ency=S.ency||[];
-  let h=`<h3>Ansiklopedi (${S.ency.length}/${ENCL.length})</h3><p class="key">Malları ticaret ettikçe ve devletleri ziyaret ettikçe maddeler açılır; her madde +20 altın verir.</p><div class="bt"><button onclick="encTab=encTab===0?-1:0;render()">📦 Mallar</button><button onclick="encTab=encTab===1?-1:1;render()">🏛️ Devletler</button></div>`;
-  if(encTab>=0)h+=ENCL.filter(e=>e.c===encTab).map(e=>{const ok=S.ency.includes(e.id);return `<div class="row ach${ok?"":" lock"}"><div class="nm">${ok?e.e+" <b>"+e.n+"</b>":"🔒 <b>???</b>"}<small>${ok?e.t:e.h}</small></div></div>`}).join("");
-  return h;
-}
+
+function encHtml(){return contextViews.encHtml()}
+
 const QD=[
  {t:"trips",x:"{n} sefer tamamla",n:[2,4],r:150},
  {t:"profit",x:"{n} altın kâr et",n:[500,900],r:200,sc:1},
@@ -1589,11 +1492,9 @@ function cityTraitLine(i){
   const T=ctT(i),n=CNOTE[C[i].n];
   return `<p class="key">${T.map(t=>`<span class="tag">${t.e} ${t.n}</span>`).join(" ")}${T.length?" • "+T.map(t=>t.d).join(" • "):""}${n?"<br>"+n:""}</p>`;
 }
-function cityInfoHtml(i){
-  const c=C[i],st=STATES[c.st],T=ctT(i),n=CNOTE[c.n];
-  const ord=G.map((g,k)=>[k,c.m[k]*(S.dr[i]?S.dr[i][k]:1)]).sort((a,b)=>a[1]-b[1]),gn=x=>G[x[0]][1]+" "+G[x[0]][0];
-  return `<div class="card cityinfo"><h4><span>${c.n}</span><small>${st.sn}${CAPS.has(c.n)?" • başkent":""}${st.r?` • 👑 ${st.r}`:""}</small></h4>${n?`<div class="qdesc">${n}</div>`:""}<div class="qdesc">${T.length?T.map(t=>`<span class="tag">${t.e} ${t.n}</span>`).join(" ")+"<br><small>"+T.map(t=>t.d).join(" • ")+"</small>":"Özel bir özelliği yok."}</div><div class="qdesc"><b>Ucuz:</b> ${ord.slice(0,3).map(gn).join(", ")}<br><b>Pahalı:</b> ${ord.slice(-3).reverse().map(gn).join(", ")}<br><b>Gümrük:</b> ${(TAXS[c.st]||{}).n||""} %${Math.round(tax(i)*100)} • ${loanType(i)==="mud"?"Ortaklık sarrafı":"Faizli banker"}</div></div>`;
-}
+
+function cityInfoHtml(i){return contextViews.cityInfoHtml(i)}
+
 function dipHtml(){
   const used=[...new Set(C.map(c=>c.st))];
   return `<h3>Diplomasi</h3><p class="key">Elçi ve hediye göndererek devletlerle ilişkini geliştir; satış yaptıkça da yavaşça artar. Dost devlette gümrük %1, Müttefikte %2, Kardeş devlette %3 düşer, kaçakçılıkta yakalanma riski azalır.</p>`+used.map(k=>{const v=dipV(k),t=dipTier(k),st=STATES[k];return `<div class="row ach"><div class="nm"><i class="st-dot" style="background:${st.c}"></i> <b>${st.sn}</b>${st.r?` <span style="opacity:.82;font-weight:500">• 👑 ${st.r}</span>`:""}<small>${DIPN[t]} • ilişki ${v}/100 • gümrük %${Math.round(taxSt(k)*100)} • gelir ${stateAnnualCustoms(k).toLocaleString("tr-TR")} 🪙/yıl</small></div>${v>=100?`<span class="px">Tam</span>`:`<button onclick="dipGift('${k}')">🎁 ${dipCost(k)}</button>`}</div>`}).join("");
@@ -1629,16 +1530,9 @@ let histSync=function(){
   if(sh.length)setLog("📜 "+sh[sh.length-1].y+" "+sh[sh.length-1].t+": "+sh[sh.length-1].m,"warn");
   return 1;
 }
-function histHtml(){
-  const y=yr();
-  return `<h3>Tarih Defteri</h3>
-  <div class="card tq-b" style="margin:8px 14px">
-    <h4><span>⏳ Çağ Zaman Çizelgesi</span><small>${y} / 1261</small></h4>
-    <div class="pb sm"><i style="width:${Math.min(100,Math.max(4,Math.round((y-1229)/32*100)))}%"></i></div>
-    <div class="qdesc" style="margin-top:6px;margin-bottom:0">1229 Keykubad → 1230 Yassıçemen → 1243 Kösedağ → 1258 Bağdat → 1261 Bizans</div><div class="qdesc" style="font-size:11.5px">Olayların yılları tarihî kayıtlara dayanır; gümrük oranı ve fiyat etkileri oyun dengesi için kurgudur.</div>
-  </div>
-  <p class="key">Şu an ${y}. Olaylar zamanı gelince sınırları, devletleri ve vergileri değiştirir.</p>`+EV.map(e=>{const d=y>=e.y;return `<div class="row ach${d?"":" lock"}"><div class="nm"><b>${e.y}</b> ${d?e.t:"???"}<small>${d?e.m:"Henüz yaşanmadı"}</small></div><div class="px">${d?"✓":"🔒"}</div></div>`}).join("");
-}
+
+function histHtml(){return contextViews.histHtml()}
+
 const taxSt=(k,g)=>{const T=TAXS[k]||TAXS.seljuk;return Math.max(.01,T.r+(g!=null&&LUX_GOODS.includes(g)?T.lx:0)-0.015*rl()-0.01*dipTier(k)+histTax(k)-(S.fm?0.03:0)-gqTaxBonus()+(era()&&ERA_ST.includes(k)?0.03:0))};
 const iqtaTaxBonus=c=>0.02*((S.iqta&&S.iqta[c])||0);
 const iqtaSaleBonus=c=>{const l=(S.iqta&&S.iqta[c])||0;return l===3?0.10:0.03*l};
@@ -1666,15 +1560,9 @@ function stateAnnualCustoms(k){
   const playerYr=(S.stTaxYr&&S.stTaxYr[k])||0;
   return Math.round(vol*rate)+playerYr;
 }
-function taxHtml(){
-  syncTaxYear();
-  const used=[...new Set(C.map(c=>c.st))].sort((a,b)=>stateAnnualCustoms(b)-stateAnnualCustoms(a));
-  const tot=used.reduce((s,k)=>s+stateAnnualCustoms(k),0);
-  return `<h3>Devlet Vergi ve Yıllık Gümrük Geliri (${yr()})</h3><p class="key">Şehirlerin ticaret hacmi, gümrük oranı ve senin ödediğin vergilerden oluşan yıllık devlet gümrük gelirleri. Toplam bölge geliri: <b>${tot.toLocaleString("tr-TR")} altın/yıl</b>.</p>`+used.map(k=>{
-    const T=TAXS[k],st=STATES[k],cnt=C.filter(c=>c.st===k).length,rev=stateAnnualCustoms(k),pYr=(S.stTaxYr&&S.stTaxYr[k])||0;
-    return `<div class="row ach"><div class="nm"><i class="st-dot" style="background:${st.c}"></i> <b>${st.sn}</b><small>${T.n} (${cnt} şehir) • %${Math.round(taxSt(k)*100)} / lüks %${Math.round(taxSt(k,0)*100)}${pYr?` • senden +${pYr.toLocaleString("tr-TR")}`:""}</small></div><div class="px">${rev.toLocaleString("tr-TR")} 🪙<small>yıllık gelir</small></div></div>`;
-  }).join("");
-}
+
+function taxHtml(){return contextViews.taxHtml()}
+
 const TR=[
   {n:"Venedik",c:[3,5,12,23,62,63,44,75]},
   {n:"Ceneviz",c:[4,5,15,21,25,43,36,76]},
@@ -2254,6 +2142,8 @@ const MapEng = createMapEngine({
    Harita sekmesinin DOM'u kalıcıdır: render() onu yeniden kurmaz,
    yalnızca mapUI.show() ile eşitler. Canvas hiçbir zaman yeniden yaratılmaz.
    ===================================================================== */
+
+const contextViews=createContextViews(()=>({S,day,RIV,curEmpireTier,nw,ENCL,encTab,render,C,STATES,ctT,CNOTE,G,CAPS,TAXS,tax,loanType,yr,EV,syncTaxYear,stateAnnualCustoms,taxSt}));
 
 /* ---------- Simge yardımcısı (SVG sprite) ---------- */
 const ic=(n,c)=>`<svg class="ic${c?" "+c:""}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
