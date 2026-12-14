@@ -33,7 +33,8 @@ Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 - `src/App.tsx`: uygulama başlangıç bileşeni.
 - `src/game/runtime.ts`: mevcut oyun akışını ve ekranları bir araya getiren runtime.
 - `src/game/mechanics.ts` ve `src/game/economy.ts`: saf oyun kuralları ve ekonomi hesapları.
-- `src/game/saveValidation.ts`: yerel ve içe aktarılan kayıtlar için temel şekil doğrulaması.
+- `src/game/saveValidation.ts`: kayıt zarfı doğrulaması, şema sürümü geçişi ve pazar geçmişi temizliği.
+- `src/game/saveScheduler.ts`: ardışık kayıt yazımlarını birleştiren gecikmeli kalıcılık yardımcısı.
 - `src/game/html.ts`: HTML metin/öznitelik bağlamında kullanılacak metin kaçışı.
 - `src/game/simulationClock.ts`: gecikme sonrası sabit adımlı simülasyonu zaman kaybetmeden parçalı ilerletme.
 - `src/game/goods.ts`: ürün ağırlıkları, bozulma, nadirlik, alkol kısıtları ve pazar metadata'sı.
