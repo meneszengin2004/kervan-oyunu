@@ -1847,6 +1847,25 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       ctx.fillText('🐪', X, Y + 0.5);
     }
 
+    for (const sh of S.fleet || []) {
+      if (sh.mode === 'flagship') continue;
+      const [x, y] = sh.paused
+        ? deps.XY(sh.at)
+        : deps.posOnPath(sh.path || [sh.at, sh.to], null, sh.start || now, sh.end, now);
+      const X = vx(x);
+      const Y = vy(y);
+      if (X < -20 || X > W + 20 || Y < -20 || Y > H + 20) continue;
+      roundRect(ctx, X - 8, Y - 8, 16, 16, 5);
+      ctx.fillStyle = '#144058';
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#70b4d8';
+      ctx.stroke();
+      ctx.font = "11px system-ui,'Noto Color Emoji',sans-serif";
+      ctx.fillStyle = '#fff';
+      ctx.fillText('⛵', X, Y + 0.5);
+    }
+
     const T = S.trip;
     if (T) {
       const [x, y] = deps.posOnPath(T.path || [T.from, T.to], T.legs, T.start, T.end, now);

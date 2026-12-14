@@ -292,3 +292,116 @@ export function computeDynastyGrade(params: {
   if (score >= 160) return { tier: 'C', title: 'Kervan Başı', score };
   return { tier: 'D', title: 'Yolcu Tüccar', score };
 }
+
+export interface ShipTypeDef {
+  id: string;
+  name: string;
+  emoji: string;
+  cap: number;
+  speedMult: number;
+  price: number;
+  upkeep: number;
+  maxHull: number;
+  riskMult: number;
+  desc: string;
+}
+
+export const SHIP_TYPES: ShipTypeDef[] = [
+  {
+    id: 'cektiri',
+    name: 'Çektiri',
+    emoji: '⛵',
+    cap: 55,
+    speedMult: 0.85,
+    price: 1400,
+    upkeep: 18,
+    maxHull: 100,
+    riskMult: 0.88,
+    desc: 'Çevik kıyı ve ada ticaret teknesi',
+  },
+  {
+    id: 'kadirga',
+    name: 'Kadırga',
+    emoji: '🚣',
+    cap: 110,
+    speedMult: 0.76,
+    price: 3200,
+    upkeep: 38,
+    maxHull: 140,
+    riskMult: 0.72,
+    desc: 'Kürekli ve yelkenli hızlı Akdeniz ticaret gemisi',
+  },
+  {
+    id: 'kalyon',
+    name: 'Kalyon',
+    emoji: '🚢',
+    cap: 200,
+    speedMult: 0.86,
+    price: 6500,
+    upkeep: 70,
+    maxHull: 200,
+    riskMult: 0.58,
+    desc: 'Yüksek tonajlı, korsanlara dayanıklı açık deniz gemisi',
+  },
+];
+
+export const PORT_MAX = 6;
+export const FLEET_MAX = 4;
+export const PORT_CONCESSION_NAMES = ['', 'İskele & Palamar', 'Antrepo & Fener', 'Büyük Tersane'] as const;
+
+export function portConcessionCost(isHub: boolean, currentLv: number): number {
+  const base = isHub ? 4800 : 3200;
+  if (currentLv <= 0) return base;
+  if (currentLv === 1) return Math.round(base * 1.9);
+  return Math.round(base * 3.2);
+}
+
+export function portConcessionDaily(isHub: boolean, lv: number): number {
+  if (lv <= 0) return 0;
+  const hubBonus = isHub ? 1 : 0;
+  if (lv === 1) return 140 + hubBonus * 60;
+  if (lv === 2) return 340 + hubBonus * 140;
+  return 760 + hubBonus * 290;
+}
+
+export function portRepairDiscount(portLv: number): number {
+  if (portLv >= 3) return 0.75;
+  if (portLv === 2) return 0.4;
+  if (portLv === 1) return 0.2;
+  return 0;
+}
+
+export function portTaxDiscount(portLv: number): number {
+  if (portLv >= 3) return 0.1;
+  if (portLv === 2) return 0.06;
+  if (portLv === 1) return 0.03;
+  return 0;
+}
+
+export function shipBuildCost(shipTypeIdx: number, portLv: number): number {
+  const t = SHIP_TYPES[shipTypeIdx] || SHIP_TYPES[0];
+  const disc = portLv >= 3 ? 0.15 : portLv === 2 ? 0.06 : 0;
+  return Math.round(t.price * (1 - disc));
+}
+
+export function shipRepairCost(shipTypeIdx: number, hull: number, maxHull: number, portLv: number): number {
+  const t = SHIP_TYPES[shipTypeIdx] || SHIP_TYPES[0];
+  const missing = Math.max(0, maxHull - Math.max(0, hull));
+  if (missing <= 0) return 0;
+  const raw = missing * (3 + shipTypeIdx * 2);
+  return Math.max(10, Math.round(raw * (1 - portRepairDiscount(portLv))));
+}
+
+export function computeShipEffectiveCap(shipTypeIdx: number, hull: number): number {
+  const t = SHIP_TYPES[shipTypeIdx] || SHIP_TYPES[0];
+  if (hull <= 0) return Math.round(t.cap * 0.5);
+  if (hull < 40) return Math.round(t.cap * 0.8);
+  return t.cap;
+}
+
+export function computeShipSpeedMult(shipTypeIdx: number, hull: number, hasAnyTersane: boolean): number {
+  const t = SHIP_TYPES[shipTypeIdx] || SHIP_TYPES[0];
+  const hullPen = hull <= 0 ? 1.35 : hull < 40 ? 1.15 : 1;
+  const tersaneBoost = hasAnyTersane ? 0.9 : 1;
+  return Number((t.speedMult * hullPen * tersaneBoost).toFixed(3));
+}

@@ -5,6 +5,15 @@ import {
   computeDynastyGrade,
   computeSmartCargoPlan,
   evaluateCityArbitrage,
+  SHIP_TYPES,
+  portConcessionCost,
+  portConcessionDaily,
+  portRepairDiscount,
+  portTaxDiscount,
+  shipBuildCost,
+  shipRepairCost,
+  computeShipEffectiveCap,
+  computeShipSpeedMult,
 } from './mechanics.ts';
 
 test('computeSmartCargoPlan picks highest guaranteed known arbitrage trade within budget & capacity', () => {
@@ -313,4 +322,32 @@ test('computeDynastyGrade covers all intermediate tiers and exact score threshol
     assert.equal(res.tier, tier, `score ${score} should be tier ${tier}`);
     assert.equal(res.title, title, `score ${score} should have title ${title}`);
   }
+});
+
+test('port concession costs, daily harbor income, and discounts scale cleanly', () => {
+  assert.ok(portConcessionCost(true, 0) > portConcessionCost(false, 0));
+  assert.ok(portConcessionCost(false, 2) > portConcessionCost(false, 1));
+  assert.equal(portConcessionDaily(true, 0), 0);
+  assert.ok(portConcessionDaily(true, 3) > portConcessionDaily(false, 3));
+  assert.equal(portRepairDiscount(0), 0);
+  assert.equal(portRepairDiscount(3), 0.75);
+  assert.equal(portTaxDiscount(0), 0);
+  assert.equal(portTaxDiscount(3), 0.1);
+});
+
+test('shipyard build/repair costs and hull-based fleet capacity/speed behave deterministically', () => {
+  assert.equal(SHIP_TYPES.length, 3);
+  assert.ok(shipBuildCost(1, 3) < shipBuildCost(1, 0));
+  assert.equal(shipRepairCost(0, 100, 100, 0), 0);
+  assert.ok(shipRepairCost(1, 50, 140, 3) < shipRepairCost(1, 50, 140, 0));
+
+  assert.equal(computeShipEffectiveCap(1, 100), 110);
+  assert.equal(computeShipEffectiveCap(1, 30), 88);
+  assert.equal(computeShipEffectiveCap(1, 0), 55);
+
+  const healthyFast = computeShipSpeedMult(1, 120, false);
+  const damagedSlow = computeShipSpeedMult(1, 30, false);
+  const tersaneFast = computeShipSpeedMult(1, 120, true);
+  assert.ok(damagedSlow > healthyFast);
+  assert.ok(tersaneFast < healthyFast);
 });
