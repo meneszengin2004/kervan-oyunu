@@ -69,6 +69,8 @@ import {
   PROP_MAX,
   PROPERTY_TYPES,
   computePropertyDailyRent,
+  isCaravanseraiCorridorEdge,
+  countCorridorEdges,
 } from "./mechanics.ts";
 
 // Fallback dummy reference if anything touches ADJ directly before init — defined below cleanly
@@ -383,13 +385,15 @@ const edgeSecs=(a,b,useRest)=>{
   const fl=sea?activeFlagship():null;
   const seaM=sea?(fl?computeShipSpeedMult(fl.y,fl.hull,hasAnyTersane()):0.82):1;
   const wLoad=typeof totalWeight==="function"?Math.max(0,totalWeight()/maxWeight()-0.75):0;
-  return Math.max(4,Math.round(km(a,b)*CF.speed*wx()*sSp*restM*seaM*terrSpd(a,b)*(1+Math.min(0.22,wLoad*0.65))*(1-.03*((S.ks[a]||0)+(S.ks[b]||0)))*(1-.04*(S.sk[1]||0))));
+  const corM=(!sea&&isCaravanseraiCorridorEdge((S.ks&&S.ks[a])||0,(S.ks&&S.ks[b])||0))?0.80:1;
+  return Math.max(4,Math.round(km(a,b)*CF.speed*wx()*sSp*restM*seaM*corM*terrSpd(a,b)*(1+Math.min(0.22,wLoad*0.65))*(1-.03*((S.ks[a]||0)+(S.ks[b]||0)))*(1-.04*(S.sk[1]||0))));
 };
 const edgeRisk=(a,b)=>{
   const sea=isSeaEdge(a,b);
   const fl=sea?activeFlagship():null;
   const warB=isWarEdge(a,b)?.12:0;const base=(sea?(0.17*(fl?(SHIP_TYPES[fl.y]||SHIP_TYPES[0]).riskMult:1)):.21)+warB;
-  return Math.max(.02,base-.04*((S.ks[a]||0)+(S.ks[b]||0)))*(1-.2*(S.gd||0))*(S.fm?0.8:1)*(era()?1.2:1)*ssn().rk+terrRisk(a,b)+Math.max(-0.05,worldRiskMod(a,b));
+  const corR=(!sea&&isCaravanseraiCorridorEdge((S.ks&&S.ks[a])||0,(S.ks&&S.ks[b])||0))?0.25:1;
+  return Math.max(.01,Math.max(.02,base-.04*((S.ks[a]||0)+(S.ks[b]||0)))*(1-.2*(S.gd||0))*(S.fm?0.8:1)*(era()?1.2:1)*ssn().rk*corR+terrRisk(a,b)*corR+Math.max(-0.05,worldRiskMod(a,b)));
 };
 
 // Dijkstra En Kısa Kara + Deniz Yolu
@@ -993,8 +997,14 @@ const accOpen={};
 function accSet(k,o){accOpen[k]=o}
 function accW(k,t,html,meta){html=String(html);if(t==null){const m=html.match(/^\s*<h3>([\s\S]*?)<\/h3>/);if(m){t=m[1];html=html.slice(m[0].length)}else t="Bölüm"}
   return `<details class="acc"${accOpen[k]?" open":""} ontoggle="accSet('${k}',this.open)"><summary><span>${t}</span><span class="am">${meta||""}</span></summary><div class="accb">${html}</div></details>`}
+function corridorEdgeTotal(){
+  let n=0;const ks=(S&&S.ks)||[];
+  LAND_E.forEach(([u,v])=>{if(isCaravanseraiCorridorEdge(ks[u]||0,ks[v]||0))n++});
+  return n;
+}
 function hanTab(){
-  let h=`<p class="key">Han, kara ve deniz kervanlarına konaklama ve güvenlik sağlar. Han Sv.2+ şehirlerde konaklama ücretsiz olur.</p>`;
+  const corTot=corridorEdgeTotal();
+  let h=`<p class="key">Han, kara ve deniz kervanlarına konaklama ve güvenlik sağlar (Sv.2+ ücretsiz). Ardışık iki şehirde han kurduğunda <b>Kervansaray Koridoru</b> oluşur: o hatta <b>+%20 hız</b> ve <b>-%75 baskın riski</b>! Aktif koridor hattı: <b>${corTot}</b>.</p>`;
   C.forEach((c,i)=>{
     const l=S.ks[i]||0;
     h+=`<div class="row"><div class="nm"><b>${c.n}</b> hanı ${stateBadgeHtml(c.st)}<small>Seviye ${l}/3</small></div>${l<3?`<button onclick="up('ks',${i})">${KSC[l]} altın</button>`:`<span class="px">Tam</span>`}</div>`;
@@ -1986,7 +1996,7 @@ window.posOnPath=function(path,legs,start,end,now){
 /* ---- 30-state-save.js ---- */
 const def=()=>({
   v:13,gz:1,src:{},hist:[],riv:[],worldEv:[],agents:[],econDay:0,netCur:0,stepCur:0,chief:0,chainN:0,loan:null,noLoan:0,loanPaid:0,tef:null,tefOut:[],smugNet:0,stock:null,fair:null,deal:null,vk:[],tg:{},vs:{},ency:[],dq:null,wq:null,nSell:0,nBuy:0,nCv:0,nGift:0,nWs:0,qDone:0,mus:0,fx:1,dip:{},smug:0,ach:[],gold:CF.gold,cap:CF.cap,at:0,inv:G.map(()=>0),avg:G.map(()=>0),vol:{},rep:0,fm:0,tr:TR.map(()=>0),
-  ws:[],seen:{},sk:[0,0,0],xp:0,npc:[],profit:0,cv:[],cvRes:0,ks:C.map(()=>0),iqta:{},ports:{},fleet:[],wh:{},props:[],zakatTot:0,gd:0,ins:0,
+  ws:[],seen:{},sk:[0,0,0],xp:0,npc:[],profit:0,cv:[],cvRes:0,ks:C.map(()=>0),iqta:{},ports:{},fleet:[],wh:{},props:[],tenders:[],zakatTot:0,gd:0,ins:0,
   t0:Date.now(),dr:C.map(()=>G.map(()=>1)),trip:null,enc:null,ld:Date.now(),theme:"auto",defZoom:2.65,
   lodgeKey:"",rested:0,sofra:null,gq:{silk:0,rare:0,winter:0,sea:0,east:0},gqClaimed:[],
   haggleAt:-1,haggleDay:0,haggleWin:0,
@@ -2060,6 +2070,7 @@ function load(){
         s.fleet=Array.isArray(s.fleet)?s.fleet.filter(sh=>sh&&typeof sh.y==="number"&&sh.y>=0&&sh.y<SHIP_TYPES.length):[];
         s.wh=(s.wh&&typeof s.wh==="object"&&!Array.isArray(s.wh))?s.wh:{};
         s.props=Array.isArray(s.props)?s.props.filter(p=>p&&p.c>=0&&p.c<C.length&&p.k>=0&&p.k<PROPERTY_TYPES.length):[];
+        s.tenders=Array.isArray(s.tenders)?s.tenders.filter(t=>t&&t.city>=0&&t.city<C.length&&t.untilDay>=dNow):[];
         s.seen=s.seen||{};
         if(!Array.isArray(s.sk)){s.stk=+s.sk||0;s.sk=[0,0,0]}
         s.tut=s.tut||(s.trips>0?1:0);s.xp=+s.xp||0;s.npc=[];
@@ -2808,6 +2819,25 @@ function step(){
       const ne=rollWorldEconEvent(d,PORTS,S.worldEv);
       if(ne){S.worldEv.push(ne);setLog("🌍 "+ne.title+": "+ne.desc,ne.kind==="revival"||ne.kind==="privilege"?"good":"warn");}
     }
+    S.tenders=(S.tenders||[]).filter(t=>t&&t.untilDay>=d);
+    if(S.tenders.length<2&&Math.random()<0.35){
+      const crisisCities=[];
+      (S.worldEv||[]).forEach(e=>{if(e.city!=null&&(e.kind==="siege"||e.kind==="blockade"))crisisCities.push(e.city)});
+      if(!crisisCities.length){
+        for(let i=0;i<C.length;i++)if(warAt(i))crisisCities.push(i);
+      }
+      if(crisisCities.length){
+        const tc=crisisCities[rnd(crisisCities.length)];
+        if(!S.tenders.some(t=>t.city===tc)){
+          const tgPool=[5,4,12,7,3,2].filter(gi=>gi<G.length);
+          const tg=tgPool[rnd(tgPool.length)];
+          const qty=6+rnd(8);
+          const rew=Math.round((G[tg][2]||50)*qty*2.15);
+          S.tenders.push({id:d*100+tc,city:tc,good:tg,qty,reward:rew,rep:12,untilDay:d+4});
+          setLog("📜 Saray İhalesi: "+C[tc].n+" için "+qty+" "+G[tg][0]+" tedarikine "+rew.toLocaleString("tr-TR")+" 🪙 ödül!","info");
+        }
+      }
+    }
     const netRes=stepTradeNetwork({stock:S.stock,dr:S.dr,maxStockFn:cityMaxStock,activeEvents:S.worldEv,portsSet:PORTS_SET,cursor:S.netCur||0,batchSize:24});
     S.netCur=netRes.nextCursor;
     agentDailyTick();
@@ -3405,7 +3435,7 @@ function cityEcon(i){
   return `<div class="sh-econ"><b>Uzmanlık:</b> ${prof.specialtyLabel} • <b>Nüfus:</b> ~${prof.population.toLocaleString("tr-TR")}${prof.isEstimate?" <small>(tahmin)</small>":""}${histNote}<br><b>Ana Üretim:</b> ${prof.primaryGoods.map(gn).join(" ")} • <small>İkincil:</small> ${prof.secondaryGoods.slice(0,2).map(gn).join(" ")}<br><b>İhtiyaç:</b> ${prof.consumptionNeeds.slice(0,3).map(gn).join(" ")}${prof.importDeps.length?` • <b>İthalat Bağımlılığı:</b> ${prof.importDeps.slice(0,2).map(gn).join(" ")}`:""}<br><b>Kapasite:</b> %${Math.round(prof.prodCap*100)} • <b>Hacim:</b> ${vol} • <b>Güvenlik:</b> %${sec}${wsList?`<br><b>Uygun Atölyeler:</b> ${wsList}`:""}${evs?`<div style="margin-top:4px">${evs}</div>`:""}</div>`;
 }
 const MAP_MODES=[
-  {v:-1,l:"Siyasi",i:"flag"},{v:-5,l:"Coğrafi",i:"layers"},{v:-3,l:"Ticari",i:"trend"},{v:-4,l:"Tehlike",i:"skull"},{v:-2,l:"Vergi",i:"tax"},{v:-6,l:"Ekonomi",i:"coin"},{v:-7,l:"İklim",i:"sun"}
+  {v:-1,l:"Siyasi",i:"flag"},{v:-5,l:"Coğrafi",i:"layers"},{v:-3,l:"Ticari",i:"trend"},{v:-4,l:"Tehlike",i:"skull"},{v:-2,l:"Vergi",i:"tax"},{v:-6,l:"Ekonomi",i:"coin"},{v:-7,l:"İklim",i:"sun"},{v:-8,l:"Mülklerim",i:"invest"}
 ];
 
 const mapUI={
@@ -3487,12 +3517,13 @@ const mapUI={
     const pe=$$("mxPills");if(pe)pe.innerHTML=pills.join("");
   },
   legendHtml(){
+    const ow_=mapGood===-8?`<div><i class="lg-dot" style="background:#d4a22c"></i>Mülk, İkta, Liman, Ambar veya Han bulunan şehirler</div><div><span>⛵</span>Otonom ticaret gemisi • <span>🐪</span>Kervan</div>`:"";
     const pr_=mapGood===-3?`<div><i class="lg-dot" style="background:#0b7a84"></i>Elindeki mal kârla satılır</div><div><i class="lg-dot" style="background:#a87310"></i>Pazar fırsatı</div>`:"";
     return `<h4>Harita Rehberi</h4><div class="lg-grid">
       <div><i class="lg-dot cur"></i>Bulunduğun şehir</div><div><i class="lg-dot dest"></i>Seçili hedef</div>
       <div><i class="lg-line gold"></i>Kara yolu</div><div><i class="lg-line sea"></i>Deniz yolu</div>
       <div><i class="lg-star"></i>Başkent</div><div>★ Han seviyesi</div>
-      <div>! Fiyat olayı</div><div>⚑ Haftalık sefer</div>${pr_}
+      <div>! Fiyat olayı</div><div>⚑ Haftalık sefer</div>${ow_}${pr_}
     </div>
     <p>Katmanlar: Siyasi, Coğrafi, Ticari, Tehlike, Vergi, Ekonomi (refah halkaları) ve İklim (dağ, çöl, ova; mevsime göre renk değişir).</p><p>Yola dokun: mesafe, süre, vergi, han ve baskın riski. Dağlar ve çöller yavaşlatır, ovalar hızlandırır; geçitlerde haydut riski yüksektir.</p>
     <p>Dokun: şehir seç. Seçili şehrin kartındaki düğmeyle sefere çık. Parmaklarınla kıstırıp yakınlaştır.</p>`;
@@ -3589,7 +3620,7 @@ const mapUI={
     const arbSection=`<div class="sh-arb">${sellBlock}${lossBlock}${buyBlock}</div>`;
     const stat=(l,v,cl)=>`<div class="sh-stat ${cl||""}"><small>${l}</small><b>${v}</b></div>`;
     return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}
-      <div class="sh-stats">${stat("Süre",rt.secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Yol",rt.hasSea?"Deniz+kara":"Kara")}${stat("Durak",rt.path.length-2<=0?"doğrudan":(rt.path.length-2)+" şehir")}</div>
+      <div class="sh-stats">${stat("Süre",rt.secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Yol",rt.hasSea?"Deniz+kara":"Kara")}${stat("Durak",rt.path.length-2<=0?"doğrudan":(rt.path.length-2)+" şehir")}${countCorridorEdges(rt.path,S.ks||[])?stat("Koridor",countCorridorEdges(rt.path,S.ks||[])+" hat","pos"):""}</div>
       ${rt.path.length>2?`<div class="sh-route">${rt.path.map(k=>cityDisplayName(C[k].n)).join(" → ")}</div>`:""}
       ${evs.length?`<div class="sh-note">${ic("scroll")} ${evs.join(" • ")}</div>`:""}
       ${arbSection}
@@ -3754,6 +3785,20 @@ function chromeSync(){
 /* ---------- Gövde ---------- */
 function logHtml(){return S.log?`<p class="log" role="status" aria-live="polite">${S.log}</p>`:""}
 
+function deliverTender(id){
+  if(S.trip)return;
+  const idx=(S.tenders||[]).findIndex(t=>t.id===id);
+  if(idx<0)return;
+  const td=S.tenders[idx];
+  if(td.city!==S.at){setLog("Bu ihaleyi teslim etmek için "+C[td.city].n+" şehrinde olmalısın.","warn");render();return}
+  if((S.inv[td.good]||0)<td.qty){setLog("Yetersiz stok: "+td.qty+" "+G[td.good][0]+" gerekiyor.","warn");render();return}
+  S.inv[td.good]-=td.qty;if(!S.inv[td.good])S.avg[td.good]=0;
+  S.gold+=td.reward;S.profit=(S.profit||0)+td.reward;S.rep=(S.rep||0)+td.rep;S.xp=(S.xp||0)+25;
+  S.tenders.splice(idx,1);
+  beep(720,.18);
+  setLog("📜 Tedarik ihalesi teslim edildi! +"+td.reward.toLocaleString("tr-TR")+" 🪙 ve +"+td.rep+" itibar.","good");
+  save();render();
+}
 function goalCardHtml(){
   const q=GOALS[S.goal];if(!q)return"";
   const v=Math.min(q[2],Math.round(q[1]())),ok=v>=q[2],pc=Math.round(v/q[2]*100);
@@ -3784,6 +3829,13 @@ function marketHtml(){
   main+=goalCardHtml();
   main+=hanCardHtml();
 
+  // Aktif kuşatma/savaş tedarik ihaleleri
+  (S.tenders||[]).filter(td=>td.untilDay>=day()).forEach(td=>{
+    const rem=Math.max(1,td.untilDay-day()+1),here=td.city===S.at,hasQty=(S.inv[td.good]||0)>=td.qty;
+    main+=here
+      ?`<div class="card gold-b alert"><div><b>📜 Tedarik İhalesi (${rem} gün)</b><small>${td.qty} ${G[td.good][1]} ${G[td.good][0]} teslim et → <b>+${fmt(td.reward)} 🪙</b> &amp; +${td.rep} itibar</small></div><button class="btn gold"${hasQty?"":` disabled title="Kervanda ${td.qty} adet olmalı"`} onclick="deliverTender(${td.id})">Teslim Et</button></div>`
+      :`<p class="key news">📜 <b>İhale (${rem} gün):</b> ${C[td.city].n} → ${td.qty} ${G[td.good][0]} için <b>+${fmt(td.reward)} 🪙</b> <a href="#" onclick="tellalGo(${td.city});return false">Haritada gör</a></p>`;
+  });
   // nadir fırsat
   if(S.deal&&!S.deal.done&&S.deal.d===day()){
     const dl=S.deal;
@@ -4120,7 +4172,7 @@ function bindWindowGlobals() {
     setMapGood, setRouteMode, setVol, showHist, skUp, smartBuyBest, stayHan, tefCollect,
     tefLend, tefPay, tefTake, tellalBuyAndGo, tellalGo, toggleBoard,
     toggleFull, toggleLegend, toggleMapSearch, toggleMinimap, togglePause, tutOk, up,
-    agentDismiss, agentHire, agentToggleAuto, buyPortConcession, buyProperty, buyShip, buyWarehouse, sellProperty, whDeposit, whWithdraw, repairShip, sellShip, setCvSub, setFlagship, shipLaunchTrade, shipName, shipShow, shipStrat, shipToggle, vkBuild, wkDo, wsBuild, wsHire, wsLoad, wsSellLocal, wsTake, wsTakeAll, zoomMap,
+    agentDismiss, agentHire, agentToggleAuto, buyPortConcession, buyProperty, deliverTender, buyShip, buyWarehouse, sellProperty, whDeposit, whWithdraw, repairShip, sellShip, setCvSub, setFlagship, shipLaunchTrade, shipName, shipShow, shipStrat, shipToggle, vkBuild, wkDo, wsBuild, wsHire, wsLoad, wsSellLocal, wsTake, wsTakeAll, zoomMap,
     XY, setFull, setLog, MapEng, mapUI, C, STATES, LAND_E, SEA_E,
   };
   Object.assign(window, fns);

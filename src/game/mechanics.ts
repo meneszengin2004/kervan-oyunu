@@ -483,3 +483,19 @@ export function computePropertyDailyRent(params: {
   if (params.seasonIdx === 1 && params.typeIdx === 0) mult *= 1.10;
   return Math.max(15, Math.round(def.baseRent * mult));
 }
+
+export function isCaravanseraiCorridorEdge(hanA: number, hanB: number): boolean {
+  return hanA > 0 && hanB > 0;
+}
+
+export function countCorridorEdges(path: number[], hanLevels: number[]): number {
+  let count = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    if (isCaravanseraiCorridorEdge(hanLevels[a] || 0, hanLevels[b] || 0)) {
+      count++;
+    }
+  }
+  return count;
+}

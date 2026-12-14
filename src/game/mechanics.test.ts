@@ -19,6 +19,8 @@ import {
   warehouseCap,
   warehouseDailyUpkeep,
   computePropertyDailyRent,
+  isCaravanseraiCorridorEdge,
+  countCorridorEdges,
 } from './mechanics.ts';
 
 test('computeSmartCargoPlan picks highest guaranteed known arbitrage trade within budget & capacity', () => {
@@ -400,4 +402,11 @@ test('warehouse levels and property dynamic rents respond to city capacity and w
   assert.ok(festivalRent > normalRent);
   assert.ok(siegeRent < normalRent);
   assert.ok(farmWinterRent > 140);
+});
+
+test('caravanserai corridor edges require consecutive inns along a route', () => {
+  assert.equal(isCaravanseraiCorridorEdge(1, 1), true);
+  assert.equal(isCaravanseraiCorridorEdge(2, 0), false);
+  const hanLevels = [1, 2, 0, 1, 1];
+  assert.equal(countCorridorEdges([0, 1, 2, 3, 4], hanLevels), 2);
 });

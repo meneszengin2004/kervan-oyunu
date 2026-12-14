@@ -1115,6 +1115,19 @@ export function createMapEngine(deps: MapRuntimeDeps) {
           };
           if (war || pirate || mr >= 0.22) pri = Math.min(pri, 2);
         }
+      } else if (mg === -8) {
+        const icList: string[] = [];
+        if (S.iqta && S.iqta[i] > 0) icList.push('📜');
+        if (S.ports && S.ports[i] > 0) icList.push('⚓');
+        if (S.wh && S.wh[i] && S.wh[i].lv > 0) icList.push('📦');
+        if (Array.isArray(S.props) && S.props.some((p: any) => p && p.c === i)) icList.push('🏪');
+        if (Array.isArray(S.ws) && S.ws.some((w: any) => w && w.c === i)) icList.push('🏭');
+        if (Array.isArray(S.agents) && S.agents.some((a: any) => a && a.c === i)) icList.push('🤖');
+        if (han > 0) icList.push('★');
+        if (icList.length) {
+          pill = { t: icList.join(''), c: C_GOOD };
+          pri = Math.min(pri, 1);
+        }
       }
       if (E.nbrs.has(i)) pri = Math.min(pri, 2);
       if (i === a && !T) pri = 0;
@@ -1692,6 +1705,15 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
+      }
+      if (mg === -8 && pl) {
+        ctx.fillStyle = 'rgba(212,162,44,.22)';
+        ctx.strokeStyle = '#d4a22c';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(m.sx, m.sy, rr + 5.5, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
       }
       if (mg === -6) {
         const L = deps.lv(i);
