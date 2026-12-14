@@ -1,20 +1,49 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Kervan: Selçuklu Tüccarı
 
-# Run and deploy your AI Studio app
+1229 yılında geçen, Anadolu Selçuklu ve İpek Yolu çevresinde ticaret ve kervan yönetimi oyunu. Oyuncu şehir pazarlarında mal alıp satar, kara ve deniz seferleri planlar; lonca görevleri, atölyeler, hanlar ve yatırımlarla ticaret ağını büyütür.
 
-This contains everything you need to run your app locally.
+## Gereksinimler
 
-View your app in AI Studio: https://ai.studio/apps/7d4ae2bd-15d4-4c82-a874-136e746254c8
+- Node.js ve npm
+- Oyun, temel yerel geliştirme ve derleme için Gemini API anahtarı gerektirmez.
 
-## Run Locally
+## Yerelde çalıştırma
 
-**Prerequisites:**  Node.js
+```sh
+npm install
+npm run dev
+```
 
+Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Komutlar
+
+| Komut | Açıklama |
+| --- | --- |
+| `npm run dev` | Yerel geliştirme sunucusu |
+| `npm run build` | Web dağıtım dosyalarını `dist/` içine derler |
+| `npm run preview` | Üretim derlemesini yerelde önizler |
+| `npm run build:html` | Çevrimdışı oynanabilir tekil HTML dosyasını `public/` içine üretir |
+| `npm test` | Oyun mekaniği, ekonomi ve harita testlerini çalıştırır |
+| `npm run lint` | TypeScript denetimini çalıştırır |
+| `npm run clean` | Derleme çıktısını platformdan bağımsız biçimde temizler |
+
+## Kod düzeni
+
+- `src/App.tsx`: uygulama başlangıç bileşeni.
+- `src/game/runtime.ts`: mevcut oyun akışını ve ekranları bir araya getiren runtime.
+- `src/game/mechanics.ts` ve `src/game/economy.ts`: saf oyun kuralları ve ekonomi hesapları.
+- `src/game/saveValidation.ts`: yerel ve içe aktarılan kayıtlar için temel şekil doğrulaması.
+- `src/game/html.ts`: HTML metin/öznitelik bağlamında kullanılacak metin kaçışı.
+- `src/map/`: projeksiyon, harita çizimi, etiket yerleşimi ve hit-test kodu.
+- `public/KERVAN-v45-HARITA-DUZELTILMIS.html`: `npm run build:html` ile üretilen tek dosyalı dağıtım.
+
+Runtime hâlâ ana oyun orkestratörüdür. Yeni sistemleri eklerken kuralları saf `game/` modüllerine ve arayüz davranışlarını ayrı UI modüllerine taşımak tercih edilir.
+
+## İlk oyun döngüsü
+
+Başlangıç hedefleri oyuncuyu ilk mal alımı, şehirler arası sefer, satış, kâr ve otomatik kervan kurulumuna yönlendirir. Daha sonra lonca görevleri, üretim atölyeleri, mülkler ve hanedan ilerlemesi açılır. Harita üzerinden pazar ve rota seçilir; fiyatlar şehir stoğu, talep, mevsim ve olaylardan etkilenir.
+
+## Test ve katkı
+
+Oyun kuralları ve harita yardımcıları için testler `src/game/*.test.ts` ve `src/map/map.test.ts` altındadır. Oyun runtime’ı için otomasyon kapsamı henüz sınırlıdır; yeni davranışları mümkün olduğunca saf fonksiyonlarda tutup o katmanı test edin.
