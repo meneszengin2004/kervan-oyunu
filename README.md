@@ -43,6 +43,7 @@ Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 - `src/game/tradeActions.ts`: mal alım/satım ve sefer başlatma işlemleri.
 - `src/game/marketSimulation.ts`: şehir stokları, temsilci otomasyonu ve kademeli pazar simülasyonu.
 - `src/game/dayProgression.ts`: günlük gelir/bakım/zekât hesapları ve dünya olayı akışı.
+- `src/game/loreData.ts`: karşılaşma metinleri ve ürünlerin ansiklopedik açıklamaları.
 - `src/game/html.ts`: HTML metin/öznitelik bağlamında kullanılacak metin kaçışı.
 - `src/game/simulationClock.ts`: gecikme sonrası sabit adımlı simülasyonu zaman kaybetmeden parçalı ilerletme.
 - `src/game/goods.ts`: ürün ağırlıkları, bozulma, nadirlik, alkol kısıtları ve pazar metadata'sı.
