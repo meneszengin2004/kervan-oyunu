@@ -804,7 +804,9 @@ const RIV=[
   {n:"Bartolomeo Zeno",e:"🦁",c:"#1f77b4",tr:"Venedikli: gözü pek, riskli ama kârlı seferler",k:"risk",m:1.25}
 ];
 function npcPlan(n,t){
-  const R=RIV[(n.i||0)%RIV.length],a=typeof n.b==="number"&&n.b>=0&&n.b<C.length?n.b:rnd(C.length);
+  const idx=Number.isFinite(+n.i)?Math.abs(Math.floor(+n.i))%RIV.length:0;
+  n.i=idx;
+  const R=RIV[idx]||RIV[0],a=typeof n.b==="number"&&n.b>=0&&n.b<C.length?n.b:rnd(C.length);
   const blocked=new Set((S.worldEv||[]).filter(e=>e.untilDay>=day()&&e.city!=null&&(e.kind==="siege"||e.kind==="blockade")).map(e=>e.city));
   let o=[...C.keys()].filter(i=>i!==a&&(R.k==="risk"||!blocked.has(i)));
   if(!o.length)o=[...C.keys()].filter(i=>i!==a);
@@ -815,7 +817,7 @@ function npcPlan(n,t){
   const gs=R.k==="sea"?LUX_GOODS:G.map((_,i)=>i);let g=gs[0],bestSc=-1e9;
   gs.forEach(i=>{
     if(isAlcohol(i)&&(isMuslimCity(a)||isMuslimCity(b)))return;
-    const sc=(C[b].m[i]*(S.dr[b]?S.dr[b][i]:1))-(C[a].m[i]*(S.dr[a]?S.dr[a][i]:1));
+    const sc=(((C[b]&&C[b].m&&C[b].m[i])||1)*(S.dr[b]?S.dr[b][i]:1))-(((C[a]&&C[a].m&&C[a].m[i])||1)*(S.dr[a]?S.dr[a][i]:1));
     if(sc>bestSc){bestSc=sc;g=i;}
   });
   n.a=a;n.b=b;n.g=g;n.path=rt.path;n.start=t;n.end=t+Math.max(15,rt.secs)*1450;
@@ -826,17 +828,26 @@ function npcStep(){
   S.riv.forEach(rv=>{if(rv.ws==null)rv.ws=1;if(rv.cv==null)rv.cv=1;if(rv.bankrupt==null)rv.bankrupt=0;});
   while(S.npc.length<RIV.length){const n={i:S.npc.length,b:rnd(C.length)};npcPlan(n,Date.now());S.npc.push(n)}
   let k=0;
-  S.npc.forEach(n=>{
+  S.npc=Array.isArray(S.npc)?S.npc.filter(n=>n&&typeof n==="object"):[];
+  S.npc.forEach((n,ni)=>{
+    const idx=Number.isFinite(+n.i)?Math.abs(Math.floor(+n.i))%RIV.length:(ni%RIV.length);
+    n.i=idx;
+    if(!(typeof n.a==="number"&&n.a>=0&&n.a<C.length&&typeof n.b==="number"&&n.b>=0&&n.b<C.length&&typeof n.g==="number"&&n.g>=0&&n.g<G.length&&Number.isFinite(n.end))){
+      npcPlan(n,Date.now());
+      return;
+    }
     let i=0;
     while(n.end<=Date.now()&&i++<4){
-      const e=n.end,d=S.dr,R=RIV[n.i%RIV.length],rv=S.riv[n.i],me=nw();
+      const e=n.end,d=S.dr,R=RIV[idx]||RIV[0],rv=S.riv[idx]||S.riv[0],me=nw();
+      if(!R||!rv){npcPlan(n,Date.now());break;}
       if(rv.bankrupt){
         if(Math.random()<0.25){rv.bankrupt=0;rv.w=900;rv.cv=1;rv.ws=0;rv.lastGain=0;}
         npcPlan(n,e);continue;
       }
-      const mu=R.m*(rv.w<me*.5?1.35:rv.w>me*1.8?.75:1);
+      const mu=(R.m||1)*(rv.w<me*.5?1.35:rv.w>me*1.8?.75:1);
       const qty=Math.min(12,2+rv.cv*2);
-      const spread=Math.max(-0.25,((C[n.b].m[n.g]||1)-(C[n.a].m[n.g]||1))*0.8);
+      const bm=(C[n.b]&&C[n.b].m&&C[n.b].m[n.g])||1,am=(C[n.a]&&C[n.a].m&&C[n.a].m[n.g])||1;
+      const spread=Math.max(-0.25,(bm-am)*0.8);
       let gain=Math.round((45+rv.w*0.011*mu+rv.ws*24+spread*120*qty)*(0.8+Math.random()*0.4));
       if(R.k==="risk"&&Math.random()<.22)gain=-Math.round(rv.w*.09+120);
       if(worldEvFor(n.b).some(ev=>ev.kind==="siege"||ev.kind==="blockade"))gain=Math.round(gain*0.45-40);
@@ -1029,6 +1040,9 @@ const TY=[{n:"Katır",e:"🐴",cap:8,sp:1,pr:600},{n:"Deve",e:"🐪",cap:20,sp:1
 let hA=0,hB=3;
 const opts=s=>C.map((c,i)=>`<option value="${i}"${i===s?" selected":""}>${c.n}</option>`).join("");
 function plan(c,t){
+  if(!(typeof c.a==="number"&&c.a>=0&&c.a<C.length))c.a=0;
+  if(!(typeof c.b==="number"&&c.b>=0&&c.b<C.length))c.b=Math.min(1,C.length-1);
+  if(!(typeof c.at==="number"&&c.at>=0&&c.at<C.length))c.at=c.a;
   const x=c.at,y=c.at===c.a?c.b:c.a,T=TY[c.y]||TY[0],res=S.cvRes||0,rt=findPath(x,y,false);
   c.path=rt.path;
   if(c.paused){c.cargo=[-1,0];c.cost=0;c.to=y;c.start=t;c.end=t+10000;return}
@@ -1036,17 +1050,18 @@ function plan(c,t){
   const stg=c.strat||0;
   G.forEach((g,i)=>{
     if(stg===1&&!g[3])return;
-    const m=g[2]*(C[y].m[i]*CF.spread-C[x].m[i]);
+    const m=g[2]*(((C[y]&&C[y].m&&C[y].m[i])||1)*CF.spread-((C[x]&&C[x].m&&C[x].m[i])||1));
     if(m>bm){bm=m;best=i}
   });
-  if(best<0&&stg===1){G.forEach((g,i)=>{const m=g[2]*(C[y].m[i]*CF.spread-C[x].m[i]);if(m>bm){bm=m;best=i}});}
+  if(best<0&&stg===1){G.forEach((g,i)=>{const m=g[2]*(((C[y]&&C[y].m&&C[y].m[i])||1)*CF.spread-((C[x]&&C[x].m&&C[x].m[i])||1));if(m>bm){bm=m;best=i}});}
   c.cargo=[best,0];c.cost=0;
   if(best>=0){const d=S.dr[x];let n=0;const capMax=T.cap+(c.upCap?5:0);while(n<capMax&&S.gold-res>=pr(x,best)){const p=pr(x,best);S.gold-=p;c.cost+=p;n++;d[best]=Math.min(1.35,d[best]+CF.impact)}c.cargo[1]=n}
   c.to=y;c.start=t;c.end=t+Math.max(8,rt.secs)*T.sp*1000;
 }
 function arrive(c){
   if(c.paused)return;
-  const y=c.to,rt=findPath(c.at,y,false);let r=0;
+  if(!(typeof c.at==="number"&&c.at>=0&&c.at<C.length))c.at=0;
+  const y=(typeof c.to==="number"&&c.to>=0&&c.to<C.length)?c.to:c.at,rt=findPath(c.at,y,false);let r=0;
   const rk=c.upEsc?rt.risk*.5:rt.risk;if(c.cargo[1]>0&&Math.random()<rk){const o=c.cargo[1],l=Math.ceil(o*(.3+Math.random()*.3));c.cargo[1]=o-l;if(S.ins)S.gold+=Math.round(c.cost/o*l/2);setLog("Haydutlar bir kervanı bastı: "+l+" "+G[c.cargo[0]][0]+" kayıp.","bad")}
   const[g,n]=c.cargo;
   if(g>=0&&n>0){const d=S.dr[y];for(let k=0;k<n;k++){const p=sp(y,g);S.vol[y]=(S.vol[y]||0)+1;S.rep=(S.rep||0)+.05;S.gold+=p;r+=p;d[g]=Math.max(.7,d[g]-CF.impact)}}
@@ -1589,7 +1604,7 @@ function load(){
         s.leg=+s.leg||0;s.gen=+s.gen||1;s.y0=+s.y0||1229;
         s.theme=s.theme||"auto";s.sv=[0,1,2].includes(s.sv)?s.sv:1;s.mv=[0,1,2].includes(s.mv)?s.mv:1;s.defZoom=+s.defZoom||2.65;s.src=(s.src&&typeof s.src==="object")?s.src:{};s.enc=s.enc||null;
         if(s.trip&&(s.trip.from<0||s.trip.from>=C.length||s.trip.to<0||s.trip.to>=C.length||(Array.isArray(s.trip.path)&&s.trip.path.some(p=>!(p>=0&&p<C.length)))))s.trip=null;
-        s.cv=s.cv.filter(c=>!(c.at>=C.length||c.to>=C.length));
+        s.cv=s.cv.filter(c=>typeof c.at==="number"&&c.at>=0&&c.at<C.length&&typeof c.to==="number"&&c.to>=0&&c.to<C.length);
         s.lodgeKey=s.lodgeKey||"";s.rested=+s.rested||0;s.sofra=s.sofra||null;
         s.gq=Object.assign({silk:0,rare:0,winter:0,sea:0,east:0},s.gq||{});
         s.gqClaimed=Array.isArray(s.gqClaimed)?s.gqClaimed:[];
@@ -2291,11 +2306,12 @@ function step(){
   S.stepCur=(start+28)%C.length;
 
   affected.forEach(ci=>{
+    if(typeof ci!=="number"||ci<0||ci>=C.length||!C[ci]||!S.dr[ci])return;
     const r=S.dr[ci],prof=cityProfile(ci),popF=prof.popDemandFactor,cap=cityProdCap(ci);
     for(let i=0;i<G.length;i++){
       const v=r[i];
       r[i]=Math.min(1.50,Math.max(.58,v+(1-v)*.08+(Math.random()-.5)*.14));
-      const mx=cityMaxStock(ci,i),m=C[ci].m[i]||1;
+      const mx=cityMaxStock(ci,i),m=(C[ci].m&&C[ci].m[i])||1;
       if(S.stock[ci][i]<mx&&Math.random()<(m<=0.88?0.62:0.42)){
         const add=m<=0.85?Math.max(1,Math.round((1+rnd(3))*cap)):1+rnd(2);
         S.stock[ci][i]=Math.min(mx,S.stock[ci][i]+add);

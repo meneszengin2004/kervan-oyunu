@@ -104,7 +104,24 @@ export function getCityEconProfile(
   workshopDefs: Array<{ g: number; in?: number[] }>
 ): CityEconProfile {
   const c = C[ci];
-  const cacheKey = `${ci}-${c?.st || ""}`;
+  if (!c) {
+    return {
+      cityIdx: ci,
+      name: "Bilinmeyen Şehir",
+      population: 15000,
+      popDemandFactor: 1,
+      prodCap: 1,
+      primaryGoods: [0, 1, 2],
+      secondaryGoods: [3, 4, 5],
+      consumptionNeeds: [6, 7, 8, 9],
+      importDeps: [],
+      specialtyLabel: "Bilinmeyen Pazar",
+      workshopAffinities: [],
+      historicalNote: "",
+      isEstimate: true,
+    };
+  }
+  const cacheKey = `${ci}-${c.st || ""}`;
   const cached = _profileCache.get(cacheKey);
   if (cached) return cached;
 
