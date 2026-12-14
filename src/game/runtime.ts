@@ -577,7 +577,7 @@ function iqtaHtml(){
 
 // ---- Liman İmtiyazları, Tersane ve Deniz Filosu ----
 let portSel=PORTS[0],shipA=PORTS[0],shipB=PORTS[3],shipRen=-1;
-function isPortHub(ci){return CAPS.has(C[ci].n)||SILK.includes(C[ci].n)||MAJOR_HUBS.includes(C[ci].n)}
+function isPortHub(ci){return CAPS.has(C[ci].n)||SILK.includes(C[ci].n)||MAJOR_HUBS.has(C[ci].n)}
 function portDayIncome(){
   let sum=0;
   Object.entries((S&&S.ports)||{}).forEach(([ci,lv])=>{if(PORTS_SET.has(+ci)&&lv>0)sum+=portConcessionDaily(isPortHub(+ci),lv)});
