@@ -28,6 +28,7 @@ import {
 } from "./geoData.ts";
 import {
   EMPIRE_TIERS,
+  HISTORICAL_POP,
   getEmpireTier,
   computeCityProdCap,
   getCityEconProfile,
@@ -216,7 +217,33 @@ const PORTS=[133,134,135,3,4,5,12,15,18,21,23,25,26,28,36,40,42,43,44,55,59,60,6
 const PORTS_SET=new Set(PORTS);
 const KEY="kervan_selcuklu_v8";
 
-let S,tab="m",rs=0,hc=0,cfT=0,sel=null,dd=0,mapGood=-1,hanOpen=0,mktFilter="all",mktQuery="",mktSort="def",mktOpen=-1,mktQty=1,mapLegend=false,isPaused=false,dynastySummary=null,_pauseAt=0;
+let S,tab="m",rs=0,hc=0,cfT=0,sel=null,dd=0,mapGood=-1,hanOpen=0,mktFilter="all",mktInStock=false,mktQuery="",mktSort="def",mktOpen=-1,mktQty=1,mapLegend=false,isPaused=false,dynastySummary=null,_pauseAt=0;
+const cityDisplayName=name=>name==="Nikaia"?"Nikaia (İznik)":name;
+function seenFreshnessInfo(ci){
+  if(S&&ci===S.at)return{known:true,ageDays:0,label:"Canlı piyasa",cls:"live"};
+  const seen=(S&&S.seen)||{};let maxT=0;
+  const prefix=ci+"-";
+  for(const k in seen){if(k.startsWith(prefix)&&seen[k]&&seen[k].t>maxT)maxT=seen[k].t;}
+  if(!maxT)return{known:false,ageDays:999,label:"Piyasa bilinmiyor",cls:""};
+  const ageDays=Math.max(0,Math.floor((Date.now()-maxT)/CF.day));
+  if(ageDays===0)return{known:true,ageDays:0,label:"Bugün güncellendi",cls:"live"};
+  if(ageDays<=3)return{known:true,ageDays,label:ageDays+" gün önce",cls:"live"};
+  return{known:true,ageDays,label:ageDays+" gün önce (eski)",cls:"stale"};
+}
+function worldEventsStripHtml(){
+  const evs=(S&&S.worldEv||[]).filter(e=>e.untilDay>=day());
+  if(!evs.length)return"";
+  return `<div class="world-ev-strip" aria-label="Küresel ekonomik olaylar">${evs.map(e=>{
+    const rem=Math.max(1,e.untilDay-day()+1);
+    const cls=e.kind==="revival"||e.kind==="privilege"?"good":"warn";
+    const fx=[];
+    if(e.taxMod)fx.push(`Gümrük ${e.taxMod>0?"+":""}${Math.round(e.taxMod*100)}%`);
+    if(e.riskMod)fx.push(`Risk ${e.riskMod>0?"+":""}${Math.round(e.riskMod*100)}%`);
+    if(e.capMod)fx.push(`Kapasite ${e.capMod>0?"+":""}${Math.round(e.capMod*100)}%`);
+    if(e.portMod)fx.push(`Liman ${e.portMod>0?"+":""}${Math.round(e.portMod*100)}%`);
+    return `<div class="world-ev-pill ${cls}"><div><b>${e.kind==="revival"||e.kind==="privilege"?"📈":"🌍"} ${e.title}</b> <span class="tag">${rem} gün</span>${fx.length?` <span class="tag">${fx.join(" · ")}</span>`:""}<small>${e.desc}</small></div></div>`;
+  }).join("")}</div>`;
+}
 const seljukStarSvg=(col="#d4a22c")=>`<svg class="slj-orn" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="${col}" stroke-width="1.3"><rect x="10" y="10" width="20" height="20" rx="1"/><rect x="10" y="10" width="20" height="20" rx="1" transform="rotate(45 20 20)"/><circle cx="20" cy="20" r="4.2"/></g></svg>`;
 let mapFull=false,mapZoom=2.65,mapCenter=[1400,980],mapInited=false,mapDragged=false,mapRO=null;
 
@@ -618,12 +645,34 @@ function agentsHtml(){
 }
 function dynHtml(){
   const tier=curEmpireTier(),next=EMPIRE_TIERS.find(t=>t.level===tier.level+1);
-  const vis=Object.keys(S.vs||{}).length,netW=nw();
+  const vis=Object.keys(S.vs||{}).length,netW=nw(),seenCnt=seenCities();
   const pct=next?Math.min(100,Math.round(Math.min(netW/next.minNetWorth,vis/next.minCities)*100)):100;
-  const tierHtml=`<div class="card" style="margin:6px 14px 10px;padding:10px 12px">
-    <div style="display:flex;justify-content:space-between;align-items:center"><b>👑 ${tier.title}</b><span class="tag">${tier.level}/6 • Gümrük -%${(tier.taxDiscount*100).toFixed(1)}</span></div>
+  const grade=computeDynastyGrade({
+    netWorth:netW,
+    profit:S.profit||0,
+    trips:S.trips||0,
+    seenCities:seenCnt,
+    legacyPoints:S.leg||0,
+    waqfCount:(S.vk||[]).length,
+  });
+  const gradeTargets=[{t:"C",min:160},{t:"B",min:420},{t:"A",min:850},{t:"S",min:1600}];
+  const nextG=gradeTargets.find(g=>grade.score<g.min);
+  const gPct=nextG?Math.min(100,Math.round((grade.score/nextG.min)*100)):100;
+  const tierHtml=`<div class="card dyn-card">
+    <div class="dyn-head"><b>👑 ${tier.title}</b><span class="tag">${tier.level}/6 • Gümrük -%${(tier.taxDiscount*100).toFixed(1)}</span></div>
     <small style="color:var(--mut);display:block;margin:4px 0">Temsilci Hakkı: ${(S.agents||[]).length}/${tier.maxAgents}${next?` • Sonraki: <b>${next.title}</b> (${next.minNetWorth.toLocaleString("tr-TR")} 🪙, ${next.minCities} şehir)`:" • En üst ticaret gücü!"}</small>
     <div class="pb sm"><i style="width:${pct}%"></i></div>
+    <div class="dyn-head" style="margin-top:10px"><b>🏛️ Hanedan Derecesi: ${grade.tier} — ${grade.title}</b><span class="tag rare tabnum">${grade.score} puan</span></div>
+    <small style="color:var(--mut);display:block;margin:4px 0">${nextG?`Sonraki derece (${nextG.t}) için ${nextG.min-grade.score} puan daha`:"En yüksek hanedan derecesine ulaşıldı!"}</small>
+    <div class="pb sm"><i style="width:${gPct}%"></i></div>
+    <div class="dyn-grid">
+      <div class="dyn-stat"><small>Net Servet</small><b>${fmt(netW)} 🪙</b></div>
+      <div class="dyn-stat"><small>Toplam Kâr</small><b>${fmt(S.profit||0)} 🪙</b></div>
+      <div class="dyn-stat"><small>Sefer</small><b>${S.trips||0}</b></div>
+      <div class="dyn-stat"><small>Keşfedilen</small><b>${seenCnt}/${C.length}</b></div>
+      <div class="dyn-stat"><small>Vakıf</small><b>${(S.vk||[]).length}</b></div>
+      <div class="dyn-stat"><small>Miras Puanı</small><b>${S.leg||0}</b></div>
+    </div>
   </div>`;
   return `<h3>Ticaret İmparatorluğu ve Hanedan</h3>${tierHtml}<p class="key">${yr()}, ${era()?"Moğol dönemi":"Keykubad dönemi, Selçuklu ticaretinin altın çağı"}. ${S.playerName?`Tüccar <b>${S.playerName}</b> • `:""}Nesil ${S.gen||1}, miras puanı ${S.leg||0}: her puan satışlara +%1 ve başlangıç altınına +150 verir.</p><div class="row"><div class="nm"><b>Nesil devri</b><small>Şimdi devredersen ${gain()} miras puanı kazanırsın. Altın, mal, han, kervan ve atölyeler sıfırlanır; beceriler ve lonca avantajları kalır.</small></div><button onclick="heir()">Devret</button></div><div class="row"><div class="nm"><b>Oyun ayarları &amp; sıfırlama</b><small>Tema, ses, harita yakınlaştırma ve kayıt sıfırlama seçenekleri</small></div><button onclick="openSettings()">⚙️ Ayarlar</button></div>`;
 }
@@ -2772,10 +2821,13 @@ const MapEng = createMapEngine({
   hudTick: (ts) => hudTick(ts),
   getHoverCityInfo: (ci) => {
     if (!S || ci < 0 || ci >= C.length) return null;
+    const disp = cityDisplayName(C[ci].n);
+    const stSn = (STATES[C[ci].st] || {}).sn || "";
+    const fresh = seenFreshnessInfo(ci);
     if (ci === S.at) {
       return {
-        line1: `${C[ci].n} · Bulunduğun şehir`,
-        line2: `${(STATES[C[ci].st] || {}).sn || ""} · Gümrük %${Math.round(tax(ci) * 100)}`,
+        line1: `${disp} · ${stSn} · Bulunduğun şehir`,
+        line2: `${fresh.label} · Gümrük %${Math.round(tax(ci) * 100)}`,
       };
     }
     ensureStock();
@@ -2791,13 +2843,15 @@ const MapEng = createMapEngine({
       fromStock: S.stock[S.at] || [],
       seen: S.seen || {},
     });
-    const line1 = `${C[ci].n} · ${rt.secs} sn · %${Math.round(rt.risk * 100)} risk`;
-    let line2 = `${(STATES[C[ci].st] || {}).sn || ""} · Gümrük %${Math.round(tax(ci) * 100)}`;
+    const routeKind = rt.hasSea ? "Deniz+kara" : "Kara";
+    const line1 = `${disp} (${stSn}) · ${rt.secs} sn (${routeKind})`;
+    let profitTxt = `Gümrük %${Math.round(tax(ci) * 100)}`;
     if (arb.totalHoldProfit > 0) {
-      line2 = `Elindeki yükten +${fmt(arb.totalHoldProfit)} 🪙 kâr`;
+      profitTxt = `Yükten +${fmt(arb.totalHoldProfit)} 🪙`;
     } else if (arb.bestBuyLead) {
-      line2 = `Fırsat: ${G[arb.bestBuyLead.goodIdx][0]} (+${fmt(arb.bestBuyLead.totalProfit)} 🪙)`;
+      profitTxt = `Fırsat: ${G[arb.bestBuyLead.goodIdx][0]} (+${fmt(arb.bestBuyLead.totalProfit)} 🪙)`;
     }
+    const line2 = `${fresh.label} · ${profitTxt}`;
     return { line1, line2 };
   },
   getHoverRoadInfo: (a, b) => {
@@ -2835,7 +2889,8 @@ function cityEcon(i){
   const sec=Math.max(0,Math.min(100,Math.round(100-avg*220))),vol=Math.round((S.vol||{})[i]||0);
   const wsList=prof.workshopAffinities.map(k=>WS[k]?.e+WS[k]?.n.split(" ")[0]).join(", ");
   const evs=worldEvFor(i).map(e=>`<span class="tag">${e.title}</span>`).join(" ");
-  return `<div class="sh-econ"><b>Uzmanlık:</b> ${prof.specialtyLabel} • <b>Nüfus:</b> ~${prof.population.toLocaleString("tr-TR")}${prof.isEstimate?" <small>(tahmin)</small>":""}<br><b>Ana Üretim:</b> ${prof.primaryGoods.map(gn).join(" ")} • <small>İkincil:</small> ${prof.secondaryGoods.slice(0,2).map(gn).join(" ")}<br><b>İhtiyaç:</b> ${prof.consumptionNeeds.slice(0,3).map(gn).join(" ")}${prof.importDeps.length?` • <b>İthalat Bağımlılığı:</b> ${prof.importDeps.slice(0,2).map(gn).join(" ")}`:""}<br><b>Kapasite:</b> %${Math.round(prof.prodCap*100)} • <b>Hacim:</b> ${vol} • <b>Güvenlik:</b> %${sec}${wsList?`<br><b>Uygun Atölyeler:</b> ${wsList}`:""}${evs?`<div style="margin-top:4px">${evs}</div>`:""}</div>`;
+  const histNote=!prof.isEstimate&&HISTORICAL_POP[C[i].n]?.note?`<br><small class="mut">📜 ${HISTORICAL_POP[C[i].n].note}</small>`:"";
+  return `<div class="sh-econ"><b>Uzmanlık:</b> ${prof.specialtyLabel} • <b>Nüfus:</b> ~${prof.population.toLocaleString("tr-TR")}${prof.isEstimate?" <small>(tahmin)</small>":""}${histNote}<br><b>Ana Üretim:</b> ${prof.primaryGoods.map(gn).join(" ")} • <small>İkincil:</small> ${prof.secondaryGoods.slice(0,2).map(gn).join(" ")}<br><b>İhtiyaç:</b> ${prof.consumptionNeeds.slice(0,3).map(gn).join(" ")}${prof.importDeps.length?` • <b>İthalat Bağımlılığı:</b> ${prof.importDeps.slice(0,2).map(gn).join(" ")}`:""}<br><b>Kapasite:</b> %${Math.round(prof.prodCap*100)} • <b>Hacim:</b> ${vol} • <b>Güvenlik:</b> %${sec}${wsList?`<br><b>Uygun Atölyeler:</b> ${wsList}`:""}${evs?`<div style="margin-top:4px">${evs}</div>`:""}</div>`;
 }
 const MAP_MODES=[
   {v:-1,l:"Siyasi",i:"flag"},{v:-5,l:"Coğrafi",i:"layers"},{v:-3,l:"Ticari",i:"trend"},{v:-4,l:"Tehlike",i:"skull"},{v:-2,l:"Vergi",i:"tax"},{v:-6,l:"Ekonomi",i:"coin"},{v:-7,l:"İklim",i:"sun"}
@@ -2915,7 +2970,8 @@ const mapUI={
     const wars=activeWars();
     const pills=mapFull?[`<span class="mx-pill">${ssn().e} ${ssn().n} • ${yr()}</span>`]:[];
     if(wars.length)pills.push(`<span class="mx-pill war">${ic("swords")} ${wars.length} savaş</span>`);
-    if(S.fair&&S.fair.until>=day())pills.push(`<span class="mx-pill gold">✦ ${C[S.fair.c].n} panayırı</span>`);
+    if(S.fair&&S.fair.until>=day())pills.push(`<span class="mx-pill gold">✦ ${cityDisplayName(C[S.fair.c].n)} panayırı</span>`);
+    (S.worldEv||[]).filter(e=>e.untilDay>=day()).slice(0,2).forEach(e=>{const rem=Math.max(1,e.untilDay-day()+1);pills.push(`<span class="mx-pill${e.kind==="revival"||e.kind==="privilege"?" gold":" war"}" title="${String(e.desc||"").replace(/"/g,"&quot;")}">🌍 ${e.title} (${rem}g)</span>`);});
     const pe=$$("mxPills");if(pe)pe.innerHTML=pills.join("");
   },
   legendHtml(){
@@ -2975,9 +3031,10 @@ const mapUI={
     const c=C[i],st=STATES[c.st],cap=CAPS.has(c.n)||i===0;
     const here=i===S.at;
     const T=ctT(i);
-    const head=`<div class="sh-head"><div class="sh-title"><b>${c.n}</b>${stateBadgeHtml(c.st)}${cap?`<span class="tag cap">başkent</span>`:""}</div>
+    const fresh=seenFreshnessInfo(i);
+    const head=`<div class="sh-head"><div class="sh-title"><b>${cityDisplayName(c.n)}</b>${stateBadgeHtml(c.st)}${cap?`<span class="tag cap">başkent</span>`:""}<span class="sh-fresh ${fresh.cls}">${fresh.label}</span></div>
       <button class="sh-x" onclick="sel=null;mapUI.refresh()" aria-label="Kapat">${ic("close")}</button></div>`;
-    const sub=`<div class="sh-sub">${st.r?`${ic("user")} ${st.r} • `:""}${TAXS[c.st]?`${TAXS[c.st].n} %${Math.round(tax(i)*100)}`:""} • Refah ${lv(i)}/5${(S.ks[i]||0)?` • Han ${S.ks[i]}/3`:""}</div>`;
+    const sub=`<div class="sh-sub">${st.r?`${ic("user")} ${st.r} • `:""}${TAXS[c.st]?`${TAXS[c.st].n} %${Math.round(tax(i)*100)}`:""} • Refah ${lv(i)}/5${(S.ks[i]||0)?` • Han ${S.ks[i]}/3`:""}${isMuslimCity(i)?" • 🔒 Alkol yasak":""}</div>`;
     let trait="";
     if(T.length)trait=`<div class="sh-tags">${T.map(t=>`<span class="tag">${t.e} ${t.n}</span>`).join("")}</div>`;
     if(here){
@@ -2999,17 +3056,33 @@ const mapUI={
       fromStock:S.stock[S.at]||[],
       seen:S.seen||{},
     });
-    const hints=arb.sellLeads.slice(0,3).map(l=>`${G[l.goodIdx][0]} <b class="pos">+${l.unitProfit}</b>`);
-    const leadHtml=(!noTravel&&arb.bestBuyLead)?`<div class="sh-lead"><div><b>Fırsat:</b> ${arb.bestBuyLead.qty} ${G[arb.bestBuyLead.goodIdx][0]} yükle (+${fmt(arb.bestBuyLead.totalProfit)} 🪙)</div><button class="btn sm pri" onclick="buyAndGo(${i},${arb.bestBuyLead.goodIdx},${arb.bestBuyLead.qty})">Yükle &amp; Git</button></div>`:"";
+    const lossLeads=G.map((g,gi)=>{
+      const q=S.inv[gi]||0;
+      if(q<=0)return null;
+      if(isAlcohol(gi)&&isMuslimCity(i))return `${g[0]} (🔒 Yasak)`;
+      const sn=(S.seen||{})[`${i}-${gi}`];
+      if(!sn)return null;
+      const diff=Math.round(sn.p-(S.avg[gi]||0));
+      return diff<0?`${g[0]} (${diff} 🪙)`:null;
+    }).filter(Boolean);
+    const safeSellLeads=arb.sellLeads.filter(l=>!(isAlcohol(l.goodIdx)&&isMuslimCity(i)));
+    const safeHoldProfit=safeSellLeads.reduce((a,l)=>a+l.totalProfit,0);
+    const sellBlock=safeSellLeads.length
+      ?`<div class="sh-arb-block good"><div class="sh-arb-title"><span>📦 Elindeki Kârlı Satışlar</span><span class="pos">+${fmt(safeHoldProfit)} 🪙</span></div>${safeSellLeads.slice(0,3).map(l=>`${G[l.goodIdx][1]} ${G[l.goodIdx][0]} ×${l.qty} <b class="pos">+${l.unitProfit}/br</b>`).join(" · ")}</div>`
+      :(L()>0&&!fresh.known?`<div class="sh-arb-block">Elde ${L()} yük var ancak ${cityDisplayName(c.n)} fiyatları henüz bilinmiyor.</div>`:"");
+    const lossBlock=lossLeads.length?`<div class="sh-arb-block loss"><div class="sh-arb-title"><span>⚠️ Zarar / Kısıtlı Mallar</span></div>${lossLeads.slice(0,3).join(" · ")}</div>`:"";
+    const buyBlock=arb.bestBuyLead
+      ?`<div class="sh-lead"><div><b>🛒 Buradan Alıp Götür:</b> ${arb.bestBuyLead.qty} ${G[arb.bestBuyLead.goodIdx][0]} (${arb.bestBuyLead.unitBuy} → ${arb.bestBuyLead.targetSell} 🪙, <b class="pos">+${fmt(arb.bestBuyLead.totalProfit)} 🪙</b>)</div>${noTravel?`<button class="btn sm pri" disabled title="Sefer sürerken alım yapılamaz">Yükle &amp; Git</button>`:`<button class="btn sm pri" onclick="buyAndGo(${i},${arb.bestBuyLead.goodIdx},${arb.bestBuyLead.qty})">Yükle &amp; Git</button>`}</div>`
+      :(fresh.known?`<div class="sh-arb-block">Bu şehir için kârlı alış arbitrajı görünmüyor.</div>`:"");
+    const arbSection=`<div class="sh-arb">${sellBlock}${lossBlock}${buyBlock}</div>`;
     const stat=(l,v,cl)=>`<div class="sh-stat ${cl||""}"><small>${l}</small><b>${v}</b></div>`;
     return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}
       <div class="sh-stats">${stat("Süre",rt.secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Yol",rt.hasSea?"Deniz+kara":"Kara")}${stat("Durak",rt.path.length-2<=0?"doğrudan":(rt.path.length-2)+" şehir")}</div>
-      ${rt.path.length>2?`<div class="sh-route">${rt.path.map(k=>C[k].n).join(" → ")}</div>`:""}
+      ${rt.path.length>2?`<div class="sh-route">${rt.path.map(k=>cityDisplayName(C[k].n)).join(" → ")}</div>`:""}
       ${evs.length?`<div class="sh-note">${ic("scroll")} ${evs.join(" • ")}</div>`:""}
-      ${hints.length?`<div class="sh-note good">${ic("coin")} Kârlı satış (+${fmt(arb.totalHoldProfit)} 🪙): ${hints.join(", ")}</div>`:""}
-      ${leadHtml}
+      ${arbSection}
       <div class="sh-modes"><button class="seg${routeMode==="fast"?" on":""}" onclick="setRouteMode('fast')">${ic("hourglass")} Hızlı <small>${routeMode==="fast"?rt.secs:alt.secs} sn</small></button><button class="seg${routeMode==="safe"?" on":""}" onclick="setRouteMode('safe')">${ic("shield")} Güvenli <small>%${Math.round((routeMode==="safe"?rt:alt).risk*100)}</small></button></div>
-      <div class="sh-act">${noTravel?`<span class="sh-dis">Sefer sürüyor</span>`:`<button class="btn pri" onclick="go(${i})">${ic("route")} Sefere çık</button>`}<button class="btn" onclick="MapEng.flyTo(...XY(${i}),Math.max(mapZoom,3.2),420)">${ic("target")}</button></div></div>`;
+      <div class="sh-act">${noTravel?`<span class="sh-dis">Sefer sürüyor</span>`:`<button class="btn pri" onclick="go(${i})">${ic("route")} Sefere çık</button>`}<button class="btn" onclick="MapEng.flyTo(...XY(${i}),Math.max(mapZoom,3.2),420)" aria-label="Şehre odaklan" title="Şehre odaklan">${ic("target")}</button></div></div>`;
   }
 };
 
@@ -3074,12 +3147,12 @@ window.onMapSearch=function(val){
     const near=C.map((c,i)=>({c,i})).filter(x=>x.i!==S.at&&(CAPS.has(x.c.n)||MAJOR_HUBS.has(x.c.n))).slice(0,8);
     box.innerHTML=`<div class="mx-sr-h">Önemli şehirler</div>`+near.map(x=>searchRow(x)).join("");return;
   }
-  const m=C.map((c,i)=>({c,i})).filter(x=>x.c.n.toLocaleLowerCase("tr-TR").includes(q)).slice(0,10);
+  const m=C.map((c,i)=>({c,i})).filter(x=>cityDisplayName(x.c.n).toLocaleLowerCase("tr-TR").includes(q)).slice(0,10);
   box.innerHTML=m.length?m.map(searchRow).join(""):`<div class="mx-sr-h">Eşleşen şehir yok</div>`;
 };
 function searchRow({c,i}){
   const rt=i===S.at?null:findPath(S.at,i,true);
-  return `<button class="mx-sr" onclick="jumpToCity(${i})"><span><b>${c.n}</b> ${stateBadgeHtml(c.st)}</span><small>${rt?(rt.hasSea?"⛵ ":"🐪 ")+rt.secs+" sn":"Buradasın"}</small></button>`;
+  return `<button class="mx-sr" onclick="jumpToCity(${i})"><span><b>${cityDisplayName(c.n)}</b> ${stateBadgeHtml(c.st)}</span><small>${rt?(rt.hasSea?"⛵ ":"🐪 ")+rt.secs+" sn":"Buradasın"}</small></button>`;
 }
 
 /* her karede (harita çizim döngüsünden) hafif HUD güncellemesi */
@@ -3149,10 +3222,11 @@ function chromeSync(){
   const cap=totalCap(),cur_=C[S.at];
   const buffs=(S.rested?`<span class="buff">Dinç</span>`:"")+(sofraBonus(S.at)>0?`<span class="buff gold">Sofralı</span>`:"")+(isHaggledHere()?`<span class="buff">-%10 Alış</span>`:"");
   const ld=L(),pct=Math.min(100,ld/cap*100);
-  const rankTxt=nw()>=100000?"Baş Bezîrgân":RN[rl()];
+  const hudGrade=computeDynastyGrade({netWorth:nw(),profit:S.profit||0,trips:S.trips||0,seenCities:seenCities(),legacyPoints:S.leg||0,waqfCount:(S.vk||[]).length});
+  const rankTxt=`${hudGrade.tier} · ${hudGrade.title}`;
   document.getElementById("st").innerHTML=`
     <div class="hud-gold">${ic("coin")}<b>${fmt(S.gold)}</b></div>
-    <div class="hud-mid"><div class="hud-city">${S.trip?(S.trip.hasSea?ic("ship")+" Denizde":ic("caravan")+" Yolda"):`<b>${cur_.n}</b> ${stateBadgeHtml(cur_.st)}`}${buffs}</div>
+    <div class="hud-mid"><div class="hud-city">${S.trip?(S.trip.hasSea?ic("ship")+" Denizde":ic("caravan")+" Yolda"):`<b>${cityDisplayName(cur_.n)}</b> ${stateBadgeHtml(cur_.st)}`}${buffs}</div>
       <div class="hud-sub">${S.playerName?S.playerName+" • ":""}Sv ${lvl()} • ${rankTxt}</div></div>
     <div class="hud-load${pct>=100?" full":""}" title="Yük"><span>${ic("pack")} ${ld}/${cap}</span><div class="meter"><i style="width:${pct.toFixed(0)}%"></i></div></div>`;
   const rq=readyQuests();
@@ -3193,7 +3267,7 @@ function marketHtml(){
   const pInfo=calcMarketProfits();
   ensureStock();
 
-  let main=logHtml();
+  let main=logHtml()+worldEventsStripHtml();
   if(w)main+=`<p class="key news war">${ic("swords")} <b>${w.n}:</b> buğday, tuz, demir, deri ve koyun %25 pahalı.</p>`;
   main+=goalCardHtml();
   main+=hanCardHtml();
@@ -3220,24 +3294,30 @@ function marketHtml(){
   }
 
   const plan=getSmartPlan();
+  const freeCap=Math.max(0,cap-L());
+  const availBuyPrices=G.map((_,gi)=>((isAlcohol(gi)&&isMuslimCity(S.at))||(S.stock[S.at][gi]||0)<=0)?Infinity:pr(S.at,gi)).filter(Number.isFinite);
+  const minBuyP=availBuyPrices.length?Math.min(...availBuyPrices):Infinity;
+  const planReason=freeCap<=0?"Kargo kapasitesi dolu (yük boşalt veya kapasite artır).":(!availBuyPrices.length?"Bu pazarda alınabilecek stok kalmadı.":(S.gold<minBuyP?`Altın (${fmt(S.gold)} 🪙) stoktaki en ucuz ürünü (${fmt(minBuyP)} 🪙) almaya yetmiyor.`:"Bu şehirde kârlı arbitraj fırsatı bulunamadı."));
   const haggleUsed=S.haggleDay===day()&&S.haggleAt===S.at;
   const haggleStatus=haggleUsed?(S.haggleWin?"Bugün %10 indirim aktif":"Bugün pazarlık denendi"):"Günde 1 kez %10 alış indirimi dene";
 
   main+=`<div class="mkt-quick-strip" aria-label="Hızlı tüccar araçları">
-    <button class="btn sm pri"${plan?"":" disabled"} onclick="smartBuyBest()">${ic("trend")} Akıllı Yük Al</button>
-    <button class="btn sm gold"${haggleUsed?" disabled":""} onclick="haggleMarket()">${ic("sale")} ${haggleUsed?(S.haggleWin?"-%10 Aktif":"Pazarlık Bitti"):"Pazarlık Et"}</button>
+    <button class="btn sm pri"${plan?"":` disabled title="${planReason.replace(/"/g,"&quot;")}"`} onclick="smartBuyBest()">${ic("trend")} Planı Uygula</button>
+    <button class="btn sm gold"${haggleUsed?` disabled title="Bugün pazarlık hakkı kullanıldı"`:""} onclick="haggleMarket()">${ic("sale")} ${haggleUsed?(S.haggleWin?"-%10 Aktif":"Pazarlık Bitti"):"Pazarlık Et"}</button>
     ${plan?`<button class="btn sm" onclick="buyAndGo(${plan.targetCityIdx},${plan.goodIdx},${plan.qty})">Al &amp; Git</button>`:""}
   </div>`;
 
-  // şehir üretim kapasitesi ve uzmanlık şeridi
+  // şehir üretim kapasitesi, tarihsel profil ve duran atölye uyarısı
+  const _prof=cityProfile(S.at);
+  const _stalledWs=(S.ws||[]).filter(w=>w.c===S.at&&WS[w.k]?.in&&(w.in||0)<0.1).length;
   const _specs=G.map((g,i)=>({i,m:curCity.m[i]||1})).filter(x=>x.m<=0.85&&!(isAlcohol(x.i)&&isMuslimCity(S.at))).sort((a,b)=>a.m-b.m).slice(0,3).map(x=>G[x.i][1]+" "+G[x.i][0]);
   const _needs=G.map((g,i)=>({i,m:curCity.m[i]||1})).filter(x=>x.m>=1.18&&!(isAlcohol(x.i)&&isMuslimCity(S.at))).sort((a,b)=>b.m-a.m).slice(0,2).map(x=>G[x.i][0]);
-  main+=`<div class="key" style="margin:4px 0 6px;font-size:12px">🏭 <b>Üretim Kapasitesi:</b> %${Math.round(cityProdCap(S.at)*100)}${_specs.length?` • <b>Uzmanlık:</b> ${_specs.join(", ")}`:""}${_needs.length?` • <b>İhtiyaç:</b> ${_needs.join(", ")}`:""}</div>`;
+  main+=`<div class="key" style="margin:4px 0 6px;font-size:12px">🏭 <b>Kapasite:</b> %${Math.round(cityProdCap(S.at)*100)}${!_prof.isEstimate?` • <b>Tarihsel:</b> ${_prof.specialtyLabel}`:""}${_specs.length?` • <b>Uzmanlık:</b> ${_specs.join(", ")}`:""}${_needs.length?` • <b>İhtiyaç:</b> ${_needs.join(", ")}`:""}${isMuslimCity(S.at)?" • 🔒 <b>Alkol yasak</b>":""}${_stalledWs?` • <span class="neg">⚠️ ${_stalledWs} atölye hammadde bekliyor</span>`:""}</div>`;
   // arama + sıralama + süzgeçler
   main+=`<div class="mkt-tools"><label class="search">${ic("search")}<input id="mktSearchInp" type="search" placeholder="Mal ara (ipek, baharat, tuz…)" value="${mktQuery.replace(/"/g,"&quot;")}" oninput="mktQuery=this.value;render()" aria-label="Pazarda mal ara"></label>
     <select aria-label="Sıralama" onchange="mktSort=this.value;render()"><option value="def"${mktSort==="def"?" selected":""}>Varsayılan</option><option value="cheap"${mktSort==="cheap"?" selected":""}>En ucuz</option><option value="profit"${mktSort==="profit"?" selected":""}>En kârlı satış</option><option value="high"${mktSort==="high"?" selected":""}>En pahalı</option><option value="route"${mktSort==="route"?" selected":""}>En kârlı rota</option></select></div>
-    <div class="filter-bar">${[["all","Tümü"],["inv","Elimdekiler ("+L()+")"],["profit","Kârlı ("+pInfo.totalQty+")"],["cheap","Ucuz"],["high","Pahalı"],["rare","Nadir ("+G.filter(x=>x[3]).length+")"]].map(([k,l])=>`<button class="${mktFilter===k?"on":""}" onclick="mktFilter='${k}';render()">${l}</button>`).join("")}</div>`;
-  if(!simple)main+=`<div class="filter-bar sub">${G_CATS.map(ct=>`<button class="${mktCat===ct.id?"on":""}" onclick="mktCat='${ct.id}';render()">${ct.e} ${ct.n}</button>`).join("")}</div>`;
+    <div class="filter-bar">${[["all","Tümü"],["inv","Elimdekiler ("+L()+")"],["profit","Kârlı ("+pInfo.totalQty+")"],["cheap","Ucuz"],["high","Pahalı"],["rare","Nadir ("+G.filter(x=>x[3]).length+")"]].map(([k,l])=>`<button class="${mktFilter===k?"on":""}" onclick="mktFilter='${k}';render()">${l}</button>`).join("")}<button class="${mktInStock?"on":""}" onclick="mktInStock=!mktInStock;render()">Stokta Var</button></div>`;
+  main+=`<div class="filter-bar sub">${G_CATS.map(ct=>`<button class="${mktCat===ct.id?"on":""}" onclick="mktCat='${ct.id}';render()">${ct.e} ${ct.n}</button>`).join("")}</div>`;
 
   // mal listesi
   const _q=mktQuery.trim().toLocaleLowerCase("tr-TR");
@@ -3257,33 +3337,44 @@ function marketHtml(){
     if(mktFilter==="profit"&&!(S.inv[i]>0&&sellP>S.avg[i]))return;
     if(mktFilter==="rare"&&!g[3])return;
     if(mktFilter==="inv"&&!S.inv[i])return;
+    if(mktInStock&&S.stock[S.at][i]<=0)return;
     if(mktCat!=="all"){const gc=gCatObj(i);if(!gc||gc.id!==mktCat)return}
     if(_q&&!g[0].toLocaleLowerCase("tr-TR").includes(_q))return;
     shown++;
     const stQty=S.stock[S.at][i],buyP=pr(S.at,i),pct=Math.round((r-1)*100);
+    const alcBanned=isAlcohol(i)&&isMuslimCity(S.at);
     const diff=S.inv[i]?Math.round(sellP-S.avg[i]):0;
-    const canBuy=S.gold>=buyP&&L()<cap&&stQty>0;
+    const maxBuy=alcBanned?0:Math.max(0,Math.min(stQty,cap-L(),Math.floor(S.gold/Math.max(1,buyP))));
+    const canBuy=maxBuy>=1;
+    const disBuyWhy=alcBanned?"Müslüman şehirlerde alkol ticareti yasaktır":(stQty<=0?"Bu pazarda stok tükendi":(L()>=cap?"Kargo kapasitesi dolu":"Altın yetersiz"));
     const bd=[];
     if(Math.abs(pct)>=8)bd.push(`<span class="tag ${pct<0?"lo":"hi"}">${pct>0?"+":""}${pct}%</span>`);
     if(g[3])bd.push(`<span class="tag rare">Nadir</span>`);
-    if(isAlcohol(i)&&isMuslimCity(S.at))bd.push(`<span class="tag bad">🚫 Yasak</span>`);
+    if(alcBanned)bd.push(`<span class="tag bad" title="Müslüman şehirlerde alkol ticareti yasaktır">🔒 Yasak</span>`);
     if(ordSet.has(i))bd.push(`<span class="tag">📜 Sipariş</span>`);
     if(wkG===i)bd.push(`<span class="tag">🚩 Sefer</span>`);
-    const maxBuy=Math.max(0,Math.min(stQty,cap-L(),Math.floor(S.gold/Math.max(1,buyP))));
     rows+=`<div class="gd ${c}${S.inv[i]?" own":""}"><div class="gd-ico" aria-hidden="true">${g[1]}</div>
       <div class="gd-main"><div class="gd-name"><b>${g[0]}</b>${bd.join("")}</div></div>
-      <div class="gd-sub">Stok ${stQty} • Talep: <b>${isAlcohol(i)&&isMuslimCity(S.at)?"Yok":demandLabel(r)}</b> • ${goodWeight(i)} kg${isPerishable(i)?" • ⏳":""}${S.inv[i]?` • Elde <b>${S.inv[i]}</b> (${diff>=0?"+":""}${diff})`:""}</div>
+      <div class="gd-sub">Stok ${stQty} • Talep: <b>${alcBanned?"Yok (Yasak)":demandLabel(r)}</b> • ${goodWeight(i)} kg${isPerishable(i)?" • ⏳":""}${S.inv[i]?` • Elde <b>${S.inv[i]}</b> (${diff>=0?"+":""}${diff})`:""}</div>
       <div class="gd-px"><div><small>AL</small><b>${buyP}</b></div><div class="s"><small>SAT</small><b>${sellP}</b>${sparkSvg(S.at,i)}</div></div>
-      <div class="gd-act"><button class="btn sm pri"${canBuy?"":" disabled"} onclick="buy(${i},1)" aria-label="${g[0]} al">Al</button><button class="btn sm ghost"${maxBuy>0?"":" disabled"} onclick="buy(${i},${Math.max(1,maxBuy)})" title="Alınabilecek tümünü al">Tümü</button>${S.inv[i]>0?`<button class="btn sm"${isAlcohol(i)&&isMuslimCity(S.at)?` disabled title="Müslüman ülkelerde yasak"`:""} onclick="sell(${i},1)" aria-label="${g[0]} sat">Sat</button>`:""}<button class="btn sm ghost" onclick="openQty(${i},${maxBuy})" aria-label="Miktar seç">${ic("filter")}</button></div></div>`;
+      <div class="gd-act"><button class="btn sm pri"${canBuy?"":` disabled title="${disBuyWhy}"`} onclick="buy(${i},1)" aria-label="${g[0]} 1 adet al">+1</button><button class="btn sm ghost"${maxBuy>=5?"":` disabled title="${maxBuy>0?"En fazla "+maxBuy+" adet alınabilir":disBuyWhy}"`} onclick="buy(${i},5)" aria-label="${g[0]} 5 adet al">+5</button><button class="btn sm ghost"${maxBuy>0?` title="Alınabilecek en fazla miktarı al"`:` disabled title="${disBuyWhy}"`} onclick="buy(${i},${Math.max(1,maxBuy)})">Maks</button>${S.inv[i]>0?`<button class="btn sm"${alcBanned?` disabled title="Müslüman şehirlerde alkol satışı yasaktır"`:""} onclick="sell(${i},1)" aria-label="${g[0]} 1 adet sat">Sat</button><button class="btn sm gold"${alcBanned?` disabled title="Müslüman şehirlerde alkol satışı yasaktır"`:` title="Elimdeki tüm ${g[0]} stoğunu sat"`} onclick="sell(${i},-1)">Tümünü Sat</button>`:""}<button class="btn sm ghost" onclick="openQty(${i},${maxBuy})" aria-label="Miktar seç" title="Özel miktar seç">${ic("filter")}</button></div></div>`;
   });
   main+=`<div class="gd-list">${rows||`<p class="key">Bu süzgece uyan mal bulunamadı.</p>`}</div>`;
 
   // Sağ sütun (Masaüstü çalışma alanı & mobil alt araçlar)
-  let side=`<div class="card tq-b"><h4><span>🧭 Tüccar Masası</span><small>${curCity.n}</small></h4>
-    <div class="qdesc">${plan?`Öneri: <b>${plan.qty} ${G[plan.goodIdx][0]}</b> al → <b>${C[plan.targetCityIdx].n}</b> (+${fmt(plan.estProfit)} 🪙)`:`Pazarlık: ${haggleStatus}`}</div>
+  const planBody=plan
+    ?`<div class="qdesc"><b>${G[plan.goodIdx][1]} ${G[plan.goodIdx][0]} ×${plan.qty}</b> → <b>${cityDisplayName(C[plan.targetCityIdx].n)}</b></div>
+      <div class="smart-plan-grid">
+        <div class="smart-plan-cell"><small>Maliyet</small><b>${fmt(plan.totalCost)} 🪙</b></div>
+        <div class="smart-plan-cell"><small>Birim Al/Sat</small><b>${plan.unitBuy}→${plan.unitSell}</b></div>
+        <div class="smart-plan-cell pos"><small>Tahmini Kâr</small><b>+${fmt(plan.estProfit)} 🪙</b></div>
+      </div>`
+    :`<div class="smart-plan-empty">${planReason}</div><div class="qdesc">Pazarlık: ${haggleStatus}</div>`;
+  let side=`<div class="card tq-b"><h4><span>🧭 Akıllı Kargo Planı</span><small>${cityDisplayName(curCity.n)}</small></h4>
+    ${planBody}
     <div class="bt">
-      <button class="btn sm pri"${plan?"":" disabled"} onclick="smartBuyBest()">${ic("trend")} Akıllı Yük Al</button>
-      <button class="btn sm gold"${haggleUsed?" disabled":""} onclick="haggleMarket()">${ic("sale")} ${haggleUsed?(S.haggleWin?"-%10 Aktif":"Pazarlık Bitti"):"Pazarlık Et"}</button>
+      <button class="btn sm pri"${plan?"":` disabled title="${planReason.replace(/"/g,"&quot;")}"`} onclick="smartBuyBest()">${ic("trend")} Planı Uygula / Yükle</button>
+      <button class="btn sm gold"${haggleUsed?` disabled title="Bugün pazarlık hakkı kullanıldı"`:""} onclick="haggleMarket()">${ic("sale")} ${haggleUsed?(S.haggleWin?"-%10 Aktif":"Pazarlık Bitti"):"Pazarlık Et"}</button>
       ${plan?`<button class="btn sm" onclick="buyAndGo(${plan.targetCityIdx},${plan.goodIdx},${plan.qty})">Al &amp; Git</button>`:""}
     </div></div>`;
 
@@ -3294,15 +3385,22 @@ function marketHtml(){
     localSellPrices:G.map((_,gi)=>sp(S.at,gi)),
     cityCount:C.length,
     seen:S.seen||{},
+    alc:G.map((_,gi)=>isAlcohol(gi)),
+    mus:C.map((_,ci)=>isMuslimCity(ci)),
   });
-  if(manifest.length){
-    side+=`<div class="card"><h4><span>📦 Kargo Manifestosu</span><small>${L()}/${cap} yük</small></h4>`+
-      manifest.slice(0,5).map(m=>{
-        const dest=m.bestCityIdx!==null?C[m.bestCityIdx].n:curCity.n;
+  side+=`<div class="card"><h4><span>📦 Kargo Manifestosu</span><small class="tabnum">${L()}/${cap} yük</small></h4>`+
+    (manifest.length
+      ?manifest.slice(0,6).map(m=>{
+        const isHereBest=m.bestCityIdx===null;
+        const dest=isHereBest?cityDisplayName(curCity.n):cityDisplayName(C[m.bestCityIdx].n);
         const gain=m.bestUnitGain*m.qty;
-        return `<div class="manifest-row"><div><b>${G[m.goodIdx][1]} ${G[m.goodIdx][0]} ×${m.qty}</b><small>Maliyet ${m.avgCost} → ${dest} (${m.bestSell} 🪙)</small></div><div class="manifest-act"><span class="${gain>=0?"pos":"neg"}">${gain>=0?"+":""}${fmt(gain)}</span>${m.bestCityIdx!==null?`<button class="btn sm ghost" onclick="tellalGo(${m.bestCityIdx})" aria-label="Haritada gör">${ic("map")}</button>`:""}</div></div>`;
-      }).join("")+`</div>`;
-  }
+        const alcBanHere=isAlcohol(m.goodIdx)&&isMuslimCity(S.at);
+        const hereBadge=isHereBest
+          ?(m.localDiff>0?`<span class="tag good">Burada Sat</span>`:(m.localDiff<0?`<span class="tag bad">Zararlı</span>`:`<span class="tag muted">Başabaş</span>`))
+          :`<span class="tag">${dest}</span>`;
+        return `<div class="manifest-row"><div><b>${G[m.goodIdx][1]} ${G[m.goodIdx][0]} ×${m.qty}</b> ${hereBadge}<small>Ort. ${m.avgCost} 🪙 • Yerel ${m.localSell} 🪙${!isHereBest?` • En iyi ${m.bestSell} 🪙`:""}</small></div><div class="manifest-act"><span class="${gain>=0?"pos":"neg"}">${gain>=0?"+":""}${fmt(gain)}</span>${isHereBest?(!alcBanHere?`<button class="btn sm pri" onclick="sell(${m.goodIdx},-1)">Sat</button>`:""):`<button class="btn sm ghost" onclick="tellalGo(${m.bestCityIdx})" aria-label="Haritada gör" title="${dest} haritada gör">${ic("map")}</button>`}</div></div>`;
+      }).join("")
+      :`<div class="manifest-empty">Kervan ambarı boş. Pazardan kârlı yük alarak başlayabilirsin.</div>`)+`</div>`;
 
   side+=`<button class="btn block ghost kc-btn" aria-expanded="${!!kcOpen}" onclick="kcOpen=kcOpen?0:1;render()">${ic("target")} Kâr Hesaplayıcı <span>${kcOpen?"▲":"▼"}</span></button>`+(kcOpen?kcHtml():"");
 
@@ -3497,6 +3595,7 @@ function bindWindowGlobals() {
     mapCenter: [() => mapCenter, (v) => { mapCenter = v; }],
     mktCat: [() => mktCat, (v) => { mktCat = v; }],
     mktFilter: [() => mktFilter, (v) => { mktFilter = v; }],
+    mktInStock: [() => mktInStock, (v) => { mktInStock = v; }],
     mktInfoOpen: [() => mktInfoOpen, (v) => { mktInfoOpen = v; }],
     mktQuery: [() => mktQuery, (v) => { mktQuery = v; }],
     mktSort: [() => mktSort, (v) => { mktSort = v; }],
@@ -3614,6 +3713,7 @@ try{
       if (qtyGood >= 0) { closeQty(); return; }
       if (mapSearchOpen) { toggleMapSearch(false); return; }
       if (mapLegend) { toggleLegend(); return; }
+      if (tab === "t" && (sel !== null || selRoad !== null)) { sel = null; selRoad = null; mapUI.refresh(); return; }
       if (S.tut && !dynastySummary) { togglePause(); return; }
     }
     if (inInput) return;
