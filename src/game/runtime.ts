@@ -58,6 +58,8 @@ import { createMarketSimulation } from "./marketSimulation.ts";
 import { createDayProgression } from "./dayProgression.ts";
 import { createMarketView } from "./marketView.ts";
 import { createScreenViews } from "./screenViews.ts";
+import { createCaravanView } from "./caravanView.ts";
+import { createGuildViews } from "./guildViews.ts";
 import { ENC_LAND, ENC_SEA, ENG, ENS } from "./loreData.ts";
 import { advanceFixedSteps } from "./simulationClock.ts";
 import { G_META, ALCOHOL_SET, MUSLIM_ST, isAlcohol, isMuslimCity, goodWeight, isPerishable } from "./goods.ts";
@@ -923,6 +925,8 @@ function showHist(c,g){
 }
 const rec=()=>recAt(S.at);
 
+function loncaTab(){return guildViews.loncaTab()}
+
 function rumor(){
   if(S.rm&&S.rm.d<=day()){if(Math.random()<.7)S.ev.push({c:S.rm.c,g:S.rm.g,m:S.rm.up?1.4:.7,until:day()+2+rnd(3)});S.rm=null}
   if(!S.rm&&Math.random()<.5)S.rm={c:rnd(C.length),g:rnd(G.length),up:Math.random()<.5,d:day()+1};
@@ -933,28 +937,6 @@ function take(g,n,r){S.inv[g]-=n;if(!S.inv[g])S.avg[g]=0;S.gold+=r}
 function fill(i){const o=S.od.l[i];if(o.done||S.inv[o.g]<o.n)setLog("Yeterli malın yok.","warn");else{take(o.g,o.n,o.r);o.done=1;S.rep=(S.rep||0)+3;beep(680,.15);setLog("Sipariş teslim edildi: +"+o.r+" altın.","good")}save();render()}
 function wkDo(){const w=S.wk;if(S.trip||S.at!==w.c||S.inv[w.g]<w.n)setLog("Malı al ve "+C[w.c].n+" pazarına var.","warn");else{take(w.g,w.n,w.r);w.done=1;S.rep=(S.rep||0)+8;beep(720,.2);setLog("Haftalık sefer tamam: +"+w.r+" altın.","good")}save();render()}
 
-function loncaTab(){
-  let h=qHtml()+`<h3>Tüccar Loncası Kontratları</h3><p class="key">Lonca kontratlarını tamamladıkça kalıcı ticaret avantajları kazanırsın.</p>`;
-  GUILD_Q.forEach(q=>{
-    const done=hasPerk(q.id),cur=Math.min(q.goal,gqVal(q)),pct=Math.round(cur/q.goal*100);
-    h+=`<div class="card ${done?"tq-b":(cur>=q.goal?"gold-b":"")}">
-      <h4><span>${done?"✅":"⚖️"} ${q.t}</span><small>${cur}/${q.goal}</small></h4>
-      <div class="qdesc">${q.d}<br><b>Ödül:</b> ${q.rGold} altın, +${q.rRep} itibar, <b>${q.perk}</b></div>
-      <div class="pb sm"><i style="width:${pct}%"></i></div>
-      ${done?"":(cur>=q.goal?`<button style="width:100%;margin-top:8px;background:var(--gold);color:#fff;border-color:var(--gold);font-weight:700" onclick="claimQuest('${q.id}')">Ödülü Al (+${q.rGold} 🪙)</button>`:"")}
-    </div>`;
-  });
-  const w=S.wk;
-  if(w){
-    h+=`<h3>Haftalık Lonca Seferi</h3><div class="card ${w.done?"tq-b":"gold-b"}"><h4><span>🚩 ${C[w.c].n} Seferi</span><small>${w.done?"Tamamlandı ✓":`Ödül ${w.r} 🪙`}</small></h4><div class="qdesc">${C[w.c].n} pazarına ${w.n} adet ${G[w.g][1]} ${G[w.g][0]} teslim et. Elinde: ${S.inv[w.g]}</div>${!w.done&&S.at===w.c&&!S.trip?`<button style="width:100%" onclick="wkDo()">Seferi Teslim Et</button>`:""}</div>`;
-  }
-  const o=S.od;
-  if(o){
-    h+=`<h3>Günlük Lonca Siparişleri</h3><p class="key">Siparişler ${Math.max(0,5-(day()-o.d))} gün sonra yenilenir.</p>`;
-    h+=o.l.map((x,i)=>`<div class="row"><div class="nm">${G[x.g][1]} <b>${x.n} ${G[x.g][0]}</b><small>Ödül ${x.r} altın, elinde ${S.inv[x.g]}</small></div>${x.done?`<span class="px">Teslim edildi</span>`:`<button onclick="fill(${i})">Teslim et</button>`}</div>`).join("");
-  }
-  return h;
-}
 
 const localKey=t=>t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
 function loginBonus(){const t=new Date(),k=localKey(t);if(S.lg===k)return;const y=localKey(new Date(t-864e5));S.stk=S.lg===y?Math.min(7,(S.stk||0)+1):1;S.lg=k;const g=100+50*S.stk;S.gold+=g;S.log="Günlük hediye: "+g+" altın, "+S.stk+". gün üst üste.";save()}
@@ -1047,18 +1029,8 @@ function hire(y){const T=TY[y];
   else{S.gold-=T.pr;const c={y,a:hA,b:hB,at:hA,to:0,start:0,end:0,path:[hA],cargo:[-1,0],cost:0,earned:0,runs:0,paused:0};plan(c,Date.now());S.cv.push(c);setLog(T.n+" kervanı yola çıktı.","good");beep(520,.1)}
   save();render();
 }
-function cvTab(){
-  const sw=`<div class="filter-bar" style="margin-bottom:8px"><button class="${cvSub==="land"?"on":""}" onclick="setCvSub('land')">🐪 Kara Kervanları (${(S.cv||[]).length}/6)</button><button class="${cvSub==="sea"?"on":""}" onclick="setCvSub('sea')">⛵ Deniz Filosu &amp; Tersane (${(S.fleet||[]).length}/${FLEET_MAX})</button></div>`;
-  if(cvSub==="sea")return sw+fleetTab();
-  const res=S.cvRes||0;
-  let h=`<p class="key">Kervanlar kara ve deniz ağını takip ederek kendiliğinden ticaret yapar. Kasa koruması Ayarlar'dan da değiştirilebilir.</p>`;
-  h+=`${S.cv.length>1?`<div class="row"><div class="nm"><b>Toplu Kervan Kontrolü</b><small>${S.cv.filter(c=>!c.paused).length}/${S.cv.length} kervan aktif</small></div><button onclick="cvToggleAll()">${S.cv.some(c=>!c.paused)?"⏸️ Tümünü Duraklat":"▶️ Tümünü Başlat"}</button></div>`:""}
-  <div class="row"><div class="nm"><b>Kasa koruması</b><small>Kervanlar kasada en az ${res} altın bırakır</small></div><div class="px"><select aria-label="Kasa koruması" onchange="setCvRes(this.value)">${[0,500,1000,2000,3500].map(v=>`<option value="${v}"${v===res?" selected":""}>${v} altın</option>`).join("")}</select></div></div>`;
-  S.cv.forEach((c,i)=>{const T=TY[c.y]||TY[0],[g,n]=c.cargo;
-    h+=`<div class="row"><div class="nm">${T.e} ${ren===i?`<input class="cv-nm" maxlength="22" value="${escapeHtml(c.name||"")}" placeholder="${T.n}" onchange="cvName(${i},this.value)" onblur="cvName(${i},this.value)" aria-label="Kervan adı">`:`<b>${escapeHtml(c.name||T.n)}</b><button class="cv-ed" onclick="ren=${i};render()" aria-label="Adlandır">✎</button><button class="cv-ed" onclick="cvShow(${i})" aria-label="Haritada göster">📍</button>`} ${C[c.a].n} – ${C[c.b].n}<small>${c.paused?"Beklemede":(n?n+" "+G[g][0]+" taşıyor":"boş gidiyor")+", varış: "+C[c.to].n+", kalan <span data-end=\""+escapeHtml(c.end)+"\"></span>"}</small></div><div class="px"><span>Kazanç</span><span>${Math.round(c.earned)}</span><small style="font-size:11px;color:var(--mut)">${c.runs>0?("Ort. "+Math.round(c.earned/c.runs)+"/sefer"):"İlk sefer"}</small></div><div class="bt cvb"><button onclick="cvStrat(${i})">Strateji: ${["Dengeli","Nadir/Emtia","Güvenli"][c.strat||0]}</button>${c.upCap?"":`<button onclick="cvUp(${i},'cap')">+5 Yük (600)</button>`}${c.upEsc?"":`<button onclick="cvUp(${i},'esc')">🛡️ Eskort (800)</button>`}<button onclick="cvToggle(${i})">${c.paused?"Devam et":"Duraklat"}</button><button onclick="cvSell(${i})">Sat (+${Math.round(T.pr*.5)})</button></div></div>`});
-  h+=`<div class="row"><div class="nm">Yeni kervan<small>Hattı seç (${S.cv.length}/6)</small></div><div class="px"><select aria-label="Başlangıç" onchange="hA=+this.value">${opts(hA)}</select> <select aria-label="Varış" onchange="hB=+this.value">${opts(hB)}</select></div><div class="bt">${TY.map((t,i)=>`<button onclick="hire(${i})">${t.e} ${t.n} ${t.pr}</button>`).join("")}</div></div>`;
-  return sw+h;
-}
+const caravanView=createCaravanView(()=>({cvSub,S,FLEET_MAX,fleetTab,TY,ren,escapeHtml,C,G,render,opts,hA,hB}));
+function cvTab(){return caravanView()}
 
 const warAt=c=>WARS.find(w=>{const y=yr();return y>=w.y1&&y<=w.y2&&(C[c].st===w.a||C[c].st===w.b)});
 const WARG=["Buğday","Tuz","Demir","Deri","Koyun"];
@@ -1641,11 +1613,9 @@ function qClaim(w,i){
   if(!Q.all&&Q.l.every(x=>x.c)){Q.all=1;const b=w?1500:300;S.gold+=b;m+=" Tüm "+(w?"haftalık":"günlük")+" görevler bitti, bonus +"+b+" altın!"}
   setLog(m,"good");beep(700,.15);save();render();
 }
-function qHtml(){
-  if(!S.dq||!S.wq)qCheck();
-  const sec=(t,Q,w,nt)=>`<h3>${t}</h3><p class="key">${nt}</p>`+Q.l.map((q,i)=>{const p=qProg(q),ok=p>=q.n,f=v=>v.toLocaleString("tr-TR");return `<div class="row ach${q.c?" lock":""}"><div class="nm"><b>${q.x.replace("{n}",f(q.n))}</b><small>${f(p)}/${f(q.n)} • ödül ${q.r} altın</small></div>${q.c?`<span class="px">✓</span>`:ok?`<button onclick="qClaim(${w},${i})">Al</button>`:`<span class="px">%${Math.round(p/q.n*100)}</span>`}</div>`}).join("");
-  return sec("Günlük Görevler",S.dq,0,"Her gün yenilenir. Üçünü de bitirirsen +300 altın bonus.")+sec("Haftalık Görevler",S.wq,1,"Her hafta (Pazartesi) yenilenir. Üçünü de bitirirsen +1500 altın bonus.");
-}
+
+const guildViews=createGuildViews(()=>({S,qCheck,qProg,qHtml,GUILD_Q,hasPerk,gqVal,C,G,day}));
+function qHtml(){return guildViews.qHtml()}
 const TRAITS={
   pazar:{e:"🏛️",n:"Büyük Pazar",d:"Satışlarda +%3 fiyat",sp:.03},
   liman:{e:"⚓",n:"Liman",d:"Gümrük −%1",tx:-.01},
