@@ -547,8 +547,9 @@ body[data-tab="t"]{max-width:none;box-shadow:none}
   }
 }
 
-.atlas-desk{position:relative;width:100%;height:100%;overflow:hidden}
-.atlas-map-host{position:absolute;inset:0;width:100%;height:100%}
+.atlas-desk{position:relative;flex:1;min-height:0;width:100%;height:100%;overflow:hidden}
+.atlas-map-host{position:absolute;inset:0;width:100%;height:100%;display:flex;flex-direction:column}
+.atlas-map-host>.mapx{height:100%}
 .atlas-drawer{
   position:absolute;top:12px;left:12px;bottom:12px;
   width:min(760px,calc(100vw - 24px));z-index:16;
