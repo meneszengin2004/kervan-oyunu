@@ -3375,7 +3375,8 @@ function marketHtml(){
       <div class="gd-px"><div><small>AL</small><b>${buyP}</b></div><div class="s"><small>SAT</small><b>${sellP}</b>${sparkSvg(S.at,i)}</div></div>
       <div class="gd-act"><button class="btn sm pri"${canBuy?"":` disabled title="${disBuyWhy}"`} onclick="buy(${i},1)" aria-label="${g[0]} 1 adet al">+1</button><button class="btn sm ghost"${maxBuy>=5?"":` disabled title="${maxBuy>0?"En fazla "+maxBuy+" adet alınabilir":disBuyWhy}"`} onclick="buy(${i},5)" aria-label="${g[0]} 5 adet al">+5</button><button class="btn sm ghost"${maxBuy>0?` title="Alınabilecek en fazla miktarı al"`:` disabled title="${disBuyWhy}"`} onclick="buy(${i},${Math.max(1,maxBuy)})">Maks</button>${S.inv[i]>0?`<button class="btn sm"${alcBanned?` disabled title="Müslüman şehirlerde alkol satışı yasaktır"`:""} onclick="sell(${i},1)" aria-label="${g[0]} 1 adet sat">Sat</button><button class="btn sm gold"${alcBanned?` disabled title="Müslüman şehirlerde alkol satışı yasaktır"`:` title="Elimdeki tüm ${g[0]} stoğunu sat"`} onclick="sell(${i},-1)">Tümünü Sat</button>`:""}<button class="btn sm ghost" onclick="openQty(${i},${maxBuy})" aria-label="Miktar seç" title="Özel miktar seç">${ic("filter")}</button></div></div>`;
   });
-  main+=`<div class="gd-list">${rows||`<p class="key">Bu süzgece uyan mal bulunamadı.</p>`}</div>`;
+  const ledgerHead=rows?`<div class="gd-head" aria-hidden="true"><span>Emtia</span><span>Al / Sat</span><span>İşlemler</span></div>`:"";
+  main+=`<div class="gd-list">${ledgerHead}${rows||`<p class="key">Bu süzgece uyan mal bulunamadı.</p>`}</div>`;
 
   // Sağ sütun (Masaüstü çalışma alanı & mobil alt araçlar)
   const planBody=plan
@@ -3546,13 +3547,39 @@ function render(){
     if(!S.trip)rec();
     chromeSync();
     const app=document.getElementById("app");
-    if(tab==="t"){
-      app.classList.add("map-mode");_lastApp="";
-      mapUI.show(app);
+    const isAtlasDesk=window.innerWidth>=900&&window.innerHeight>=560;
+    if(isAtlasDesk){
+      let mapHost=document.getElementById("atlasMapHost");
+      let drawer=document.getElementById("atlasDrawer");
+      if(!mapHost||!drawer){
+        app.innerHTML=`<div id="atlasMapHost" class="atlas-map-host"></div><aside id="atlasDrawer" class="atlas-drawer" aria-label="Çalışma paneli"></aside>`;
+        mapHost=document.getElementById("atlasMapHost");
+        drawer=document.getElementById("atlasDrawer");
+        _lastApp="";
+      }
+      app.classList.add("map-mode","atlas-desk");
+      mapUI.show(mapHost);
+      if(tab==="t"){
+        drawer.classList.remove("open");
+        drawer.setAttribute("aria-hidden","true");
+      }else{
+        if(mapFull)setFull(false);
+        drawer.classList.add("open");
+        drawer.removeAttribute("aria-hidden");
+        const tabNames={m:"Piyasa ve Ticaret",k:"Kervan Yönetimi",h:"Yatırım ve Atölyeler",l:"Lonca ve Rakipler",s:"Hanedan Defteri",a:"Ayarlar"};
+        const headBar=`<div class="atlas-drawer-head"><b>${tabNames[tab]||"Panel"}</b><button class="btn sm ghost" onclick="tab='t';render()" title="Haritaya dön (Esc)">Haritaya Dön ×</button></div>`;
+        setApp(drawer,headBar+bodyHtml());
+      }
     }else{
-      if(app.classList.contains("map-mode")){mapUI.unmount();app.classList.remove("map-mode");app.innerHTML="";_lastApp=""}
-      if(mapFull)setFull(false);
-      setApp(app,bodyHtml());
+      app.classList.remove("atlas-desk");
+      if(tab==="t"){
+        app.classList.add("map-mode");_lastApp="";
+        mapUI.show(app);
+      }else{
+        if(app.classList.contains("map-mode")||document.getElementById("atlasMapHost")){mapUI.unmount();app.classList.remove("map-mode");app.innerHTML="";_lastApp=""}
+        if(mapFull)setFull(false);
+        setApp(app,bodyHtml());
+      }
     }
     overlays();tutSync();
     upd();

@@ -90,8 +90,8 @@ export default function App() {
         <svg className="tut-bg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
           <defs>
             <radialGradient id="tutGlow" cx="35%" cy="45%" r="60%">
-              <stop offset="0%" stopColor="#146d75" stopOpacity="0.22" />
-              <stop offset="55%" stopColor="#c89228" stopOpacity="0.08" />
+              <stop offset="0%" stopColor="#146d75" stopOpacity="0.24" />
+              <stop offset="55%" stopColor="#c89228" stopOpacity="0.09" />
               <stop offset="100%" stopColor="#09111c" stopOpacity="0" />
             </radialGradient>
           </defs>
