@@ -31,7 +31,7 @@ Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 ## Kod düzeni
 
 - `src/App.tsx`: uygulama başlangıç bileşeni.
-- `src/game/runtime.ts`: uygulama başlangıcı, ekran geçişleri ve eski UI eylemleri için geçiş orkestratörü.
+- `src/game/runtime.ts`: uygulama başlangıcı, ekran geçişleri, legacy UI eylemleri ve görünüm bağımlılıklarının orkestrasyonu.
 - `src/game/mechanics.ts` ve `src/game/economy.ts`: saf oyun kuralları ve ekonomi hesapları.
 - `src/game/saveValidation.ts`: kayıt zarfı doğrulaması, şema sürümü geçişi ve pazar geçmişi temizliği.
 - `src/game/saveScheduler.ts`: ardışık kayıt yazımlarını birleştiren gecikmeli kalıcılık yardımcısı.
@@ -44,13 +44,15 @@ Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 - `src/game/marketSimulation.ts`: şehir stokları, temsilci otomasyonu ve kademeli pazar simülasyonu.
 - `src/game/dayProgression.ts`: günlük gelir/bakım/zekât hesapları ve dünya olayı akışı.
 - `src/game/loreData.ts`: karşılaşma metinleri ve ürünlerin ansiklopedik açıklamaları.
+- `src/game/marketView.ts`: pazar çalışma alanının HTML görünümü; mevcut oyun anlık görüntüsü ve görünüm yardımcılarını runtime'dan alır.
+- `src/game/screenViews.ts`: pazar/sefer sekme gövdesi ve sefer paneli HTML şablonları.
 - `src/game/html.ts`: HTML metin/öznitelik bağlamında kullanılacak metin kaçışı.
 - `src/game/simulationClock.ts`: gecikme sonrası sabit adımlı simülasyonu zaman kaybetmeden parçalı ilerletme.
 - `src/game/goods.ts`: ürün ağırlıkları, bozulma, nadirlik, alkol kısıtları ve pazar metadata'sı.
 - `src/map/`: projeksiyon, harita çizimi, etiket yerleşimi ve hit-test kodu.
 - `public/KERVAN-v45-HARITA-DUZELTILMIS.html`: `npm run build:html` ile üretilen tek dosyalı dağıtım.
 
-Runtime hâlâ ana oyun orkestratörü ve legacy UI katmanıdır. Kayıt, rota, yatırım, filo, finans, temel ticaret eylemleri, pazar simülasyonu ve günlük ilerleme ayrılmıştır; pazar karar panelleri ve kalan ekran şablonları da aynı bağımlılık sınırlarına taşınmalıdır.
+Oyun kuralları ve pazar görünümü ayrı modüllerdedir; `runtime.ts` başlangıç ve ekran yönlendirme işlerini yürütür. Kervan yönetimi, lonca, hanedan ve ayarlar gibi özelliklere özel eski panel şablonları hâlâ runtime çevresinde bulunur ve aynı açık bağımlılık aktarım deseniyle kademeli taşınabilir. UI modülleri oyun durumunu kendileri sahiplenmez; gerekli durum ve render yardımcılarını runtime'dan okur.
 
 ## İlk oyun döngüsü
 
