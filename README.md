@@ -36,6 +36,7 @@ Vite geliştirme sunucusu `http://localhost:3000` adresinde açılır.
 - `src/game/saveValidation.ts`: kayıt zarfı doğrulaması, şema sürümü geçişi ve pazar geçmişi temizliği.
 - `src/game/saveScheduler.ts`: ardışık kayıt yazımlarını birleştiren gecikmeli kalıcılık yardımcısı.
 - `src/game/tradeAnalysis.ts`: bilinen pazar fiyatlarıyla mesafe başına kâr fırsatını sıralayan saf analiz.
+- `src/game/routing.ts`: kara ve deniz yolculuklarının kullandığı ortak, doğrulamalı en kısa rota çekirdeği.
 - `src/game/html.ts`: HTML metin/öznitelik bağlamında kullanılacak metin kaçışı.
 - `src/game/simulationClock.ts`: gecikme sonrası sabit adımlı simülasyonu zaman kaybetmeden parçalı ilerletme.
 - `src/game/goods.ts`: ürün ağırlıkları, bozulma, nadirlik, alkol kısıtları ve pazar metadata'sı.

@@ -49,6 +49,7 @@ import { escapeHtml } from "./html.ts";
 import { isSaveEnvelope, migrateSaveSchema, sanitizeSeenPrices, SAVE_SCHEMA_VERSION } from "./saveValidation.ts";
 import { createSaveScheduler } from "./saveScheduler.ts";
 import { analyzeGoodRoute } from "./tradeAnalysis.ts";
+import { findShortestRoute } from "./routing.ts";
 import { advanceFixedSteps } from "./simulationClock.ts";
 import { G_META, ALCOHOL_SET, MUSLIM_ST, isAlcohol, isMuslimCity, goodWeight, isPerishable } from "./goods.ts";
 import {
@@ -341,22 +342,18 @@ let routeMode="fast";
 let findPath=function(a,b,useRest,mode){
   if(a===b)return{path:[a],secs:0,risk:0,hasSea:false};
   const safe=mode==="safe";
-  const dist=C.map(()=>Infinity),realSec=C.map(()=>0),prev=C.map(()=>-1),vis=C.map(()=>0);
-  dist[a]=0;
-  for(let step=0;step<C.length;step++){
-    let u=-1;
-    for(let i=0;i<C.length;i++)if(!vis[i]&&(u===-1||dist[i]<dist[u]))u=i;
-    if(u===-1||u===b)break;
-    vis[u]=1;
-    ADJ[u].forEach(ed=>{
-      const v=ed.to, secs=edgeSecs(u,v,useRest);
-      const rk=edgeRisk(u,v);
-      const w=safe?(secs*(1+rk*7)+(ed.sea?8:0)-(S.ks[v]||0)*3):secs;
-      if(dist[u]+w<dist[v]){dist[v]=dist[u]+w;realSec[v]=realSec[u]+secs;prev[v]=u}
-    });
-  }
-  const path=[];let cur=b;
-  while(cur!==-1){path.unshift(cur);cur=prev[cur]}
+  const route=findShortestRoute({
+    nodeCount:C.length,
+    from:a,
+    to:b,
+    neighbors:node=>ADJ[node],
+    edgeCost:(u,ed)=>{
+      const secs=edgeSecs(u,ed.to,useRest),rk=edgeRisk(u,ed.to);
+      return{seconds:secs,weight:safe?(secs*(1+rk*7)+(ed.sea?8:0)-(S.ks[ed.to]||0)*3):secs};
+    },
+  });
+  if(!route)return{path:[a],secs:Infinity,risk:.65,hasSea:false};
+  const {path}=route;
   let rSum=0,hasSea=false;
   for(let i=0;i<path.length-1;i++){
     rSum+=edgeRisk(path[i],path[i+1]);
@@ -365,7 +362,7 @@ let findPath=function(a,b,useRest,mode){
   const avgR=rSum/Math.max(1,path.length-1);
   const hanBonus=path.slice(1,-1).reduce((acc,m)=>acc+0.025*(S.ks[m]||0),0);
   const totalR=Math.min(.65,Math.max(.02,avgR*(1+(path.length-2)*.10)-hanBonus));
-  return{path,secs:realSec[b],risk:totalR,hasSea};
+  return{path,secs:route.seconds,risk:totalR,hasSea};
 }
 
 function applyTheme(){
@@ -578,26 +575,19 @@ function portsHtml(){
 
 // Sadece deniz kenarları üzerinden iki liman arası rota bulur
 function findSeaPath(a,b){
-  if(a===b)return{path:[a],secs:0,risk:0};
-  const dist=C.map(()=>Infinity),realSec=C.map(()=>0),prev=C.map(()=>-1),vis=C.map(()=>0);
-  dist[a]=0;
-  for(let step=0;step<C.length;step++){
-    let u=-1;
-    for(let i=0;i<C.length;i++)if(!vis[i]&&(u===-1||dist[i]<dist[u]))u=i;
-    if(u===-1||u===b)break;
-    vis[u]=1;
-    ADJ[u].forEach(ed=>{
-      if(!ed.sea)return;
-      const v=ed.to,secs=edgeSecs(u,v,false);
-      if(dist[u]+secs<dist[v]){dist[v]=dist[u]+secs;realSec[v]=realSec[u]+secs;prev[v]=u}
-    });
-  }
-  if(!Number.isFinite(dist[b]))return null;
-  const path=[];let cur=b;
-  while(cur!==-1){path.unshift(cur);cur=prev[cur]}
+  const route=findShortestRoute({
+    nodeCount:C.length,
+    from:a,
+    to:b,
+    neighbors:node=>ADJ[node],
+    allowEdge:(_u,ed)=>ed.sea,
+    edgeCost:(u,ed)=>{const secs=edgeSecs(u,ed.to,false);return{weight:secs,seconds:secs}},
+  });
+  if(!route)return null;
+  const {path}=route;
   let rSum=0;
   for(let i=0;i<path.length-1;i++)rSum+=edgeRisk(path[i],path[i+1]);
-  return{path,secs:realSec[b],risk:Math.min(.55,rSum/Math.max(1,path.length-1))};
+  return{path,secs:route.seconds,risk:Math.min(.55,rSum/Math.max(1,path.length-1))};
 }
 function shipPlan(sh,t){
   if(sh.mode==="flagship")return;
