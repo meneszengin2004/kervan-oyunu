@@ -48,7 +48,7 @@ export function createMarketView(readDeps) {
     const curVal=Math.round(S.inv.reduce((a,n,idx)=>a+n*sp(S.at,idx),0));
     const curCost=Math.round(S.inv.reduce((a,n,idx)=>a+n*S.avg[idx],0));
     const net=curVal-curCost;
-    main+=`<div class="kpis"><div class="kpi"><small>Yük / Ağırlık</small><b>${L()}/${cap} <span style="font-size:12px;font-weight:500;color:var(--mut)">(${Math.round(totalWeight())}/${maxWeight()}kg)</span></b></div><div class="kpi"><small>Pazar değeri</small><b>${fmt(curVal)} 💰</b></div><div class="kpi ${net>=0?"pos":"neg"}"><small>Tahmini net kâr</small><b>${net>=0?"+":""}${fmt(net)}</b></div></div>`;
+    main+=`<div class="kpis"><div class="kpi"><small>Yük / Ağırlık</small><b>${L()}/${cap} <span class="kpi-sub">(${Math.round(totalWeight())}/${maxWeight()}kg)</span></b></div><div class="kpi"><small>Pazar değeri</small><b>${fmt(curVal)} 🪙</b></div><div class="kpi ${net>=0?"pos":"neg"}"><small>Tahmini net kâr</small><b>${net>=0?"+":""}${fmt(net)}</b></div></div>`;
   }
 
   const plan=getSmartPlan();
@@ -70,7 +70,7 @@ export function createMarketView(readDeps) {
   const _stalledWs=(S.ws||[]).filter(w=>w.c===S.at&&WS[w.k]?.in&&(w.in||0)<0.1).length;
   const _specs=G.map((g,i)=>({i,m:curCity.m[i]||1})).filter(x=>x.m<=0.85&&!(isAlcohol(x.i)&&isMuslimCity(S.at))).sort((a,b)=>a.m-b.m).slice(0,3).map(x=>G[x.i][1]+" "+G[x.i][0]);
   const _needs=G.map((g,i)=>({i,m:curCity.m[i]||1})).filter(x=>x.m>=1.18&&!(isAlcohol(x.i)&&isMuslimCity(S.at))).sort((a,b)=>b.m-a.m).slice(0,2).map(x=>G[x.i][0]);
-  main+=`<div class="key" style="margin:4px 0 6px;font-size:12px">🏭 <b>Kapasite:</b> %${Math.round(cityProdCap(S.at)*100)}${!_prof.isEstimate?` • <b>Tarihsel:</b> ${_prof.specialtyLabel}`:""}${_specs.length?` • <b>Uzmanlık:</b> ${_specs.join(", ")}`:""}${_needs.length?` • <b>İhtiyaç:</b> ${_needs.join(", ")}`:""}${isMuslimCity(S.at)?" • 🔒 <b>Alkol yasak</b>":""}${_stalledWs?` • <span class="neg">⚠️ ${_stalledWs} atölye hammadde bekliyor</span>`:""}</div>`;
+  main+=`<div class="city-brief-bar"><span>🏭 <b>Kapasite:</b> %${Math.round(cityProdCap(S.at)*100)}</span>${!_prof.isEstimate?`<span><b>Profil:</b> ${_prof.specialtyLabel}</span>`:""}${_specs.length?`<span><b>Uzmanlık:</b> ${_specs.join(", ")}</span>`:""}${_needs.length?`<span><b>İhtiyaç:</b> ${_needs.join(", ")}</span>`:""}${isMuslimCity(S.at)?`<span class="tag bad">🔒 Alkol yasak</span>`:""}${_stalledWs?`<span class="neg">⚠️ ${_stalledWs} atölye hammadde bekliyor</span>`:""}</div>`;
   // arama + sıralama + süzgeçler
   main+=`<div class="mkt-tools"><label class="search">${ic("search")}<input id="mktSearchInp" type="search" placeholder="Mal ara (ipek, baharat, tuz…)" value="${mktQuery.replace(/"/g,"&quot;")}" oninput="mktQuery=this.value;render()" aria-label="Pazarda mal ara"></label>
     <select aria-label="Sıralama" onchange="mktSort=this.value;render()"><option value="def"${mktSort==="def"?" selected":""}>Varsayılan</option><option value="cheap"${mktSort==="cheap"?" selected":""}>En ucuz</option><option value="profit"${mktSort==="profit"?" selected":""}>En kârlı satış</option><option value="high"${mktSort==="high"?" selected":""}>En pahalı</option><option value="route"${mktSort==="route"?" selected":""}>En kârlı rota</option></select></div>
@@ -109,13 +109,13 @@ export function createMarketView(readDeps) {
     if(Math.abs(pct)>=8)bd.push(`<span class="tag ${pct<0?"lo":"hi"}">${pct>0?"+":""}${pct}%</span>`);
     if(g[3])bd.push(`<span class="tag rare">Nadir</span>`);
     if(alcBanned)bd.push(`<span class="tag bad" title="Müslüman şehirlerde alkol ticareti yasaktır">🔒 Yasak</span>`);
-    if(ordSet.has(i))bd.push(`<span class="tag">📜 Sipariş</span>`);
-    if(wkG===i)bd.push(`<span class="tag">🚩 Sefer</span>`);
+    if(ordSet.has(i))bd.push(`<span class="tag muted">📜 Sipariş</span>`);
+    if(wkG===i)bd.push(`<span class="tag muted">🚩 Sefer</span>`);
     rows+=`<div class="gd ${c}${S.inv[i]?" own":""}"><div class="gd-ico" aria-hidden="true">${g[1]}</div>
       <div class="gd-main"><div class="gd-name"><b>${g[0]}</b>${bd.join("")}</div></div>
-      <div class="gd-sub">Stok ${stQty} • Talep: <b>${alcBanned?"Yok (Yasak)":demandLabel(r)}</b> • ${goodWeight(i)} kg${isPerishable(i)?" • ⏳":""}${S.inv[i]?` • Elde <b>${S.inv[i]}</b> (${diff>=0?"+":""}${diff})`:""}</div>
+      <div class="gd-sub">Stok <b>${stQty}</b> · Talep: <b>${alcBanned?"Yasak":demandLabel(r)}</b> · ${goodWeight(i)} kg${isPerishable(i)?" · ⏳":""}${S.inv[i]?` · Elde <b>${S.inv[i]}</b> (${diff>=0?"+":""}${diff})`:""}</div>
       <div class="gd-px"><div><small>AL</small><b>${buyP}</b></div><div class="s"><small>SAT</small><b>${sellP}</b>${sparkSvg(S.at,i)}</div></div>
-      <div class="gd-act"><button class="btn sm pri"${canBuy?"":` disabled title="${disBuyWhy}"`} onclick="buy(${i},1)" aria-label="${g[0]} 1 adet al">+1</button><button class="btn sm ghost"${maxBuy>=5?"":` disabled title="${maxBuy>0?"En fazla "+maxBuy+" adet alınabilir":disBuyWhy}"`} onclick="buy(${i},5)" aria-label="${g[0]} 5 adet al">+5</button><button class="btn sm ghost"${maxBuy>0?` title="Alınabilecek en fazla miktarı al"`:` disabled title="${disBuyWhy}"`} onclick="buy(${i},${Math.max(1,maxBuy)})">Maks</button>${S.inv[i]>0?`<button class="btn sm"${alcBanned?` disabled title="Müslüman şehirlerde alkol satışı yasaktır"`:""} onclick="sell(${i},1)" aria-label="${g[0]} 1 adet sat">Sat</button><button class="btn sm gold"${alcBanned?` disabled title="Müslüman şehirlerde alkol satışı yasaktır"`:` title="Elimdeki tüm ${g[0]} stoğunu sat"`} onclick="sell(${i},-1)">Tümünü Sat</button>`:""}<button class="btn sm ghost" onclick="openQty(${i},${maxBuy})" aria-label="Miktar seç" title="Özel miktar seç">${ic("filter")}</button></div></div>`;
+      <div class="gd-act"><button class="btn sm pri"${canBuy?"":` disabled title="${disBuyWhy}"`} onclick="buy(${i},1)" aria-label="${g[0]} 1 adet al">+1</button><button class="btn sm ghost"${maxBuy>=5?"":` disabled title="${maxBuy>0?"En fazla "+maxBuy+" adet alınabilir":disBuyWhy}"`} onclick="buy(${i},5)" aria-label="${g[0]} 5 adet al">+5</button><button class="btn sm ghost"${maxBuy>0?` title="Alınabilecek en fazla miktarı al"`:` disabled title="${disBuyWhy}"`} onclick="buy(${i},${Math.max(1,maxBuy)})">Maks</button>${S.inv[i]>0?`<button class="btn sm"${alcBanned?` disabled title="Müslüman şehirlerde alkol satışı yasaktır"`:""} onclick="sell(${i},1)" aria-label="${g[0]} 1 adet sat">Sat</button><button class="btn sm gold"${alcBanned?` disabled title="Müslüman şehirlerde alkol satışı yasaktır"`:` title="Elimdeki tüm ${g[0]} stoğunu sat"`} onclick="sell(${i},-1)" aria-label="Elimdeki tüm ${g[0]} stoğunu sat">Tümü</button>`:""}<button class="btn sm ghost" onclick="openQty(${i},${maxBuy})" aria-label="Miktar seç" title="Özel miktar seç">${ic("filter")}</button></div></div>`;
   });
   const ledgerHead=rows?`<div class="gd-head" aria-hidden="true"><span>Emtia</span><span>Al / Sat</span><span>İşlemler</span></div>`:"";
   main+=`<div class="gd-list">${ledgerHead}${rows||`<p class="key">Bu süzgece uyan mal bulunamadı.</p>`}</div>`;

@@ -1,10 +1,101 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { bootKervanGame } from "./game/runtime.ts";
+import { C, G, STATES } from "./game/geoData.ts";
+import { HISTORICAL_POP } from "./game/economy.ts";
+import { CNOTE, ENS } from "./game/loreData.ts";
+import { isAlcohol, isMuslimCity } from "./game/goods.ts";
+
+interface CityPreview {
+  name: string;
+  stateName: string;
+  stateColor: string;
+  ruler: string;
+  specialty: string | null;
+  populationLabel: string | null;
+  localGoods: Array<{ idx: number; name: string; icon: string }>;
+  note: string;
+}
+
+function buildCityPreview(cityIdx: number): CityPreview {
+  const safeIdx = cityIdx >= 0 && cityIdx < C.length ? cityIdx : 0;
+  const city = C[safeIdx];
+  const stInfo = (STATES as Record<string, { n: string; sn: string; c?: string; r?: string }>)[city.st] ?? {
+    n: city.st,
+    sn: city.st,
+    c: "#14949e",
+    r: "",
+  };
+  const hist = HISTORICAL_POP[city.n];
+  const muslim = isMuslimCity(safeIdx);
+  const localGoods = G.map((good, idx) => ({
+    idx,
+    name: good[0],
+    icon: good[1],
+    mult: city.m?.[idx] ?? 1,
+  }))
+    .filter((item) => !(muslim && isAlcohol(item.idx)))
+    .sort((a, b) => a.mult - b.mult)
+    .slice(0, 4)
+    .map(({ idx, name, icon }) => ({ idx, name, icon }));
+
+  const stateLore = (ENS as Record<string, string[]>)[city.st]?.[1];
+  const note =
+    CNOTE[city.n] ||
+    hist?.note ||
+    stateLore ||
+    "1229 yılında Anadolu ve İpek Yolu kervanlarının uğrak ticaret merkezlerinden biri.";
+
+  return {
+    name: city.n,
+    stateName: stInfo.n,
+    stateColor: stInfo.c || "#14949e",
+    ruler: stInfo.r || "",
+    specialty: hist?.spec ?? null,
+    populationLabel: hist?.pop ? `~${hist.pop.toLocaleString("tr-TR")} nüfus` : null,
+    localGoods,
+    note,
+  };
+}
 
 export default function App() {
+  const [selectedCityIdx, setSelectedCityIdx] = useState<number>(0);
+
   useEffect(() => {
     bootKervanGame();
+
+    const syncSelectedCity = () => {
+      const ctEl = document.getElementById("startCity") as HTMLSelectElement | null;
+      if (!ctEl) return;
+      const parsed = Number(ctEl.value);
+      if (!Number.isNaN(parsed) && C[parsed]) {
+        setSelectedCityIdx(parsed);
+      }
+    };
+
+    syncSelectedCity();
+
+    const ctEl = document.getElementById("startCity");
+    const tutEl = document.getElementById("tut");
+    const observers: MutationObserver[] = [];
+
+    if (ctEl) {
+      const cityObs = new MutationObserver(syncSelectedCity);
+      cityObs.observe(ctEl, { childList: true });
+      observers.push(cityObs);
+    }
+
+    if (tutEl) {
+      const tutObs = new MutationObserver(syncSelectedCity);
+      tutObs.observe(tutEl, { attributes: true, attributeFilter: ["style"] });
+      observers.push(tutObs);
+    }
+
+    return () => {
+      observers.forEach((obs) => obs.disconnect());
+    };
   }, []);
+
+  const preview = buildCityPreview(selectedCityIdx);
 
   return (
     <>
@@ -87,54 +178,253 @@ export default function App() {
       <div id="toasts" aria-live="polite"></div>
 
       <div id="tut" role="dialog" aria-modal="true" aria-label="Kervan Giriş Ekranı">
-        <svg className="tut-bg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <div className="tut-lantern-glow" aria-hidden="true" />
+        <svg className="tut-bg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
           <defs>
-            <radialGradient id="tutGlow" cx="35%" cy="45%" r="60%">
-              <stop offset="0%" stopColor="#146d75" stopOpacity="0.24" />
-              <stop offset="55%" stopColor="#c89228" stopOpacity="0.09" />
-              <stop offset="100%" stopColor="#09111c" stopOpacity="0" />
+            <radialGradient id="tutGlow" cx="30%" cy="38%" r="58%">
+              <stop offset="0%" stopColor="#17949e" stopOpacity="0.22" />
+              <stop offset="48%" stopColor="#c89228" stopOpacity="0.11" />
+              <stop offset="100%" stopColor="#07101f" stopOpacity="0" />
             </radialGradient>
+            <radialGradient id="tutAmberGlow" cx="76%" cy="54%" r="48%">
+              <stop offset="0%" stopColor="#e5a93c" stopOpacity="0.18" />
+              <stop offset="55%" stopColor="#9c5c16" stopOpacity="0.06" />
+              <stop offset="100%" stopColor="#07101f" stopOpacity="0" />
+            </radialGradient>
+            <pattern id="seljukLattice" width="120" height="120" patternUnits="userSpaceOnUse">
+              <g fill="none" stroke="#e5ba56" strokeWidth="0.65" strokeOpacity="0.11">
+                <rect x="28" y="28" width="64" height="64" />
+                <rect x="28" y="28" width="64" height="64" transform="rotate(45 60 60)" />
+                <circle cx="60" cy="60" r="16" stroke="#45cbd3" strokeOpacity="0.14" />
+                <polygon points="60,20 72,48 100,60 72,72 60,100 48,72 20,60 48,48" strokeOpacity="0.1" />
+                <path d="M0,0 L28,28 M120,0 L92,28 M0,120 L28,92 M120,120 L92,92" stroke="#45cbd3" strokeOpacity="0.09" />
+              </g>
+            </pattern>
+            <linearGradient id="ridgeFar" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#10233f" stopOpacity="0.72" />
+              <stop offset="100%" stopColor="#081222" stopOpacity="0.96" />
+            </linearGradient>
+            <linearGradient id="ridgeNear" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#0a1629" stopOpacity="0.92" />
+              <stop offset="100%" stopColor="#050c17" stopOpacity="1" />
+            </linearGradient>
           </defs>
-          <rect width="1200" height="700" fill="url(#tutGlow)" />
-          <path d="M60 470 Q 260 365 440 410 T 790 340 T 1140 245" fill="none" stroke="#e2b13c" strokeOpacity="0.24" strokeWidth="2" strokeDasharray="6 6" />
-          <path d="M130 555 Q 340 465 520 490 T 880 410 T 1150 365" fill="none" stroke="#45cbd3" strokeOpacity="0.2" strokeWidth="1.6" strokeDasharray="3 6" />
-          <g transform="translate(260 350)" opacity="0.11" fill="none" stroke="#e5ba56" strokeWidth="1.5">
-            <circle cx="0" cy="0" r="210" />
-            <circle cx="0" cy="0" r="155" strokeDasharray="4 6" />
-            <polygon points="0,-230 22,-22 230,0 22,22 0,230 -22,22 -230,0 -22,-22" />
-            <rect x="-125" y="-125" width="250" height="250" transform="rotate(45)" />
+
+          <rect width="1440" height="900" fill="url(#seljukLattice)" />
+          <rect width="1440" height="900" fill="url(#tutGlow)" />
+          <rect width="1440" height="900" fill="url(#tutAmberGlow)" />
+
+          {/* Astrolabe & Seljuk Geometric Compass Aura */}
+          <g className="tut-astrolabe" transform="translate(270 380)" fill="none" stroke="#e5ba56">
+            <circle cx="0" cy="0" r="290" strokeOpacity="0.09" strokeWidth="1" />
+            <circle cx="0" cy="0" r="236" strokeOpacity="0.12" strokeWidth="1.2" strokeDasharray="3 8" />
+            <circle cx="0" cy="0" r="180" stroke="#45cbd3" strokeOpacity="0.1" strokeWidth="1" />
+            <polygon points="0,-250 24,-24 250,0 24,24 0,250 -24,24 -250,0 -24,-24" strokeOpacity="0.1" strokeWidth="1.2" />
+            <rect x="-142" y="-142" width="284" height="284" transform="rotate(45)" strokeOpacity="0.08" strokeWidth="1.1" />
+          </g>
+
+          {/* Silk Road Trade Arcs */}
+          <g fill="none">
+            <path className="tut-route-arc" d="M-40 620 Q 220 480 480 530 T 980 430 T 1490 300" stroke="#e5ba56" strokeOpacity="0.26" strokeWidth="1.75" strokeDasharray="7 7" />
+            <path className="tut-route-arc alt" d="M60 720 Q 340 595 620 635 T 1140 520 T 1480 450" stroke="#45cbd3" strokeOpacity="0.2" strokeWidth="1.4" strokeDasharray="3 7" />
+            <g fill="#f0c561" fillOpacity="0.45">
+              <circle cx="245" cy="522" r="3.2" />
+              <circle cx="480" cy="530" r="4" />
+              <circle cx="762" cy="482" r="3.2" />
+              <circle cx="980" cy="430" r="4.2" />
+              <circle cx="1235" cy="366" r="3.2" />
+            </g>
+          </g>
+
+          {/* Distant Anatolian Mountain Horizons */}
+          <path d="M0 725 L140 682 L290 704 L465 656 L640 698 L830 648 L1020 686 L1210 642 L1360 676 L1440 660 L1440 900 L0 900 Z" fill="url(#ridgeFar)" />
+          <path d="M0 786 Q 190 754 380 774 T 790 760 T 1180 778 T 1440 766 L1440 900 L0 900 Z" fill="url(#ridgeNear)" />
+
+          {/* Seljuk Caravanserai Silhouette (Right Horizon) */}
+          <g transform="translate(1155 712)" fill="#071120" stroke="#e5ba56" strokeOpacity="0.2" strokeWidth="0.9">
+            <path d="M0 64 L0 26 L18 26 L18 14 L52 14 L52 26 L124 26 L124 12 L152 0 L180 12 L180 26 L216 26 L216 64 Z" />
+            <path d="M138 64 L138 30 Q 152 16 166 30 L166 64 Z" fill="#c89228" fillOpacity="0.16" stroke="none" />
+            <ellipse cx="35" cy="14" rx="13" ry="7" />
+          </g>
+
+          {/* Silk Road Camel Caravan Silhouette (Lower Horizon Ridge) */}
+          <g className="tut-caravan-silhouette" transform="translate(150 742)" fill="#050b15">
+            {/* Camel 1 */}
+            <path d="M0 30 L4 18 L12 15 Q16 5 22 6 Q26 7 28 14 L38 14 Q42 8 46 8 L50 10 L47 16 L47 20 L42 22 L42 36 L39 36 L38 25 L26 25 L24 36 L21 36 L22 25 L11 25 L9 36 L6 36 L8 24 L2 24 Z" />
+            {/* Camel 2 */}
+            <path d="M58 32 L62 20 L70 17 Q74 7 80 8 Q84 9 86 16 L96 16 Q100 10 104 10 L108 12 L105 18 L105 22 L100 24 L100 38 L97 38 L96 27 L84 27 L82 38 L79 38 L80 27 L69 27 L67 38 L64 38 L66 26 L60 26 Z" />
+            {/* Camel 3 */}
+            <path d="M118 33 L122 21 L130 18 Q134 8 140 9 Q144 10 146 17 L156 17 Q160 11 164 11 L168 13 L165 19 L165 23 L160 25 L160 39 L157 39 L156 28 L144 28 L142 39 L139 39 L140 28 L129 28 L127 39 L124 39 L126 27 L120 27 Z" />
+            {/* Camel 4 */}
+            <path d="M178 34 L182 22 L190 19 Q194 9 200 10 Q204 11 206 18 L216 18 Q220 12 224 12 L228 14 L225 20 L225 24 L220 26 L220 40 L217 40 L216 29 L204 29 L202 40 L199 40 L200 29 L189 29 L187 40 L184 40 L186 28 L180 28 Z" />
+            {/* Lead ropes */}
+            <path d="M46 16 Q54 20 62 20 M104 18 Q112 22 122 21 M164 19 Q172 23 182 22" fill="none" stroke="#e5ba56" strokeOpacity="0.22" strokeWidth="0.9" />
           </g>
         </svg>
+
         <div className="tb">
+          {/* Ornate Seljuk Corner Filigree */}
+          <svg className="tb-corner tl" viewBox="0 0 44 44" aria-hidden="true">
+            <path d="M2 38 L2 8 Q2 2 8 2 L38 2" fill="none" stroke="#e5ba56" strokeWidth="1.5" />
+            <path d="M7 28 L7 10 Q7 7 10 7 L28 7" fill="none" stroke="#45cbd3" strokeOpacity="0.65" strokeWidth="1" />
+            <polygon points="10,4 13,10 10,16 7,10" fill="#e5ba56" fillOpacity="0.7" />
+          </svg>
+          <svg className="tb-corner tr" viewBox="0 0 44 44" aria-hidden="true">
+            <path d="M2 38 L2 8 Q2 2 8 2 L38 2" fill="none" stroke="#e5ba56" strokeWidth="1.5" />
+            <path d="M7 28 L7 10 Q7 7 10 7 L28 7" fill="none" stroke="#45cbd3" strokeOpacity="0.65" strokeWidth="1" />
+            <polygon points="10,4 13,10 10,16 7,10" fill="#e5ba56" fillOpacity="0.7" />
+          </svg>
+          <svg className="tb-corner bl" viewBox="0 0 44 44" aria-hidden="true">
+            <path d="M2 38 L2 8 Q2 2 8 2 L38 2" fill="none" stroke="#e5ba56" strokeWidth="1.5" />
+            <path d="M7 28 L7 10 Q7 7 10 7 L28 7" fill="none" stroke="#45cbd3" strokeOpacity="0.65" strokeWidth="1" />
+            <polygon points="10,4 13,10 10,16 7,10" fill="#e5ba56" fillOpacity="0.7" />
+          </svg>
+          <svg className="tb-corner br" viewBox="0 0 44 44" aria-hidden="true">
+            <path d="M2 38 L2 8 Q2 2 8 2 L38 2" fill="none" stroke="#e5ba56" strokeWidth="1.5" />
+            <path d="M7 28 L7 10 Q7 7 10 7 L28 7" fill="none" stroke="#45cbd3" strokeOpacity="0.65" strokeWidth="1" />
+            <polygon points="10,4 13,10 10,16 7,10" fill="#e5ba56" fillOpacity="0.7" />
+          </svg>
+
           <div className="tb-grid">
             <div className="tb-hero">
-              <div className="crest">
-                <svg className="ic" viewBox="0 0 48 48" aria-hidden="true">
-                  <circle cx="24" cy="24" r="20.5" fill="none" stroke="#e5ba56" strokeOpacity="0.4" strokeWidth="1.2" />
-                  <polygon points="24,4 28.8,19.2 44,24 28.8,28.8 24,44 19.2,28.8 4,24 19.2,19.2" fill="none" stroke="#f0c561" strokeWidth="1.8" strokeLinejoin="miter" />
-                  <rect x="13" y="13" width="22" height="22" fill="none" stroke="#45cbd3" strokeOpacity="0.75" strokeWidth="1.4" transform="rotate(45 24 24)" />
-                  <polygon points="24,16.5 31.5,24 24,31.5 16.5,24" fill="#12858e" stroke="#f7e7b4" strokeWidth="1.2" />
-                  <circle cx="24" cy="24" r="2.8" fill="#f7e7b4" />
-                </svg>
+              <div className="tb-brand-head">
+                <div className="crest">
+                  <svg className="ic" viewBox="0 0 56 56" aria-hidden="true">
+                    <circle cx="28" cy="28" r="24" fill="none" stroke="#e5ba56" strokeOpacity="0.38" strokeWidth="1.1" />
+                    <circle cx="28" cy="28" r="20.5" fill="none" stroke="#45cbd3" strokeOpacity="0.28" strokeWidth="0.9" strokeDasharray="2 3" />
+                    <polygon points="28,5 33.4,22.6 51,28 33.4,33.4 28,51 22.6,33.4 5,28 22.6,22.6" fill="none" stroke="#f0c561" strokeWidth="1.7" strokeLinejoin="miter" />
+                    <rect x="15.5" y="15.5" width="25" height="25" fill="none" stroke="#45cbd3" strokeOpacity="0.82" strokeWidth="1.35" transform="rotate(45 28 28)" />
+                    <polygon points="28,19 37,28 28,37 19,28" fill="#12858e" stroke="#f7e7b4" strokeWidth="1.2" />
+                    <circle cx="28" cy="28" r="3" fill="#f7e7b4" />
+                  </svg>
+                </div>
+                <div className="tb-title-wrap">
+                  <div className="tb-kicker">
+                    <span>İpek Yolu Atlası</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Hicrî 626</span>
+                    <span aria-hidden="true">·</span>
+                    <span>1229</span>
+                  </div>
+                  <h2>KERVAN</h2>
+                </div>
               </div>
-              <div className="tb-kicker">İPEK YOLU ATLASI · HİCRÎ 626</div>
-              <h2>KERVAN</h2>
-              <p className="lead">1229 · Alâeddin Keykubad’ın Anadolu’su ve İpek Yolu</p>
-              <ul>
-                <li><svg className="ic" aria-hidden="true"><use href="#i-market" /></svg><div><b>Ucuza al, pahalıya sat</b><span id="tutN1">Yüzlerce şehirde onlarca mal ticareti yap.</span></div></li>
-                <li><svg className="ic" aria-hidden="true"><use href="#i-map" /></svg><div><b>Canlı ticaret haritası</b>Şehirleri ve kervan yollarını keşfet, kârlı seferlere çık.</div></li>
-                <li><svg className="ic" aria-hidden="true"><use href="#i-caravan" /></svg><div><b>Ticaret ağı kur</b>Otomatik kervanlar, atölyeler ve Lonca kontratlarıyla büyü.</div></li>
-                <li><svg className="ic" aria-hidden="true"><use href="#i-swords" /></svg><div><b>Tarihin dönüm noktaları</b>1243 Kösedağ ve yeni çağlar gelmeden hanedanını güçlendir.</div></li>
-              </ul>
+
+              <p className="lead">I. Alâeddin Keykubad’ın Anadolu’su ve Doğu Akdeniz’den Semerkant’a uzanan kadim ticaret yolları.</p>
+
+              <div className="tb-rule" aria-hidden="true">
+                <span />
+                <svg viewBox="0 0 24 24"><polygon points="12,2 15,9 22,12 15,15 12,22 9,15 2,12 9,9" fill="currentColor" /></svg>
+                <span />
+              </div>
+
+              <div className="tb-features">
+                <article className="tb-feat">
+                  <div className="tb-feat-ico"><svg className="ic" aria-hidden="true"><use href="#i-market" /></svg></div>
+                  <div className="tb-feat-txt">
+                    <b>Ucuza al, pahalıya sat</b>
+                    <span id="tutN1">Yüzlerce şehirde onlarca mal ticareti yap.</span>
+                  </div>
+                </article>
+                <article className="tb-feat">
+                  <div className="tb-feat-ico"><svg className="ic" aria-hidden="true"><use href="#i-map" /></svg></div>
+                  <div className="tb-feat-txt">
+                    <b>Canlı ticaret haritası</b>
+                    <span>Kervan yollarını ve liman hatlarını keşfet, kârlı seferlere çık.</span>
+                  </div>
+                </article>
+                <article className="tb-feat">
+                  <div className="tb-feat-ico"><svg className="ic" aria-hidden="true"><use href="#i-caravan" /></svg></div>
+                  <div className="tb-feat-txt">
+                    <b>Ticaret ağı kur</b>
+                    <span>Otomatik kervanlar, atölyeler ve Lonca kontratlarıyla büyü.</span>
+                  </div>
+                </article>
+                <article className="tb-feat">
+                  <div className="tb-feat-ico"><svg className="ic" aria-hidden="true"><use href="#i-swords" /></svg></div>
+                  <div className="tb-feat-txt">
+                    <b>Tarihin dönüm noktaları</b>
+                    <span>1243 Kösedağ ve yeni çağlar gelmeden hanedanını güçlendir.</span>
+                  </div>
+                </article>
+              </div>
             </div>
+
             <div className="tb-panel">
-              <div className="tb-panel-h">Sefer Hazırlığı</div>
-              <div className="tb-form">
-                <label>Tüccar adın<input id="startName" type="text" maxLength={24} placeholder="Örn. Hacı Kemal" autoComplete="off" /></label>
-                <label>Başlangıç şehri<select id="startCity"></select></label>
+              <div className="tb-panel-head">
+                <span className="tb-panel-h">Sefer Hazırlığı</span>
+                <span className="tb-panel-sub">1 Mart 1229 · Bahar Seferi</span>
               </div>
-              <button id="tutOkBtn" data-start="true" className="btn pri block" onClick={() => (window as any).tutOk?.()}><svg className="ic" aria-hidden="true"><use href="#i-play" /></svg> Kervanı Yola Çıkar</button>
-              <p className="tb-hint">Başlamak için Enter veya Boşluk · Haritada WASD/Oklar ile gez, Esc ile duraklat</p>
+
+              <div className="tb-form">
+                <label className="tb-field">
+                  <span className="tb-field-lbl">Tüccar Adın</span>
+                  <input id="startName" type="text" maxLength={24} placeholder="Örn. Hacı Kemal" autoComplete="off" />
+                </label>
+
+                <label className="tb-field">
+                  <span className="tb-field-lbl">Başlangıç Şehri</span>
+                  <div className="tb-select-wrap">
+                    <select
+                      id="startCity"
+                      onChange={(e) => {
+                        const nextIdx = Number(e.target.value);
+                        if (!Number.isNaN(nextIdx)) setSelectedCityIdx(nextIdx);
+                      }}
+                    ></select>
+                    <svg className="tb-select-chev" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </div>
+                </label>
+              </div>
+
+              <section className="city-preview" aria-live="polite" aria-label="Seçilen şehir önizlemesi">
+                <div className="city-preview-top">
+                  <div className="city-preview-title">
+                    <span className="city-swatch" style={{ backgroundColor: preview.stateColor }} aria-hidden="true" />
+                    <div>
+                      <h4>{preview.name}</h4>
+                      <div className="city-preview-meta">
+                        <span>{preview.stateName}</span>
+                        {preview.ruler && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{preview.ruler}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {(preview.populationLabel || preview.specialty) && (
+                    <div className="city-preview-spec">
+                      {preview.specialty && <span>{preview.specialty}</span>}
+                      {preview.specialty && preview.populationLabel && <span aria-hidden="true">·</span>}
+                      {preview.populationLabel && <span className="tabular-nums">{preview.populationLabel}</span>}
+                    </div>
+                  )}
+                </div>
+
+                <div className="city-preview-goods">
+                  <span className="city-preview-label">Öne çıkan yerel mallar</span>
+                  <div className="city-goods-grid">
+                    {preview.localGoods.map((good) => (
+                      <span key={good.idx} className="city-good-item">
+                        <span className="city-good-ico" aria-hidden="true">{good.icon}</span>
+                        <span>{good.name}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <p className="city-preview-note">{preview.note}</p>
+              </section>
+
+              <button id="tutOkBtn" data-start="true" className="btn pri block tb-cta" onClick={() => (window as any).tutOk?.()}>
+                <svg className="ic" aria-hidden="true"><use href="#i-play" /></svg>
+                <span>Kervanı Yola Çıkar</span>
+              </button>
+              <p className="tb-hint">Başlamak için Enter veya Boşluk · Haritada WASD/Oklar · Esc ile duraklat</p>
             </div>
           </div>
         </div>

@@ -10,8 +10,16 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   const sec=Math.max(0,Math.min(100,Math.round(100-avg*220))),vol=Math.round((S.vol||{})[i]||0);
   const wsList=prof.workshopAffinities.map(k=>WS[k]?.e+WS[k]?.n.split(" ")[0]).join(", ");
   const evs=worldEvFor(i).map(e=>`<span class="tag">${e.title}</span>`).join(" ");
-  const histNote=!prof.isEstimate&&HISTORICAL_POP[C[i].n]?.note?`<br><small class="mut">📜 ${HISTORICAL_POP[C[i].n].note}</small>`:"";
-  return `<div class="sh-econ"><b>Uzmanlık:</b> ${prof.specialtyLabel} • <b>Nüfus:</b> ~${prof.population.toLocaleString("tr-TR")}${prof.isEstimate?" <small>(tahmin)</small>":""}${histNote}<br><b>Ana Üretim:</b> ${prof.primaryGoods.map(gn).join(" ")} • <small>İkincil:</small> ${prof.secondaryGoods.slice(0,2).map(gn).join(" ")}<br><b>İhtiyaç:</b> ${prof.consumptionNeeds.slice(0,3).map(gn).join(" ")}${prof.importDeps.length?` • <b>İthalat Bağımlılığı:</b> ${prof.importDeps.slice(0,2).map(gn).join(" ")}`:""}<br><b>Kapasite:</b> %${Math.round(prof.prodCap*100)} • <b>Hacim:</b> ${vol} • <b>Güvenlik:</b> %${sec}${wsList?`<br><b>Uygun Atölyeler:</b> ${wsList}`:""}${evs?`<div style="margin-top:4px">${evs}</div>`:""}</div>`;
+  const histNote=!prof.isEstimate&&HISTORICAL_POP[C[i].n]?.note?`<div class="sh-econ-cell wide">📜 ${HISTORICAL_POP[C[i].n].note}</div>`:"";
+  return `<div class="sh-econ-grid">
+    <div class="sh-econ-cell"><small>Uzmanlık &amp; Nüfus</small><b>${prof.specialtyLabel}</b> · ~${prof.population.toLocaleString("tr-TR")}${prof.isEstimate?" <small style=\"display:inline;color:var(--mut);text-transform:none\">(tahmin)</small>":""}</div>
+    <div class="sh-econ-cell"><small>Kapasite · Güvenlik</small><b>%${Math.round(prof.prodCap*100)}</b> kap. · <b>%${sec}</b> güv. · ${vol} hacim</div>
+    <div class="sh-econ-cell"><small>Ana &amp; İkincil Üretim</small><b>${prof.primaryGoods.map(gn).join(" ")}</b>${prof.secondaryGoods.length?` · ${prof.secondaryGoods.slice(0,2).map(gn).join(" ")}`:""}</div>
+    <div class="sh-econ-cell"><small>İhtiyaç${prof.importDeps.length?" &amp; İthalat":""}</small><b>${prof.consumptionNeeds.slice(0,3).map(gn).join(" ")}</b>${prof.importDeps.length?` · ${prof.importDeps.slice(0,2).map(gn).join(" ")}`:""}</div>
+    ${wsList?`<div class="sh-econ-cell wide"><small>Uygun Atölyeler</small>${wsList}</div>`:""}
+    ${histNote}
+    ${evs?`<div class="sh-econ-cell wide">${evs}</div>`:""}
+  </div>`;
 }
   const mapUI={
   shellHtml(){
