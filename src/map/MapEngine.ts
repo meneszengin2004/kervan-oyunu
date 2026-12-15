@@ -1,4 +1,5 @@
 import {
+  buildTaperedRiverPaths,
   computeGraticuleTicks,
   computeScaleBar,
   createWeatherPool,
@@ -62,6 +63,7 @@ export interface MapRuntimeDeps {
   CAPS: Set<string>;
   MAJOR_HUBS: Set<string>;
   SILK: string[];
+  HAN_SPOTS?: [number, number][];
   SHIPS: [number, number][];
   DESERT_DUNES: [number, number][];
   RIVER_LABELS: [string, number, number, number][];
@@ -128,6 +130,10 @@ interface Palette {
   seaTop: string;
   seaMid: string;
   seaBot: string;
+  bathy1: string;
+  bathy2: string;
+  bathy3: string;
+  ripple: string;
   wave: string;
   glow1: string;
   glow2: string;
@@ -135,19 +141,30 @@ interface Palette {
   landB: string;
   landC: string;
   coast: string;
+  coastStipple: string;
   border: string;
+  borderOuter: string;
   river: string;
   riverGlow: string;
   lake: string;
   lakeLine: string;
   roadL: string;
+  roadCase: string;
   roadS: string;
+  silkAura: string;
+  silkCase: string;
+  silkGold: string;
+  silkBraid: string;
   mtnA: string;
   mtnB: string;
   mtnLine: string;
+  mtnShadow: string;
+  mtnHachure: string;
   dune: string;
+  duneShade: string;
   outerTint: string;
   frameGold: string;
+  frameInk: string;
   realmHalo: string;
   seaLbl: string;
   ink: string;
@@ -158,66 +175,96 @@ interface Palette {
 
 const PAL: Record<'light' | 'dark', Palette> = {
   light: {
-    seaTop: '#88a7a7',
-    seaMid: '#96b1ae',
+    seaTop: '#86a5a6',
+    seaMid: '#94b0ae',
     seaBot: '#a3bab3',
-    wave: 'rgba(255,250,235,.18)',
-    glow1: 'rgba(244,232,200,.30)',
-    glow2: 'rgba(250,242,218,.45)',
-    landA: '#f4e8c8',
+    bathy1: 'rgba(196,216,204,.24)',
+    bathy2: 'rgba(222,230,208,.30)',
+    bathy3: 'rgba(244,234,204,.38)',
+    ripple: 'rgba(255,250,235,.48)',
+    wave: 'rgba(255,250,235,.24)',
+    glow1: 'rgba(244,232,200,.28)',
+    glow2: 'rgba(250,242,218,.48)',
+    landA: '#f5ead0',
     landB: '#ead9b0',
-    landC: '#dac799',
-    coast: '#5a4128',
-    border: 'rgba(92,64,34,.52)',
-    river: '#6d93a0',
-    riverGlow: 'rgba(255,250,235,.35)',
-    lake: 'rgba(132,166,174,.88)',
-    lakeLine: '#5f8591',
-    roadL: 'rgba(104,70,34,.40)',
-    roadS: 'rgba(250,242,218,.70)',
-    mtnA: '#eadcb8',
-    mtnB: '#b79b6c',
-    mtnLine: '#7d6240',
-    dune: 'rgba(156,122,72,.22)',
-    outerTint: 'rgba(42,30,16,.24)',
+    landC: '#d9c595',
+    coast: '#553c24',
+    coastStipple: 'rgba(92,64,34,.30)',
+    border: 'rgba(84,56,28,.62)',
+    borderOuter: 'rgba(246,236,210,.55)',
+    river: '#5d8695',
+    riverGlow: 'rgba(255,250,235,.48)',
+    lake: 'rgba(126,162,172,.90)',
+    lakeLine: '#537b88',
+    roadL: 'rgba(98,64,30,.50)',
+    roadCase: 'rgba(248,238,212,.45)',
+    roadS: 'rgba(248,242,224,.76)',
+    silkAura: 'rgba(214,162,48,.22)',
+    silkCase: 'rgba(84,54,20,.62)',
+    silkGold: '#c88d24',
+    silkBraid: '#f7dc92',
+    mtnA: '#efe2c0',
+    mtnB: '#b99b68',
+    mtnLine: '#725634',
+    mtnShadow: 'rgba(110,82,46,.18)',
+    mtnHachure: 'rgba(92,66,38,.52)',
+    dune: 'rgba(156,118,62,.30)',
+    duneShade: 'rgba(130,94,46,.34)',
+    outerTint: 'rgba(42,30,16,.26)',
     frameGold: '#b99a52',
-    realmHalo: 'rgba(244,232,200,.82)',
-    seaLbl: 'rgba(250,243,222,.78)',
-    ink: '#3a2a18',
-    halo: 'rgba(246,236,210,.94)',
-    realmInk: 'rgba(86,58,28,.62)',
-    tint: 0.3,
+    frameInk: 'rgba(72,48,24,.72)',
+    realmHalo: 'rgba(246,236,210,.84)',
+    seaLbl: 'rgba(250,243,222,.82)',
+    ink: '#362615',
+    halo: 'rgba(248,238,212,.95)',
+    realmInk: 'rgba(82,54,24,.64)',
+    tint: 0.28,
   },
   dark: {
-    seaTop: '#16262d',
-    seaMid: '#1b2f37',
-    seaBot: '#213a42',
-    wave: 'rgba(150,190,200,.07)',
-    glow1: 'rgba(120,150,150,.14)',
-    glow2: 'rgba(160,190,185,.14)',
-    landA: '#3a362c',
-    landB: '#322e25',
-    landC: '#2a261f',
-    coast: '#0b0a07',
-    border: 'rgba(225,205,160,.36)',
-    river: '#5b8795',
-    riverGlow: 'rgba(90,130,140,.18)',
-    lake: 'rgba(52,92,108,.85)',
-    lakeLine: '#7fb0c0',
-    roadL: 'rgba(225,185,110,.34)',
-    roadS: 'rgba(160,200,205,.42)',
-    mtnA: '#56524a',
-    mtnB: '#2e2b25',
-    mtnLine: '#968d74',
-    dune: 'rgba(200,170,110,.10)',
-    outerTint: 'rgba(5,7,10,.45)',
-    frameGold: '#8f7436',
-    realmHalo: 'rgba(16,20,22,.82)',
-    seaLbl: 'rgba(160,190,195,.55)',
-    ink: '#ece3cd',
-    halo: 'rgba(18,16,12,.88)',
-    realmInk: 'rgba(225,205,160,.55)',
-    tint: 0.3,
+    seaTop: '#132229',
+    seaMid: '#182b34',
+    seaBot: '#1f3740',
+    bathy1: 'rgba(54,94,108,.18)',
+    bathy2: 'rgba(72,118,132,.20)',
+    bathy3: 'rgba(104,148,158,.22)',
+    ripple: 'rgba(148,198,210,.22)',
+    wave: 'rgba(150,194,206,.09)',
+    glow1: 'rgba(110,150,158,.14)',
+    glow2: 'rgba(156,192,190,.16)',
+    landA: '#3b362b',
+    landB: '#322e24',
+    landC: '#29251d',
+    coast: '#0a0906',
+    coastStipple: 'rgba(10,8,5,.48)',
+    border: 'rgba(225,205,160,.44)',
+    borderOuter: 'rgba(14,12,8,.55)',
+    river: '#5d8d9e',
+    riverGlow: 'rgba(96,142,156,.22)',
+    lake: 'rgba(48,88,106,.88)',
+    lakeLine: '#7cb2c4',
+    roadL: 'rgba(225,185,110,.40)',
+    roadCase: 'rgba(22,19,14,.50)',
+    roadS: 'rgba(156,204,212,.48)',
+    silkAura: 'rgba(224,174,64,.16)',
+    silkCase: 'rgba(18,14,8,.76)',
+    silkGold: '#c99332',
+    silkBraid: '#f4d37e',
+    mtnA: '#5a544a',
+    mtnB: '#2b2822',
+    mtnLine: '#9e9378',
+    mtnShadow: 'rgba(8,6,4,.30)',
+    mtnHachure: 'rgba(170,158,128,.38)',
+    dune: 'rgba(204,172,108,.14)',
+    duneShade: 'rgba(218,186,120,.20)',
+    outerTint: 'rgba(5,7,10,.48)',
+    frameGold: '#9c7e3c',
+    frameInk: 'rgba(225,205,160,.52)',
+    realmHalo: 'rgba(16,20,22,.86)',
+    seaLbl: 'rgba(164,196,202,.60)',
+    ink: '#efe5ce',
+    halo: 'rgba(18,16,12,.90)',
+    realmInk: 'rgba(225,205,160,.58)',
+    tint: 0.28,
   },
 };
 
@@ -234,6 +281,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     CAPS,
     MAJOR_HUBS,
     SILK,
+    HAN_SPOTS = [],
     SHIPS,
     DESERT_DUNES,
     RIVER_LABELS,
@@ -252,6 +300,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     MTN,
     ORIG,
   } = deps;
+  const PORTS_SET = new Set(PORTS);
 
   const E: any = {
     cv: null as HTMLCanvasElement | null,
@@ -351,17 +400,63 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       path: t.isl ? P(smoothPolyD(t.pts)) : P(polyPtsD(t.pts)),
       bounds: computePolyBounds(t.pts, 18),
     }));
-    g.rivers = RIVERS.map((r) => ({
-      path: P(smoothRiverD(r)),
-      bounds: computePolyBounds(r, 18),
-    }));
+    g.rivers = RIVERS.map((r) => {
+      const segStrs = buildTaperedRiverPaths(r);
+      return {
+        path: P(smoothRiverD(r)),
+        segs: segStrs.map((d) => (d ? P(d) : null)),
+        bounds: computePolyBounds(r, 18),
+      };
+    });
     g.lakes = lakes.map((p) => ({
       path: P(smoothPolyD(p)),
       bounds: computePolyBounds(p, 14),
     }));
-    g.mtn = MTN.map((m, i) => ({ p: XYp(m[0], m[1]), sc: 0.88 + (i % 3) * 0.16 }));
-    g.dunes = DESERT_DUNES.map(([lo, la]) => XYp(lo, la));
+    g.mtn = MTN.map((m, i) => ({ p: XYp(m[0], m[1]), sc: 0.86 + (i % 4) * 0.14 }));
+    g.dunes = DESERT_DUNES.map(([lo, la], i) => ({
+      p: XYp(lo, la),
+      sc: 0.85 + (i % 3) * 0.16,
+    }));
     g.xy = C.map((_, i) => deps.XY(i));
+
+    const ix = (n: string) => C.findIndex((c) => c.n === n);
+    const silkIdx = SILK.map(ix).filter((i) => i >= 0);
+    g.silkIdx = silkIdx;
+    g.silk = silkIdx.map((i) => g.xy[i]);
+    const silkEdgeSet = new Set<string>();
+    const silkPath = new Path2D();
+    for (let i = 0; i < silkIdx.length; i++) {
+      const u = silkIdx[i];
+      const [ux, uy] = g.xy[u];
+      if (i === 0) {
+        silkPath.moveTo(ux, uy);
+      } else {
+        const prev = silkIdx[i - 1];
+        silkEdgeSet.add(Math.min(prev, u) + '-' + Math.max(prev, u));
+        const lc = deps.landCtrl(prev, u);
+        if (lc) silkPath.quadraticCurveTo(lc[0], lc[1], ux, uy);
+        else silkPath.lineTo(ux, uy);
+      }
+    }
+    g.silkEdgeSet = silkEdgeSet;
+    g.silkPath = silkPath;
+
+    g.hanSpots = HAN_SPOTS.filter(
+      ([a, b]) => a >= 0 && a < C.length && b >= 0 && b < C.length,
+    ).map(([a, b]) => {
+      const [ax, ay] = g.xy[a];
+      const [bx, by] = g.xy[b];
+      const lc = deps.landCtrl(a, b);
+      const cx = lc ? lc[0] : (ax + bx) * 0.5;
+      const cy = lc ? lc[1] : (ay + by) * 0.5;
+      return {
+        a,
+        b,
+        mx: 0.25 * ax + 0.5 * cx + 0.25 * bx,
+        my: 0.25 * ay + 0.5 * cy + 0.25 * by,
+        ang: Math.atan2(by - ay, bx - ax),
+      };
+    });
 
     g.landE = LAND_E.map(([a, b]) => {
       const [x1, y1] = g.xy[a];
@@ -372,7 +467,15 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       const minY = Math.min(y1, y2, lc ? lc[1] : y1) - pad;
       const maxX = Math.max(x1, x2, lc ? lc[0] : x1) + pad;
       const maxY = Math.max(y1, y2, lc ? lc[1] : y1) + pad;
-      return { a, b, lc, k: Math.min(a, b) + '-' + Math.max(a, b), bounds: [minX, minY, maxX, maxY] as Bounds };
+      const k = Math.min(a, b) + '-' + Math.max(a, b);
+      return {
+        a,
+        b,
+        lc,
+        k,
+        isSilk: silkEdgeSet.has(k),
+        bounds: [minX, minY, maxX, maxY] as Bounds,
+      };
     });
     g.seaE = SEA_E.map(([a, b]) => {
       const [x1, y1] = g.xy[a];
@@ -388,76 +491,72 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       return { a, b, cx, cy, k: Math.min(a, b) + '-' + Math.max(a, b), bounds };
     });
 
-    const ix = (n: string) => C.findIndex((c) => c.n === n);
-    g.silk = SILK.map(ix)
-      .filter((i) => i >= 0)
-      .map((i) => g.xy[i]);
     g.realm = [
-      ['SELÇUKLU DEVLETİ', 34.2, 39.42, 'seljuk'],
-      ['İZNİK İMP.', 28.2, 39.25, 'nicaea'],
-      ['LATİN İMP.', 27.2, 41.35, 'latin'],
-      ['TRABZON', 40.35, 40.82, 'trebizond'],
-      ['KİLİKYA', 34.85, 37.05, 'cilicia'],
-      ['ARTUKLU', 39.8, 37.46, 'artuqid'],
-      ['EYYUBİLER', 38.5, 34.4, 'ayyubid'],
-      ['MISIR (EYYUBİ)', 28.2, 30.25, 'ayyubid'],
-      ['KIBRIS KR.', 33.3, 34.45, 'cyprus'],
-      ['GÜRCİSTAN', 44.2, 41.25, 'georgia'],
-      ['KIPÇAK', 42.0, 46.6, 'kipchak'],
-      ['RESÛLÎLER', 45.2, 15.5, 'rasulid'],
-      ['UYÛNÎLER', 50.1, 24.4, 'uyunid'],
-      ['UMMAN', 56.5, 22.2, 'oman'],
-      ['ARAP KABİLELERİ', 45.2, 26.2, 'arab'],
-      ['ABBASİLER', 45.1, 32.95, 'abbasid'],
-      ['KUDÜS KR.', 34.6, 33.32, 'jerusalem'],
-      ['HARZEMŞAHLAR', 48.0, 36.85, 'khwarazm'],
-      ['ANTAKYA', 34.95, 35.92, 'antioch'],
-      ['GİRİT', 24.9, 34.55, 'venice'],
-      ['ATİNA D.', 23.3, 37.15, 'athens'],
-      ['MOĞOL İMPARATORLUĞU', 97.0, 44.5, 'chagatai'],
-      ['DELHİ SULTANLIĞI', 79.0, 28.5, 'delhi'],
-      ['GUCERAT', 71.4, 23.3, 'gujarat'],
-      ['RACİPUT', 76.5, 23.9, 'rajput'],
-      ['YADAVA', 75.0, 18.2, 'yadava'],
-      ['KAKATİYA', 80.5, 18.5, 'kakatiya'],
-      ['TİBET', 89.5, 32.0, 'tibet'],
-      ['ÇOLA', 77.8, 11.5, 'chola'],
-      ['JİN HANEDANLIĞI', 113.5, 35.0, 'jin'],
-      ['GÜNEY SONG', 112.5, 28.0, 'song'],
-      ['KİLVA SULTANLIĞI', 38.0, -7.8, 'kilwa'],
-      ['MUVAHHİDLER', -4.2, 33.4, 'almohad'],
-      ['HAFSÎLER', 9.2, 34.2, 'hafsid'],
-      ['ENDÜLÜS', -4.2, 37.4, 'almohad'],
-      ['KASTİLYA', -4.2, 40.8, 'castile'],
-      ['PORTEKİZ', -8.2, 39.4, 'portugal'],
-      ['ARAGON', 0.4, 41.2, 'aragon'],
-      ['CENEVİZ', 8.2, 44.3, 'genoa'],
-      ['FLORANSA', 11.2, 43.4, 'florence'],
-      ['VENEDİK', 13.5, 45.1, 'venice'],
-      ['PAPALIK', 12.8, 42.3, 'papal'],
-      ['SİCİLYA', 15.2, 39.2, 'sicily'],
-      ['MACARİSTAN', 19.8, 47.0, 'hungary'],
-      ['BULGAR İMP.', 25.0, 43.2, 'bulgar'],
-      ['EPİRUS', 21.2, 40.2, 'epirus'],
-      ['SIRBİSTAN', 20.1, 43.3, 'serbia'],
-      ['BOSNA', 17.9, 43.8, 'bosnia'],
-      ['AHAYA', 22.1, 37.3, 'achaea'],
-      ['RAGUSA', 17.9, 42.6, 'ragusa'],
-    ].map(([t, lo, la, st]) => ({ t, p: XYp(lo as number, la as number), st }));
+      ['SELÇUKLU DEVLETİ', 34.2, 39.42, 'seljuk', 0.22],
+      ['İZNİK İMP.', 28.2, 39.25, 'nicaea', 0.14],
+      ['LATİN İMP.', 27.2, 41.35, 'latin', 0.1],
+      ['TRABZON', 40.35, 40.82, 'trebizond', 0.12],
+      ['KİLİKYA', 34.85, 37.05, 'cilicia', 0],
+      ['ARTUKLU', 39.8, 37.46, 'artuqid', 0],
+      ['EYYUBİLER', 38.5, 34.4, 'ayyubid', 0.2],
+      ['MISIR (EYYUBİ)', 28.2, 30.25, 'ayyubid', 0.16],
+      ['KIBRIS KR.', 33.3, 34.45, 'cyprus', 0],
+      ['GÜRCİSTAN', 44.2, 41.25, 'georgia', 0.12],
+      ['KIPÇAK', 42.0, 46.6, 'kipchak', 0.2],
+      ['RESÛLÎLER', 45.2, 15.5, 'rasulid', 0.14],
+      ['UYÛNÎLER', 50.1, 24.4, 'uyunid', 0],
+      ['UMMAN', 56.5, 22.2, 'oman', 0],
+      ['ARAP KABİLELERİ', 45.2, 26.2, 'arab', 0.22],
+      ['ABBASİLER', 45.1, 32.95, 'abbasid', 0.16],
+      ['KUDÜS KR.', 34.6, 33.32, 'jerusalem', 0],
+      ['HARZEMŞAHLAR', 48.0, 36.85, 'khwarazm', 0.24],
+      ['ANTAKYA', 34.95, 35.92, 'antioch', 0],
+      ['GİRİT', 24.9, 34.55, 'venice', 0],
+      ['ATİNA D.', 23.3, 37.15, 'athens', 0],
+      ['MOĞOL İMPARATORLUĞU', 97.0, 44.5, 'chagatai', 0.28],
+      ['DELHİ SULTANLIĞI', 79.0, 28.5, 'delhi', 0.24],
+      ['GUCERAT', 71.4, 23.3, 'gujarat', 0.12],
+      ['RACİPUT', 76.5, 23.9, 'rajput', 0.12],
+      ['YADAVA', 75.0, 18.2, 'yadava', 0.12],
+      ['KAKATİYA', 80.5, 18.5, 'kakatiya', 0.12],
+      ['TİBET', 89.5, 32.0, 'tibet', 0.18],
+      ['ÇOLA', 77.8, 11.5, 'chola', 0.12],
+      ['JİN HANEDANLIĞI', 113.5, 35.0, 'jin', 0.22],
+      ['GÜNEY SONG', 112.5, 28.0, 'song', 0.24],
+      ['KİLVA SULTANLIĞI', 38.0, -7.8, 'kilwa', 0.18],
+      ['MUVAHHİDLER', -4.2, 33.4, 'almohad', 0.2],
+      ['HAFSÎLER', 9.2, 34.2, 'hafsid', 0.16],
+      ['ENDÜLÜS', -4.2, 37.4, 'almohad', 0.14],
+      ['KASTİLYA', -4.2, 40.8, 'castile', 0.14],
+      ['PORTEKİZ', -8.2, 39.4, 'portugal', 0.12],
+      ['ARAGON', 0.4, 41.2, 'aragon', 0.12],
+      ['CENEVİZ', 8.2, 44.3, 'genoa', 0],
+      ['FLORANSA', 11.2, 43.4, 'florence', 0],
+      ['VENEDİK', 13.5, 45.1, 'venice', 0],
+      ['PAPALIK', 12.8, 42.3, 'papal', 0],
+      ['SİCİLYA', 15.2, 39.2, 'sicily', 0.12],
+      ['MACARİSTAN', 19.8, 47.0, 'hungary', 0.16],
+      ['BULGAR İMP.', 25.0, 43.2, 'bulgar', 0.14],
+      ['EPİRUS', 21.2, 40.2, 'epirus', 0.1],
+      ['SIRBİSTAN', 20.1, 43.3, 'serbia', 0.12],
+      ['BOSNA', 17.9, 43.8, 'bosnia', 0],
+      ['AHAYA', 22.1, 37.3, 'achaea', 0],
+      ['RAGUSA', 17.9, 42.6, 'ragusa', 0],
+    ].map(([t, lo, la, st, curve]) => ({ t, p: XYp(lo as number, la as number), st, curve: curve as number }));
     g.seaLbl = [
-      ['K A R A D E N İ Z', 33.2, 43.4, 0],
-      ['A K D E N İ Z', 30.2, 34.45, 0],
-      ['H A Z A R', 51.2, 41.6, 0],
-      ['ADALAR DENİZİ', 25.15, 37.85, -72],
-      ['B A H R - İ   Z E N C', 52.0, -3.5, 0],
-      ['H İ N T   O K Y A N U S U', 64.0, 6.0, 0],
-      ['B E N G A L   K Ö R F E Z İ', 88.0, 14.0, 0],
-      ['G Ü N E Y   Ç İ N   D E N İ Z İ', 114.0, 15.0, 0],
-      ['D O Ğ U   Ç İ N   D E N İ Z İ', 126.0, 28.0, 0],
-      ['B Ü Y Ü K   O K Y A N U S', 132.0, 12.0, 0],
-      ['BATI AKDENİZ', 4.8, 39.3, 0],
-      ['ATLAS OKYANUSU', -9.4, 34.2, -80],
-    ].map(([t, lo, la, rot]) => ({ t, p: XYp(lo as number, la as number), rot }));
+      ['K A R A D E N İ Z', 33.2, 43.4, 0, -0.22],
+      ['A K D E N İ Z', 30.2, 34.45, 0, 0.2],
+      ['H A Z A R', 51.2, 41.6, 0, 0.18],
+      ['ADALAR DENİZİ', 25.15, 37.85, -72, 0],
+      ['B A H R - İ   Z E N C', 52.0, -3.5, 0, 0.2],
+      ['H İ N T   O K Y A N U S U', 64.0, 6.0, 0, 0.22],
+      ['B E N G A L   K Ö R F E Z İ', 88.0, 14.0, 0, 0.18],
+      ['G Ü N E Y   Ç İ N   D E N İ Z İ', 114.0, 15.0, 0, 0.2],
+      ['D O Ğ U   Ç İ N   D E N İ Z İ', 126.0, 28.0, 0, 0.18],
+      ['B Ü Y Ü K   O K Y A N U S', 132.0, 12.0, 0, 0.2],
+      ['BATI AKDENİZ', 4.8, 39.3, 0, 0.16],
+      ['ATLAS OKYANUSU', -9.4, 34.2, -80, 0],
+    ].map(([t, lo, la, rot, curve]) => ({ t, p: XYp(lo as number, la as number), rot, curve: curve as number }));
     g.lakeLbl = [
       ['Aral Gölü', 59.8, 45.3],
       ['Urmiye G.', 45.4, 37.6],
@@ -513,17 +612,26 @@ export function createMapEngine(deps: MapRuntimeDeps) {
   let _noiseTile: HTMLCanvasElement | null = null;
   function waveTile() {
     if (_wavePat) return _wavePat;
-    const c = newCanvas(96, 40);
+    const c = newCanvas(112, 48);
     const x = c.getContext('2d')!;
     x.strokeStyle = '#fff';
-    x.lineWidth = 1.1;
+    x.lineWidth = 1.05;
     x.lineCap = 'round';
     x.beginPath();
-    x.moveTo(6, 12);
-    x.quadraticCurveTo(16, 6, 26, 12);
-    x.quadraticCurveTo(36, 18, 46, 12);
-    x.moveTo(54, 30);
-    x.quadraticCurveTo(64, 24, 74, 30);
+    x.moveTo(6, 13);
+    x.quadraticCurveTo(16, 7, 26, 13);
+    x.quadraticCurveTo(36, 19, 46, 13);
+    x.moveTo(60, 35);
+    x.quadraticCurveTo(70, 29, 80, 35);
+    x.quadraticCurveTo(90, 41, 100, 35);
+    x.stroke();
+    x.lineWidth = 0.7;
+    x.globalAlpha = 0.55;
+    x.beginPath();
+    x.moveTo(66, 11);
+    x.quadraticCurveTo(76, 8, 86, 11);
+    x.moveTo(14, 36);
+    x.quadraticCurveTo(24, 33, 34, 36);
     x.stroke();
     _wavePat = c;
     return c;
@@ -536,11 +644,32 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     let seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < d.data.length; i += 4) {
-      const v = (120 + rnd() * 135) | 0;
-      d.data[i] = d.data[i + 1] = d.data[i + 2] = v;
-      d.data[i + 3] = Math.round(rnd() * 26);
+      const n = rnd();
+      const v = (116 + n * 138) | 0;
+      d.data[i] = Math.min(255, v + 6);
+      d.data[i + 1] = v;
+      d.data[i + 2] = Math.max(0, v - 10);
+      d.data[i + 3] = Math.round(n * 24);
     }
     x.putImageData(d, 0, 0);
+    // Subtle organic vellum fibers
+    x.strokeStyle = 'rgba(138,104,54,0.06)';
+    x.lineWidth = 0.8;
+    for (let f = 0; f < 28; f++) {
+      const fx = rnd() * 128;
+      const fy = rnd() * 128;
+      const ang = rnd() * TAU;
+      const len = 6 + rnd() * 12;
+      x.beginPath();
+      x.moveTo(fx, fy);
+      x.quadraticCurveTo(
+        fx + Math.cos(ang + 0.3) * len * 0.5,
+        fy + Math.sin(ang + 0.3) * len * 0.5,
+        fx + Math.cos(ang) * len,
+        fy + Math.sin(ang) * len,
+      );
+      x.stroke();
+    }
     _noiseTile = c;
     return c;
   }
@@ -603,7 +732,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.clearRect(0, 0, w * ratio, h * ratio);
 
-    // Seamless full-viewport sea base (no clipped slabs on tall/ultrawide screens)
+    // Seamless full-viewport sea base
     const sg = x.createLinearGradient(0, 0, 0, h * ratio);
     sg.addColorStop(0, P.seaTop);
     sg.addColorStop(0.5, P.seaMid);
@@ -611,14 +740,15 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     x.fillStyle = sg;
     x.fillRect(0, 0, w * ratio, h * ratio);
 
-    // Subtle sea wave pattern locked cleanly to world origin
+    // Sea wave pattern locked to world origin
+    let wavePat: CanvasPattern | null = null;
     try {
-      const pt = x.createPattern(waveTile(), 'repeat');
-      if (pt) {
-        const ws = isMini ? ratio * 0.45 : ratio * clamp(s * 2.2, 0.72, 1.35);
-        pt.setTransform(new DOMMatrix([ws, 0, 0, ws, ox * ratio, oy * ratio]));
-        x.globalAlpha = E.theme === 'dark' ? 0.3 : 0.38;
-        x.fillStyle = pt;
+      wavePat = x.createPattern(waveTile(), 'repeat');
+      if (wavePat) {
+        const ws = isMini ? ratio * 0.45 : ratio * clamp(s * 2.1, 0.72, 1.32);
+        wavePat.setTransform(new DOMMatrix([ws, 0, 0, ws, ox * ratio, oy * ratio]));
+        x.globalAlpha = E.theme === 'dark' ? 0.34 : 0.42;
+        x.fillStyle = wavePat;
         x.fillRect(0, 0, w * ratio, h * ratio);
         x.globalAlpha = 1;
       }
@@ -630,7 +760,6 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     x.setTransform(k, 0, 0, k, ox * ratio, oy * ratio);
     const px = (v: number) => (v * ratio) / k;
 
-    // World-locked cartographic map frame [16, 16, MAP_W - 32, MAP_H - 32]
     const frameX = 16;
     const frameY = 16;
     const frameW = MAP_W - 32;
@@ -641,28 +770,34 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     framePath.rect(frameX, frameY, frameW, frameH);
     x.clip(framePath);
 
-    // Coast glows
+    // Outer coastal bathymetry & shoreline ripples around landmass & islands
     x.lineJoin = 'round';
     x.lineCap = 'round';
-    x.strokeStyle = P.glow1;
-    x.lineWidth = px(16);
-    x.stroke(g.land);
-    x.strokeStyle = P.glow2;
-    x.lineWidth = px(6);
-    x.stroke(g.land);
-    if (boundsIntersect(viewBounds, g.cyprus.bounds)) {
-      x.strokeStyle = P.glow1;
-      x.lineWidth = px(11);
-      x.stroke(g.cyprus.path);
-    }
+    const strokeBathymetry = (path: Path2D, scaleMult = 1) => {
+      x.strokeStyle = P.bathy1;
+      x.lineWidth = px(32 * scaleMult);
+      x.stroke(path);
+      x.strokeStyle = P.bathy2;
+      x.lineWidth = px(18 * scaleMult);
+      x.stroke(path);
+      x.strokeStyle = P.bathy3;
+      x.lineWidth = px(9 * scaleMult);
+      x.stroke(path);
+      if (!isMini) {
+        x.strokeStyle = P.ripple;
+        x.lineWidth = px(5.4 * scaleMult);
+        x.setLineDash([px(10), px(4.5)]);
+        x.stroke(path);
+        x.setLineDash([]);
+      }
+    };
+    strokeBathymetry(g.land, 1);
+    if (boundsIntersect(viewBounds, g.cyprus.bounds)) strokeBathymetry(g.cyprus.path, 0.72);
     for (const q of g.aegean) {
-      if (!boundsIntersect(viewBounds, q.bounds)) continue;
-      x.strokeStyle = P.glow1;
-      x.lineWidth = px(10);
-      x.stroke(q.path);
+      if (boundsIntersect(viewBounds, q.bounds)) strokeBathymetry(q.path, 0.65);
     }
 
-    // Landmass fill
+    // Landmass vellum fill
     const lg = x.createRadialGradient(MAP_W * 0.45, MAP_H * 0.46, 60, MAP_W * 0.45, MAP_H * 0.46, MAP_W * 0.62);
     lg.addColorStop(0, P.landA);
     lg.addColorStop(0.62, P.landB);
@@ -670,7 +805,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     x.fillStyle = lg;
     x.fill(g.land);
 
-    // Paper grain clipped to land
+    // Clip all landmass grain, coastal stipple, territories, dunes, and climate strictly to g.land
     x.save();
     x.clip(g.land);
     try {
@@ -678,7 +813,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       if (pt) {
         pt.setTransform(new DOMMatrix([ratio * 0.9, 0, 0, ratio * 0.9, ox * ratio, oy * ratio]));
         x.setTransform(1, 0, 0, 1, 0, 0);
-        x.globalAlpha = E.theme === 'dark' ? 0.52 : 0.76;
+        x.globalAlpha = E.theme === 'dark' ? 0.56 : 0.82;
         x.fillStyle = pt;
         x.fillRect(0, 0, w * ratio, h * ratio);
         x.globalAlpha = 1;
@@ -688,7 +823,21 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       // ignore
     }
 
-    // Political territories & borders
+    // Delicate inner coastline stippling/hatching along land edge
+    if (!isMini) {
+      x.strokeStyle = P.coastStipple;
+      x.lineWidth = px(6.5);
+      x.globalAlpha = 0.28;
+      x.stroke(g.land);
+      x.lineWidth = px(3.8);
+      x.globalAlpha = 0.62;
+      x.setLineDash([px(0.9), px(2.6)]);
+      x.stroke(g.land);
+      x.setLineDash([]);
+      x.globalAlpha = 1;
+    }
+
+    // Political territories & zoom-aware historical atlas borders
     const tax = mg === -2;
     const dng = mg === -4;
     const ws = dng ? new Set(deps.activeWars().flatMap((wr: any) => [wr.a, wr.b])) : null;
@@ -699,23 +848,49 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         : dng && ws && ws.has(st)
           ? '#a8402a'
           : mute((STATES[st] || { c: '#888' }).c, dk);
-    const opFor = (st: string) => (tax ? 0.5 : dng ? (ws && ws.has(st) ? 0.4 : 0.1) : P.tint);
+    const opFor = (st: string) => (tax ? 0.48 : dng ? (ws && ws.has(st) ? 0.4 : 0.1) : P.tint);
     const geoM = mg === -5 || mg === -7;
 
     if (!geoM) {
+      // Base translucent territory wash
       for (let i = 0; i < TERR.length; i++) {
         const t = TERR[i];
         if (t.isl) continue;
         const tp = g.terrPoly[i];
         if (!boundsIntersect(viewBounds, tp.bounds)) continue;
+        const col = fillFor(t.st);
         x.globalAlpha = opFor(t.st);
-        x.fillStyle = fillFor(t.st);
+        x.fillStyle = col;
         x.fill(tp.path);
+
+        // Soft inner territory tint band (hand-tinted historical atlas edge)
+        if (!isMini) {
+          x.save();
+          x.clip(tp.path);
+          x.strokeStyle = col;
+          x.globalAlpha = tax || dng ? 0.34 : 0.24;
+          x.lineWidth = px(s > 0.35 ? 10.5 : 7.5);
+          x.stroke(tp.path);
+          x.restore();
+        }
       }
       x.globalAlpha = 1;
+
+      // Double-ink & zoom-aware dashed border strokes
+      if (!isMini) {
+        x.strokeStyle = P.borderOuter;
+        x.lineWidth = px(s > 0.35 ? 2.5 : 1.9);
+        for (let i = 0; i < TERR.length; i++) {
+          const t = TERR[i];
+          if (t.isl) continue;
+          const tp = g.terrPoly[i];
+          if (!boundsIntersect(viewBounds, tp.bounds)) continue;
+          x.stroke(tp.path);
+        }
+      }
       x.strokeStyle = P.border;
-      x.lineWidth = px(1.25);
-      x.setLineDash([px(7), px(3), px(1.5), px(3)]);
+      x.lineWidth = px(s > 0.35 ? 1.35 : 1.05);
+      x.setLineDash(s > 0.35 ? [px(9), px(3), px(1.6), px(3)] : [px(6), px(2.6), px(1.2), px(2.6)]);
       for (let i = 0; i < TERR.length; i++) {
         const t = TERR[i];
         if (t.isl) continue;
@@ -726,12 +901,12 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       x.setLineDash([]);
     }
 
-    // World-locked geographic latitude/longitude graticule
+    // World-locked geographic latitude/longitude graticule across land
     if (!isMini) {
       const grat = computeGraticuleTicks(viewBounds, s > 0.4 ? 5 : 10);
       x.save();
-      x.strokeStyle = E.theme === 'dark' ? 'rgba(225,205,160,.09)' : 'rgba(92,64,34,.11)';
-      x.lineWidth = px(0.8);
+      x.strokeStyle = E.theme === 'dark' ? 'rgba(225,205,160,.10)' : 'rgba(92,64,34,.11)';
+      x.lineWidth = px(0.75);
       x.setLineDash([px(3), px(5)]);
       for (const ln of grat.lons) {
         x.beginPath();
@@ -749,19 +924,41 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       x.restore();
     }
 
-    // Desert dunes
-    if (!isMini && s > 0.14) {
-      x.strokeStyle = P.dune;
-      x.lineWidth = px(1);
-      for (const [dx, dy] of g.dunes) {
-        if (dx < viewBounds[0] - 20 || dx > viewBounds[2] + 20 || dy < viewBounds[1] - 10 || dy > viewBounds[3] + 10) {
+    // Wind-swept desert dunes & stipple patterns
+    if (!isMini && s > 0.13) {
+      for (const dn of g.dunes) {
+        const [dx, dy] = dn.p;
+        const sc = dn.sc;
+        if (dx < viewBounds[0] - 24 || dx > viewBounds[2] + 24 || dy < viewBounds[1] - 16 || dy > viewBounds[3] + 16) {
           continue;
         }
+        x.strokeStyle = P.dune;
+        x.lineWidth = px(1.05);
         x.beginPath();
-        x.moveTo(dx - 12, dy);
-        x.quadraticCurveTo(dx - 4, dy - 4.5, dx + 4, dy);
-        x.quadraticCurveTo(dx + 10, dy + 4.5, dx + 16, dy);
+        x.moveTo(dx - 13 * sc, dy);
+        x.quadraticCurveTo(dx - 4 * sc, dy - 4.8 * sc, dx + 5 * sc, dy);
+        x.quadraticCurveTo(dx + 11 * sc, dy + 4.2 * sc, dx + 17 * sc, dy - 0.5 * sc);
         x.stroke();
+
+        x.strokeStyle = P.duneShade;
+        x.lineWidth = px(0.8);
+        x.beginPath();
+        x.moveTo(dx - 7 * sc, dy + 4.5 * sc);
+        x.quadraticCurveTo(dx + 1 * sc, dy + 1.5 * sc, dx + 9 * sc, dy + 4.8 * sc);
+        x.stroke();
+
+        // Fine leeward wind stipple dots
+        if (s > 0.22) {
+          x.fillStyle = P.duneShade;
+          const dotR = px(0.75);
+          for (let kDot = 0; kDot < 4; kDot++) {
+            const sx = dx - 6 * sc + kDot * 5.2 * sc;
+            const sy = dy + (kDot % 2 ? 7.2 : -3.2) * sc;
+            x.beginPath();
+            x.arc(sx, sy, dotR, 0, TAU);
+            x.fill();
+          }
+        }
       }
     }
 
@@ -804,28 +1001,65 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     }
     x.restore(); // end land clip
 
-    // Coastline
+    // Primary coastline ink line
     x.strokeStyle = P.coast;
-    x.lineWidth = px(1.7);
+    x.lineWidth = px(1.75);
     x.stroke(g.land);
 
-    // Internal seas with world-anchored gradient (0 -> MAP_H) so pan/zoom never shifts sea colors!
+    // Internal seas with world-anchored gradient, waves, and inner coastal bathymetry
     const internalSeaGrad = x.createLinearGradient(0, 0, 0, MAP_H);
     internalSeaGrad.addColorStop(0, P.seaTop);
     internalSeaGrad.addColorStop(0.5, P.seaMid);
     internalSeaGrad.addColorStop(1, P.seaBot);
     for (const q of g.seas) {
       if (!boundsIntersect(viewBounds, q.bounds)) continue;
+      x.save();
+      x.clip(q.path);
       x.fillStyle = internalSeaGrad;
       x.fill(q.path);
-      x.strokeStyle = P.glow1;
-      x.lineWidth = px(10);
+
+      if (wavePat) {
+        x.setTransform(1, 0, 0, 1, 0, 0);
+        x.globalAlpha = E.theme === 'dark' ? 0.34 : 0.42;
+        x.fillStyle = wavePat;
+        x.fillRect(0, 0, w * ratio, h * ratio);
+        x.globalAlpha = 1;
+        x.setTransform(k, 0, 0, k, ox * ratio, oy * ratio);
+      }
+
+      // Inner sea coastal bathymetry & shoreline ripples
+      x.strokeStyle = P.bathy1;
+      x.lineWidth = px(28);
       x.stroke(q.path);
-      x.strokeStyle = P.glow2;
-      x.lineWidth = px(3.4);
+      x.strokeStyle = P.bathy2;
+      x.lineWidth = px(16);
       x.stroke(q.path);
+      x.strokeStyle = P.bathy3;
+      x.lineWidth = px(8);
+      x.stroke(q.path);
+      if (!isMini) {
+        x.strokeStyle = P.ripple;
+        x.lineWidth = px(4.8);
+        x.setLineDash([px(9), px(4.5)]);
+        x.stroke(q.path);
+        x.setLineDash([]);
+      }
+      x.restore();
+
+      // Delicate land-side coastal stippling around internal sea edges
+      if (!isMini) {
+        x.save();
+        x.strokeStyle = P.coastStipple;
+        x.lineWidth = px(3.4);
+        x.globalAlpha = 0.45;
+        x.setLineDash([px(0.9), px(2.5)]);
+        x.stroke(q.path);
+        x.setLineDash([]);
+        x.restore();
+      }
+
       x.strokeStyle = P.coast;
-      x.lineWidth = px(1.5);
+      x.lineWidth = px(1.55);
       x.stroke(q.path);
     }
 
@@ -838,6 +1072,15 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         x.globalAlpha = opFor(st);
         x.fillStyle = fillFor(st);
         x.fill(path);
+        if (!isMini) {
+          x.save();
+          x.clip(path);
+          x.strokeStyle = fillFor(st);
+          x.globalAlpha = 0.25;
+          x.lineWidth = px(6);
+          x.stroke(path);
+          x.restore();
+        }
         x.globalAlpha = 1;
       }
       x.strokeStyle = P.coast;
@@ -858,75 +1101,160 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       x.stroke(q.path);
     }
 
-    // Rivers & lakes
+    // Tapered rivers & lakes
     x.lineCap = 'round';
-    x.strokeStyle = P.riverGlow;
-    x.lineWidth = px(3.4);
+    x.lineJoin = 'round';
+    const glowW = geoM ? [2.9, 4.1, 5.3] : [2.1, 3.1, 4.1];
+    const inkW = geoM ? [1.25, 2.0, 2.85] : [0.95, 1.5, 2.2];
     for (const r of g.rivers) {
-      if (boundsIntersect(viewBounds, r.bounds)) x.stroke(r.path);
+      if (!boundsIntersect(viewBounds, r.bounds)) continue;
+      const segs = r.segs;
+      for (let si = 0; si < 3; si++) {
+        if (!segs[si]) continue;
+        x.strokeStyle = P.riverGlow;
+        x.lineWidth = px(glowW[si]);
+        x.stroke(segs[si]);
+      }
+      for (let si = 0; si < 3; si++) {
+        if (!segs[si]) continue;
+        x.strokeStyle = P.river;
+        x.lineWidth = px(inkW[si]);
+        x.stroke(segs[si]);
+      }
     }
-    x.strokeStyle = P.river;
-    x.lineWidth = px(geoM ? 2 : 1.2);
-    for (const r of g.rivers) {
-      if (boundsIntersect(viewBounds, r.bounds)) x.stroke(r.path);
-    }
-    x.fillStyle = P.lake;
-    x.strokeStyle = P.lakeLine;
-    x.lineWidth = px(1.1);
     for (const l of g.lakes) {
-      if (boundsIntersect(viewBounds, l.bounds)) {
-        x.fill(l.path);
+      if (!boundsIntersect(viewBounds, l.bounds)) continue;
+      x.fillStyle = P.lake;
+      x.fill(l.path);
+      if (!isMini) {
+        x.save();
+        x.clip(l.path);
+        x.strokeStyle = P.ripple;
+        x.lineWidth = px(3.2);
         x.stroke(l.path);
+        x.restore();
+      }
+      x.strokeStyle = P.lakeLine;
+      x.lineWidth = px(1.15);
+      x.stroke(l.path);
+    }
+
+    // Silk Road double-braided golden-ochre imperial spine
+    if (!dng && g.silkPath) {
+      x.strokeStyle = P.silkAura;
+      x.lineWidth = px(6.2);
+      x.stroke(g.silkPath);
+      x.strokeStyle = P.silkCase;
+      x.lineWidth = px(3.4);
+      x.stroke(g.silkPath);
+      x.strokeStyle = P.silkGold;
+      x.lineWidth = px(2.1);
+      x.stroke(g.silkPath);
+      x.strokeStyle = P.silkBraid;
+      x.lineWidth = px(1.25);
+      x.setLineDash([px(3.5), px(3.5)]);
+      x.stroke(g.silkPath);
+      x.setLineDash([]);
+    }
+
+    // Trade roads (standard land roads & nautical sea lanes)
+    if (!geoM) paintRoads(x, px, P, viewBounds);
+
+    // Seljuk Caravanserai corridor monuments (HAN_SPOTS)
+    if (!geoM && !isMini && s > 0.14 && g.hanSpots) {
+      const hs = clamp(s * 4.4, 0.55, 0.95);
+      for (const hSpot of g.hanSpots) {
+        const { mx, my, ang } = hSpot;
+        if (mx < viewBounds[0] - 20 || mx > viewBounds[2] + 20 || my < viewBounds[1] - 20 || my > viewBounds[3] + 20) {
+          continue;
+        }
+        const u = hs / s;
+        x.save();
+        x.translate(mx, my);
+        x.rotate(ang);
+        x.scale(u, u);
+        // Subtle Seljuk stone-portal diamond emblem
+        x.fillStyle = dk ? '#261f14' : '#f9efd4';
+        x.strokeStyle = P.silkGold;
+        x.lineWidth = px(1.2) / u;
+        x.beginPath();
+        x.moveTo(0, -4.6);
+        x.lineTo(4.6, 0);
+        x.lineTo(0, 4.6);
+        x.lineTo(-4.6, 0);
+        x.closePath();
+        x.fill();
+        x.stroke();
+        // Inner arch pip
+        x.fillStyle = dk ? '#e5b858' : '#8a5216';
+        x.beginPath();
+        x.arc(0, 0, 1.5, 0, TAU);
+        x.fill();
+        x.restore();
       }
     }
 
-    // Silk Road gold dotted spine
-    x.strokeStyle = 'rgba(160,118,32,.38)';
-    x.lineWidth = px(2.6);
-    x.setLineDash([px(0.5), px(7)]);
-    x.beginPath();
-    g.silk.forEach(([a, b]: WorldPoint, i: number) => (i ? x.lineTo(a, b) : x.moveTo(a, b)));
-    x.stroke();
-    x.setLineDash([]);
-
-    // Trade roads
-    if (!geoM) paintRoads(x, px, P, viewBounds);
-
-    // Mountains
+    // Layered historical hachured mountains
     if (!isMini && s > 0.075) {
-      const ms = clamp(s * 5.2, 0.5, 0.95) * (geoM ? 1.3 : 1);
+      const ms = clamp(s * 5.2, 0.52, 0.96) * (geoM ? 1.32 : 1);
       for (const m of g.mtn) {
         const [mx, my] = m.p;
-        if (mx < viewBounds[0] - 30 || mx > viewBounds[2] + 30 || my < viewBounds[1] - 30 || my > viewBounds[3] + 30) {
+        if (mx < viewBounds[0] - 32 || mx > viewBounds[2] + 32 || my < viewBounds[1] - 32 || my > viewBounds[3] + 32) {
           continue;
         }
         const u = (m.sc * ms) / s;
         x.save();
         x.translate(mx, my);
         x.scale(u, u);
-        x.globalAlpha = 0.7;
+        // Base relief shadow
+        x.fillStyle = P.mtnShadow;
+        x.beginPath();
+        x.ellipse(1.2, 5.4, 9.6, 2.2, 0, 0, TAU);
+        x.fill();
+
+        // Sunlit western slope
+        x.globalAlpha = 0.85;
         x.fillStyle = P.mtnA;
         x.beginPath();
-        x.moveTo(-9, 5);
-        x.lineTo(0, -7);
-        x.lineTo(9, 5);
+        x.moveTo(-9.5, 5);
+        x.lineTo(0, -7.6);
+        x.lineTo(1.2, 5);
         x.closePath();
         x.fill();
+
+        // Shaded eastern slope
         x.fillStyle = P.mtnB;
-        x.globalAlpha = 0.4;
+        x.globalAlpha = 0.72;
         x.beginPath();
-        x.moveTo(0, -7);
-        x.lineTo(9, 5);
-        x.lineTo(1.5, 5);
+        x.moveTo(0, -7.6);
+        x.lineTo(9.5, 5);
+        x.lineTo(1.0, 5);
         x.closePath();
         x.fill();
-        x.globalAlpha = 0.8;
+
+        // Diagonal engraving hachures along shaded eastern slope
+        x.globalAlpha = 0.85;
+        x.strokeStyle = P.mtnHachure;
+        x.lineWidth = px(0.85) / u;
+        x.beginPath();
+        x.moveTo(0.8, -4.5);
+        x.lineTo(3.6, 4.6);
+        x.moveTo(2.4, -1.6);
+        x.lineTo(5.6, 4.6);
+        x.moveTo(4.2, 1.0);
+        x.lineTo(7.4, 4.6);
+        x.stroke();
+
+        // Crisp mountain ridge contour & spine
+        x.globalAlpha = 0.9;
         x.strokeStyle = P.mtnLine;
         x.lineWidth = px(1.1) / u;
         x.beginPath();
-        x.moveTo(-9, 5);
-        x.lineTo(0, -7);
-        x.lineTo(9, 5);
+        x.moveTo(-9.5, 5);
+        x.lineTo(0, -7.6);
+        x.lineTo(9.5, 5);
+        x.moveTo(0, -7.6);
+        x.lineTo(1.0, 5);
         x.stroke();
         x.restore();
       }
@@ -934,20 +1262,75 @@ export function createMapEngine(deps: MapRuntimeDeps) {
 
     x.restore(); // end map frame clip
 
-    // Soft outer border shadow & gold frame — keeps outer sea living & never creates solid cut-off slabs
+    // Soft outer border shadow & ornate 1229 graduated atlas neatline frame
     x.save();
     x.fillStyle = P.outerTint;
     x.beginPath();
     x.rect(-2000, -2000, MAP_W + 4000, MAP_H + 4000);
     x.rect(frameX, frameY, frameW, frameH);
     x.fill('evenodd');
-    x.strokeStyle = P.frameGold;
-    x.lineWidth = px(isMini ? 1.4 : 2.2);
-    x.strokeRect(frameX, frameY, frameW, frameH);
+
     if (!isMini) {
-      x.strokeStyle = 'rgba(185,154,82,.42)';
-      x.lineWidth = px(1);
-      x.strokeRect(frameX - px(5), frameY - px(5), frameW + px(10), frameH + px(10));
+      const band = px(5.2);
+      const gratFrame = computeGraticuleTicks(mapBounds, 5);
+      // Alternating brass & dark ink neatline segments along top/bottom & left/right borders
+      x.lineWidth = band;
+      for (let i = 0; i < gratFrame.lons.length - 1; i++) {
+        const x0 = clamp(gratFrame.lons[i].x, frameX, frameX + frameW);
+        const x1 = clamp(gratFrame.lons[i + 1].x, frameX, frameX + frameW);
+        if (x1 <= x0) continue;
+        x.strokeStyle = i % 2 === 0 ? P.frameGold : P.frameInk;
+        x.beginPath();
+        x.moveTo(x0, frameY - band * 0.5);
+        x.lineTo(x1, frameY - band * 0.5);
+        x.moveTo(x0, frameY + frameH + band * 0.5);
+        x.lineTo(x1, frameY + frameH + band * 0.5);
+        x.stroke();
+      }
+      for (let i = 0; i < gratFrame.lats.length - 1; i++) {
+        const y0 = clamp(gratFrame.lats[i].y, frameY, frameY + frameH);
+        const y1 = clamp(gratFrame.lats[i + 1].y, frameY, frameY + frameH);
+        if (y1 <= y0) continue;
+        x.strokeStyle = i % 2 === 0 ? P.frameGold : P.frameInk;
+        x.beginPath();
+        x.moveTo(frameX - band * 0.5, y0);
+        x.lineTo(frameX - band * 0.5, y1);
+        x.moveTo(frameX + frameW + band * 0.5, y0);
+        x.lineTo(frameX + frameW + band * 0.5, y1);
+        x.stroke();
+      }
+
+      // Degree tick labels on the neatline when visible inside viewport
+      const showStep = s > 0.42 ? 5 : 10;
+      x.font = `600 ${px(9.5)}px "Fira Sans",system-ui,sans-serif`;
+      x.fillStyle = P.frameGold;
+      x.textAlign = 'center';
+      x.textBaseline = 'bottom';
+      for (const ln of gratFrame.lons) {
+        if (ln.deg % showStep !== 0 || ln.x < viewBounds[0] || ln.x > viewBounds[2]) continue;
+        if (frameY >= viewBounds[1] && frameY <= viewBounds[3]) {
+          x.fillText(ln.label, ln.x, frameY - band - px(2));
+        }
+      }
+      x.textAlign = 'right';
+      x.textBaseline = 'middle';
+      for (const lt of gratFrame.lats) {
+        if (lt.deg % showStep !== 0 || lt.y < viewBounds[1] || lt.y > viewBounds[3]) continue;
+        if (frameX >= viewBounds[0] && frameX <= viewBounds[2]) {
+          x.fillText(lt.label, frameX - band - px(3), lt.y);
+        }
+      }
+
+      x.strokeStyle = P.frameGold;
+      x.lineWidth = px(1.6);
+      x.strokeRect(frameX, frameY, frameW, frameH);
+      x.strokeStyle = P.frameGold;
+      x.lineWidth = px(1.2);
+      x.strokeRect(frameX - band, frameY - band, frameW + band * 2, frameH + band * 2);
+    } else {
+      x.strokeStyle = P.frameGold;
+      x.lineWidth = px(1.4);
+      x.strokeRect(frameX, frameY, frameW, frameH);
     }
     x.restore();
 
@@ -966,6 +1349,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
 
     for (const e of g.landE) {
       if (!boundsIntersect(viewBounds, e.bounds)) continue;
+      if (!dng && e.isSilk) continue; // Braided Silk Road spline renders these cleanly
       const [x1, y1] = g.xy[e.a];
       const [x2, y2] = g.xy[e.b];
       if (dng) {
@@ -975,17 +1359,27 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         x.globalAlpha = war || r >= 0.22 ? 0.95 : 0.8;
         x.lineWidth = px(war || r >= 0.22 ? 3 : 2.2);
         x.setLineDash(war ? [px(8), px(3)] : [px(5), px(4)]);
+        x.beginPath();
+        x.moveTo(x1, y1);
+        if (e.lc) x.quadraticCurveTo(e.lc[0], e.lc[1], x2, y2);
+        else x.lineTo(x2, y2);
+        x.stroke();
       } else {
+        x.beginPath();
+        x.moveTo(x1, y1);
+        if (e.lc) x.quadraticCurveTo(e.lc[0], e.lc[1], x2, y2);
+        else x.lineTo(x2, y2);
+        x.strokeStyle = P.roadCase;
+        x.globalAlpha = 0.75;
+        x.lineWidth = px(2.3);
+        x.setLineDash([]);
+        x.stroke();
         x.strokeStyle = P.roadL;
         x.globalAlpha = 1;
-        x.lineWidth = px(1.3);
-        x.setLineDash([px(2), px(5)]);
+        x.lineWidth = px(1.2);
+        x.setLineDash([px(4.2), px(3.8)]);
+        x.stroke();
       }
-      x.beginPath();
-      x.moveTo(x1, y1);
-      if (e.lc) x.quadraticCurveTo(e.lc[0], e.lc[1], x2, y2);
-      else x.lineTo(x2, y2);
-      x.stroke();
     }
 
     for (const e of g.seaE) {
@@ -1000,10 +1394,11 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         x.lineWidth = px(war || r >= 0.22 ? 3 : 2.2);
         x.setLineDash([px(3.5), px(4.5)]);
       } else {
+        // Fine nautical compass-line dashes for sea lanes
         x.strokeStyle = P.roadS;
-        x.globalAlpha = 1;
-        x.lineWidth = px(1.3);
-        x.setLineDash([px(1.5), px(5)]);
+        x.globalAlpha = 0.92;
+        x.lineWidth = px(1.25);
+        x.setLineDash([px(7.5), px(3.2), px(1.2), px(3.2)]);
       }
       x.beginPath();
       x.moveTo(x1, y1);
@@ -1168,11 +1563,15 @@ export function createMapEngine(deps: MapRuntimeDeps) {
   function ensureMarkers(s: number): MarkerLayout[] {
     const key = Math.round(s * 500) + '|' + E.stateVer;
     if (E.markKey === key && E.markers) return E.markers;
+    const S = deps.getState();
     const meta: MarkerMeta[] = new Array(C.length);
     for (let i = 0; i < C.length; i++) {
       meta[i] = {
         isRoot: i === 0,
         isCap: i === 0 || CAPS.has(C[i].n),
+        isHub: MAJOR_HUBS.has(C[i].n),
+        isPort: PORTS_SET.has(i),
+        hanLv: (S.ks && S.ks[i]) || 0,
         pri: E.pri[i],
       };
     }
@@ -1272,6 +1671,65 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     ctx.globalAlpha = 1;
   }
 
+  function drawSpacedArcText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    cx: number,
+    cy: number,
+    curve: number,
+    spacePx: number,
+    strokeHalo: boolean,
+  ): [number, number, number, number] {
+    const chars = Array.from(text);
+    const widths = chars.map((ch) => ctx.measureText(ch).width);
+    const totalW = widths.reduce((a, b) => a + b, 0) + Math.max(0, chars.length - 1) * spacePx;
+    const halfW = totalW * 0.5;
+    const fs = parseFloat((/\b(\d+(?:\.\d+)?)px/.exec(ctx.font) || ['', '14'])[1]) || 14;
+
+    if (Math.abs(curve) < 0.02 || chars.length < 3 || totalW < 18) {
+      let x = cx - halfW;
+      for (let i = 0; i < chars.length; i++) {
+        const w = widths[i];
+        const mx = x + w * 0.5;
+        if (strokeHalo) ctx.strokeText(chars[i], mx, cy);
+        ctx.fillText(chars[i], mx, cy);
+        x += w + spacePx;
+      }
+      return [cx - halfW, cy - fs * 0.55, cx + halfW, cy + fs * 0.55];
+    }
+
+    const absC = Math.min(0.42, Math.abs(curve));
+    const R = Math.max(115, totalW / absC);
+    const sag = R * (1 - Math.cos(halfW / R));
+
+    let curPos = -halfW;
+    for (let i = 0; i < chars.length; i++) {
+      const w = widths[i];
+      const midArc = curPos + w * 0.5;
+      const theta = midArc / R;
+      ctx.save();
+      if (curve > 0) {
+        // Gentle upward arch
+        const ang = -Math.PI / 2 + theta;
+        ctx.translate(cx + Math.cos(ang) * R, cy + R + Math.sin(ang) * R);
+        ctx.rotate(theta);
+      } else {
+        // Gentle downward basin curve (for seas)
+        const ang = Math.PI / 2 - theta;
+        ctx.translate(cx + Math.cos(ang) * R, cy - R + Math.sin(ang) * R);
+        ctx.rotate(-theta);
+      }
+      if (strokeHalo) ctx.strokeText(chars[i], 0, 0);
+      ctx.fillText(chars[i], 0, 0);
+      ctx.restore();
+      curPos += w + spacePx;
+    }
+
+    return curve > 0
+      ? [cx - halfW, cy - fs * 0.55, cx + halfW, cy + sag + fs * 0.55]
+      : [cx - halfW, cy - sag - fs * 0.55, cx + halfW, cy + fs * 0.55];
+  }
+
   function drawWorldLabels(
     ctx: CanvasRenderingContext2D,
     s: number,
@@ -1291,28 +1749,29 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     for (const l of g.seaLbl) {
       const X = vx(l.p[0]);
       const Y = vy(l.p[1]);
-      if (X < -200 || X > W + 200 || Y < -200 || Y > H + 200) continue;
+      if (X < -240 || X > W + 240 || Y < -220 || Y > H + 220) continue;
       const sfs =
         l.t === 'ADALAR DENİZİ' || l.t === 'BATI AKDENİZ' || l.t === 'ATLAS OKYANUSU'
           ? clamp(s * 38, 9, 17)
-          : clamp(s * 62, 11, 30);
+          : clamp(s * 60, 11, 29);
       ctx.font = `italic 400 ${sfs}px Cardo,Georgia,serif`;
       ctx.save();
       ctx.translate(X, Y);
       if (l.rot) ctx.rotate(l.rot * DEG);
-      ctx.fillText(l.t, 0, 0);
+      drawSpacedArcText(ctx, l.t, 0, 0, l.curve || 0, sfs * 0.08, false);
       ctx.restore();
     }
 
     if (s > 0.28) {
-      ctx.font = `italic 400 ${clamp(s * 30, 10, 15)}px Cardo,Georgia,serif`;
+      const rfs = clamp(s * 29, 10, 14.5);
+      ctx.font = `italic 400 ${rfs}px Cardo,Georgia,serif`;
       ctx.lineWidth = 3;
       ctx.strokeStyle = P.realmHalo;
-      ctx.fillStyle = E.theme === 'dark' ? '#a9cfdc' : '#3f6574';
+      ctx.fillStyle = E.theme === 'dark' ? '#9ec6d4' : '#3d6373';
       for (const l of g.riverLbl.concat(g.lakeLbl)) {
         const X = vx(l.p[0]);
         const Y = vy(l.p[1]);
-        if (X < -60 || X > W + 60 || Y < -40 || Y > H + 40) continue;
+        if (X < -70 || X > W + 70 || Y < -40 || Y > H + 40) continue;
         ctx.save();
         ctx.translate(X, Y);
         if (l.rot) ctx.rotate(l.rot * DEG);
@@ -1322,57 +1781,121 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       }
     }
 
-    const fs = clamp(s * 52, 10.5, 21);
-    ctx.font = `400 ${fs}px Cardo,Georgia,serif`;
-    ctx.lineWidth = Math.max(2.5, fs * 0.2);
-    ctx.strokeStyle = P.realmHalo;
-    try {
-      (ctx as any).letterSpacing = (fs * 0.16).toFixed(1) + 'px';
-    } catch (_) {
-      // ignore
-    }
-    const placed: [number, number, number, number][] = [];
-    for (const r of mg === -5 || mg === -7 ? [] : g.realm) {
-      const st = deps.cur(r.st);
-      const def = STATES[st];
-      if (!def) continue;
-      let t = r.t;
-      if (st !== r.st || (ORIG.st[st] && def.sn !== ORIG.st[st].sn)) {
-        t = def.sn.toLocaleUpperCase('tr-TR');
+    const alpha = s > 0.42 ? clamp(0.84 - (s - 0.42) * 1.9, 0, 0.84) : 0.84;
+    if (alpha >= 0.05 && mg !== -5 && mg !== -7) {
+      const markers = ensureMarkers(s);
+      const lab = ensureLabels(ctx, s);
+      const ox = vx(0);
+      const oy = vy(0);
+
+      // Build obstacle boxes from visible city labels and markers so realm watermarks never collide with city names
+      const cityObs: [number, number, number, number][] = [];
+      for (let i = 0; i < C.length; i++) {
+        const m = markers[i];
+        const mx = m.wsx + ox;
+        const my = m.wsy + oy;
+        if (mx < -180 || mx > W + 180 || my < -80 || my > H + 80) continue;
+        const mr = m.r + 2;
+        cityObs.push([mx - mr, my - mr, mx + mr, my + mr]);
+        const L = lab[i];
+        if (L && L.show) {
+          cityObs.push([mx + L.dx - 3, my + L.dy - 2, mx + L.dx + L.fullW + 3, my + L.dy + L.fullH + 2]);
+        }
       }
-      if (mg === -2 && TAXS[st]) t += ' %' + Math.round(deps.taxSt(st) * 100);
-      const X = vx(r.p[0]);
-      const Y = vy(r.p[1]);
-      const w = ctx.measureText(t).width;
-      if (X + w / 2 < 0 || X - w / 2 > W || Y < -20 || Y > H + 20) continue;
-      const b: [number, number, number, number] = [X - w / 2, Y - fs / 2, X + w / 2, Y + fs / 2];
-      if (placed.some((p) => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1])) continue;
-      placed.push(b);
-      ctx.globalAlpha = s > 0.45 ? clamp(0.8 - (s - 0.45) * 1.5, 0, 0.5) : 0.75;
-      if (ctx.globalAlpha < 0.04) continue;
+
+      const fs = clamp(s * 50, 10, 20);
+      const spc = fs * 0.17;
+      ctx.font = `400 ${fs}px Cardo,Georgia,serif`;
+      ctx.lineWidth = Math.max(2.6, fs * 0.22);
       ctx.strokeStyle = P.realmHalo;
-      ctx.strokeText(t, X, Y);
       ctx.fillStyle = P.realmInk;
-      ctx.fillText(t, X, Y);
-    }
-    try {
-      (ctx as any).letterSpacing = '0px';
-    } catch (_) {
-      // ignore
+
+      const placed: [number, number, number, number][] = [];
+      const hitsBox = (a: [number, number, number, number], list: [number, number, number, number][]) =>
+        list.some((p) => a[0] < p[2] && a[2] > p[0] && a[1] < p[3] && a[3] > p[1]);
+
+      for (const r of g.realm) {
+        const st = deps.cur(r.st);
+        const def = STATES[st];
+        if (!def) continue;
+        let t = String(r.t);
+        if (st !== r.st || (ORIG.st[st] && def.sn !== ORIG.st[st].sn)) {
+          t = String(def.sn).toLocaleUpperCase('tr-TR');
+        }
+        if (mg === -2 && TAXS[st]) t += ' %' + Math.round(deps.taxSt(st) * 100);
+
+        const X = vx(r.p[0]);
+        const Y = vy(r.p[1]);
+        const chars = Array.from(t);
+        const w = chars.reduce((acc: number, ch: string) => acc + ctx.measureText(ch).width, 0) + Math.max(0, chars.length - 1) * spc;
+        if (X + w / 2 < 0 || X - w / 2 > W || Y < -40 || Y > H + 40) continue;
+
+        const yOffsets = [0, -fs * 1.45, fs * 1.45, -fs * 2.4, fs * 2.4];
+        let chosenY: number | null = null;
+        let chosenBox: [number, number, number, number] | null = null;
+        for (const dy of yOffsets) {
+          const yy = Y + dy;
+          const sag = r.curve ? Math.min(10, (w * Math.abs(r.curve)) / 8) : 0;
+          const box: [number, number, number, number] = [
+            X - w / 2 - 4,
+            yy - fs * 0.6 - (r.curve < 0 ? sag : 0),
+            X + w / 2 + 4,
+            yy + fs * 0.6 + (r.curve > 0 ? sag : 0),
+          ];
+          if (!hitsBox(box, placed) && !hitsBox(box, cityObs)) {
+            chosenY = yy;
+            chosenBox = box;
+            break;
+          }
+        }
+        if (chosenY === null || !chosenBox) continue;
+        placed.push(chosenBox);
+        ctx.globalAlpha = alpha;
+        drawSpacedArcText(ctx, t, X, chosenY, r.curve || 0, spc, true);
+      }
     }
     ctx.globalAlpha = 1;
   }
 
-  function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, col: string) {
-    ctx.fillStyle = col;
+  function seljukStar(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    r: number,
+    fill: string,
+    stroke?: string,
+  ) {
+    // Classic 8-pointed Seljuk star (Rub el Hizb)
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = fill;
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.save();
+      if (pass === 1) ctx.rotate(Math.PI / 4);
+      const side = r * 1.38;
+      ctx.beginPath();
+      ctx.rect(-side * 0.5, -side * 0.5, side, side);
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function polygonPath(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, sides: number, rot = 0) {
     ctx.beginPath();
-    for (let k = 0; k < 10; k++) {
-      const rr = k % 2 ? r * 0.45 : r;
-      const a = -Math.PI / 2 + (k * Math.PI) / 5;
-      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    for (let k = 0; k < sides; k++) {
+      const a = rot + (k * TAU) / sides;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
     }
     ctx.closePath();
-    ctx.fill();
   }
 
   function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -1394,10 +1917,17 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     stc: string,
     mode: number,
   ) {
-    const cap = i === 0 || CAPS.has(C[i].n);
+    const isRoot = i === 0;
+    const cap = isRoot || CAPS.has(C[i].n);
+    const hub = !cap && MAJOR_HUBS.has(C[i].n);
+    const isPort = PORTS_SET.has(i);
+    const S = deps.getState();
+    const hanLv = (S.ks && S.ks[i]) || 0;
+
     const dk = E.theme === 'dark';
-    const ink = dk ? '#e3d6b4' : '#3a2a18';
-    const paper = dk ? '#2b2a24' : '#f6ecd0';
+    const ink = dk ? '#e6d8b6' : '#3a2a18';
+    const paper = dk ? '#2a261e' : '#f7edd3';
+    const gold = dk ? '#e5b84b' : '#b8861c';
     const fill =
       mode === 1
         ? '#e2b546'
@@ -1410,20 +1940,82 @@ export function createMapEngine(deps: MapRuntimeDeps) {
               ? '#4a4126'
               : '#ead49a'
             : paper;
-    ctx.lineWidth = cap ? 1.9 : 1.4;
+
+    const rimStroke = mode === 2 ? '#8a3b2b' : cap ? (isRoot ? gold : ink) : hub ? ink : ink;
+
+    // Port nautical crescent rim below marker
+    if (isPort && rr >= 3.4) {
+      ctx.save();
+      ctx.strokeStyle = dk ? '#62bac4' : '#1b7a85';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(X, Y, rr + 2.1, Math.PI * 0.18, Math.PI * 0.82);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.lineWidth = cap ? 1.85 : hub ? 1.65 : 1.3;
     ctx.fillStyle = fill;
-    ctx.strokeStyle = mode === 2 ? '#8a3b2b' : ink;
-    ctx.beginPath();
-    ctx.arc(X, Y, rr, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
+    ctx.strokeStyle = rimStroke;
+
     if (cap) {
-      star(ctx, X, Y, rr * 0.66, mode === 1 ? '#3a2a18' : i === 0 ? '#b8861c' : ink);
-    } else {
+      // Capitals: crisp circular medallion bezel + 8-pointed Seljuk star + center jewel
+      ctx.beginPath();
+      ctx.arc(X, Y, rr, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      seljukStar(ctx, X, Y, rr * 0.68, mode === 1 ? '#3a2a18' : isRoot ? '#b8861c' : mute(stc, dk));
+      ctx.fillStyle = isRoot ? '#fbf2d4' : mode === 1 ? '#e2b546' : paper;
+      ctx.beginPath();
+      ctx.arc(X, Y, Math.max(1.2, rr * 0.25), 0, TAU);
+      ctx.fill();
+    } else if (hub) {
+      // Major Silk Road / regional hubs: faceted octagon medallion + inner ring + jewel core
+      polygonPath(ctx, X, Y, rr + 0.3, 8, Math.PI / 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.arc(X, Y, Math.max(1.5, rr * 0.62), 0, TAU);
+      ctx.stroke();
       ctx.fillStyle = mute(stc, dk);
       ctx.beginPath();
-      ctx.arc(X, Y, Math.max(1.2, rr * 0.42), 0, TAU);
+      ctx.arc(X, Y, Math.max(1.3, rr * 0.38), 0, TAU);
       ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(X, Y, rr, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = mute(stc, dk);
+      ctx.beginPath();
+      ctx.arc(X, Y, Math.max(1.1, rr * 0.42), 0, TAU);
+      ctx.fill();
+    }
+
+    // Player-built caravanserai pips along top crown
+    if (hanLv > 0 && rr >= 3.2) {
+      ctx.save();
+      const spread = 0.42;
+      const startA = -Math.PI / 2 - ((hanLv - 1) * spread) / 2;
+      for (let h = 0; h < hanLv; h++) {
+        const a = startA + h * spread;
+        const hx = X + Math.cos(a) * (rr + 2.5);
+        const hy = Y + Math.sin(a) * (rr + 2.5);
+        ctx.fillStyle = '#e5b84b';
+        ctx.strokeStyle = dk ? '#1d1810' : '#4a3216';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy - 1.8);
+        ctx.lineTo(hx + 1.8, hy);
+        ctx.lineTo(hx, hy + 1.8);
+        ctx.lineTo(hx - 1.8, hy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
     }
   }
 
@@ -1445,17 +2037,17 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     if (focus) {
-      roundRect(ctx, bx + 1, by, L.w - 2, L.hh, 4);
-      ctx.fillStyle = dk ? 'rgba(40,36,26,.96)' : 'rgba(250,240,208,.97)';
+      roundRect(ctx, bx + 1, by, L.w - 2, L.hh, 3.5);
+      ctx.fillStyle = dk ? 'rgba(26,22,16,.96)' : 'rgba(251,243,216,.97)';
       ctx.fill();
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = '#b8861c';
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = dk ? '#d4a234' : '#b8861c';
       ctx.stroke();
       ctx.fillStyle = P.ink;
       ctx.fillText(L.txt, bx + 6, by + L.hh / 2 + 0.5);
     } else {
       ctx.lineJoin = 'round';
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = 3.4;
       ctx.strokeStyle = P.halo;
       ctx.strokeText(L.txt, bx + 6, by + L.hh / 2 + 0.5);
       ctx.fillStyle = P.ink;
@@ -1463,12 +2055,12 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     }
     const pl = E.pill[i];
     if (pl) {
-      const py = by + L.hh + 1;
-      roundRect(ctx, bx + 2, py, L.pw, 14, 7);
+      const py = by + L.hh + 1.5;
+      roundRect(ctx, bx + 2, py, L.pw, 14, 3.5);
       ctx.fillStyle = pl.c;
       ctx.fill();
-      ctx.strokeStyle = dk ? 'rgba(20,16,10,.8)' : 'rgba(250,240,208,.95)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = dk ? 'rgba(18,14,9,.85)' : 'rgba(250,240,208,.94)';
+      ctx.lineWidth = 0.9;
       ctx.stroke();
       ctx.font = PILL_FONT;
       ctx.fillStyle = '#fbf3dc';
@@ -1975,79 +2567,149 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     const miniVis = E.mini && E.mini.style.display !== 'none';
     const mobilePortrait = W < 768 && H > 600;
 
-    // 1. Scale bar (bottom-left next to minimap on wide viewports, or bottom-left when mini is at top)
+    // 1. Alternating brass/ink subdivided Scale Bar plaque
     const bar = computeScaleBar(s);
     const bx = mobilePortrait && sheetOpen ? 12 : miniVis ? (W >= 768 ? 186 : 148) : 14;
     const by = mobilePortrait && sheetOpen ? H - 24 : H - 22;
     if (bx + bar.widthPx + 90 < (sheetOpen && W >= 768 ? W - 410 : W - 75)) {
       ctx.save();
-      ctx.fillStyle = dk ? 'rgba(18,22,28,.78)' : 'rgba(248,238,212,.88)';
-      ctx.strokeStyle = dk ? 'rgba(225,205,160,.28)' : 'rgba(92,64,34,.35)';
-      ctx.lineWidth = 1;
-      roundRect(ctx, bx - 6, by - 22, bar.widthPx + 14, 28, 7);
+      const boxW = Math.max(bar.widthPx + 18, 96);
+      const px = bx - 8;
+      const py = by - 26;
+      roundRect(ctx, px, py, boxW, 31, 4.5);
+      ctx.fillStyle = dk ? 'rgba(18,22,28,.84)' : 'rgba(249,240,214,.92)';
       ctx.fill();
+      ctx.strokeStyle = P.frameGold;
+      ctx.lineWidth = 1.1;
       ctx.stroke();
 
-      ctx.strokeStyle = P.ink;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(bx, by - 8);
-      ctx.lineTo(bx, by - 4);
-      ctx.lineTo(bx + bar.widthPx, by - 4);
-      ctx.lineTo(bx + bar.widthPx, by - 8);
+      // Inner subtle brass hairline
+      roundRect(ctx, px + 2, py + 2, boxW - 4, 27, 3);
+      ctx.strokeStyle = dk ? 'rgba(225,205,160,.16)' : 'rgba(92,64,34,.18)';
+      ctx.lineWidth = 0.6;
       ctx.stroke();
+
+      // Alternating brass & ink segments
+      const subs = Math.max(2, bar.subdivisions);
+      const segW = bar.widthPx / subs;
+      const barY = by - 9;
+      const barH = 4.5;
+      for (let k = 0; k < subs; k++) {
+        const sx0 = bx + k * segW;
+        ctx.fillStyle = k % 2 === 0 ? P.ink : P.frameGold;
+        ctx.fillRect(sx0, barY, segW, barH);
+      }
+      ctx.strokeStyle = P.ink;
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(bx, barY, bar.widthPx, barH);
+
+      // End & midpoint ticks
+      ctx.beginPath();
+      ctx.moveTo(bx, barY - 2);
+      ctx.lineTo(bx, barY + barH + 1);
+      ctx.moveTo(bx + bar.widthPx, barY - 2);
+      ctx.lineTo(bx + bar.widthPx, barY + barH + 1);
+      ctx.stroke();
+
       ctx.font = '600 10.5px "Fira Sans",system-ui,sans-serif';
       ctx.fillStyle = P.ink;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(bar.label, bx + 1, by - 9);
+      ctx.fillText(bar.label, bx + 1, barY - 2.5);
       ctx.restore();
     }
 
-    // 2. Seljuk 8-pointed Compass Rose (top-left below mode bar on desktop/landscape when unobscured)
+    // 2. Museum-grade 1229 Astrolabe Compass Rose
     if (W >= 540 && (!sheetOpen || W >= 768)) {
-      const cx = W >= 768 ? 40 : 34;
-      const cy = H <= 600 ? 78 : 114;
+      const cx = W >= 768 ? 44 : 36;
+      const cy = H <= 600 ? 80 : 118;
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.globalAlpha = 0.88;
-      ctx.fillStyle = dk ? 'rgba(20,26,34,.75)' : 'rgba(248,238,212,.85)';
+      ctx.globalAlpha = 0.92;
+
+      const R = 24;
+      ctx.fillStyle = dk ? 'rgba(18,24,32,.80)' : 'rgba(249,240,214,.88)';
       ctx.strokeStyle = P.frameGold;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(0, 0, 20, 0, TAU);
+      ctx.arc(0, 0, R, 0, TAU);
       ctx.fill();
       ctx.stroke();
 
-      // Cardinal points
+      // Inner ring + 36 graduated brass degree ticks
+      ctx.strokeStyle = dk ? 'rgba(225,205,160,.36)' : 'rgba(114,82,42,.42)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.arc(0, 0, R - 4.5, 0, TAU);
+      ctx.stroke();
+
+      for (let d = 0; d < 36; d++) {
+        const a = (d * TAU) / 36;
+        const maj = d % 9 === 0;
+        const mid = d % 3 === 0;
+        const rIn = maj ? R - 5.5 : mid ? R - 4.2 : R - 2.8;
+        ctx.strokeStyle = maj ? P.frameGold : P.frameInk;
+        ctx.lineWidth = maj ? 1.1 : 0.6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+        ctx.lineTo(Math.cos(a) * (R - 0.8), Math.sin(a) * (R - 0.8));
+        ctx.stroke();
+      }
+
+      // Intercardinal needles (KD, GD, GB, KB)
+      for (let k = 0; k < 4; k++) {
+        ctx.save();
+        ctx.rotate(Math.PI / 4 + (k * Math.PI) / 2);
+        ctx.fillStyle = dk ? '#7d6b47' : '#bfa166';
+        ctx.beginPath();
+        ctx.moveTo(0, -13.5);
+        ctx.lineTo(2.2, 0);
+        ctx.lineTo(0, -1.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = dk ? '#4d412c' : '#8a6c3c';
+        ctx.beginPath();
+        ctx.moveTo(0, -13.5);
+        ctx.lineTo(-2.2, 0);
+        ctx.lineTo(0, -1.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Faceted cardinal needles (North in Seljuk crimson + gold)
       for (let k = 0; k < 4; k++) {
         ctx.save();
         ctx.rotate((k * Math.PI) / 2);
         ctx.fillStyle = k === 0 ? '#a8402a' : P.ink;
         ctx.beginPath();
-        ctx.moveTo(0, -16);
-        ctx.lineTo(3.5, 0);
+        ctx.moveTo(0, -18.5);
+        ctx.lineTo(3.6, 0);
         ctx.lineTo(0, -2.5);
         ctx.closePath();
         ctx.fill();
         ctx.fillStyle = P.frameGold;
         ctx.beginPath();
-        ctx.moveTo(0, -16);
-        ctx.lineTo(-3.5, 0);
+        ctx.moveTo(0, -18.5);
+        ctx.lineTo(-3.6, 0);
         ctx.lineTo(0, -2.5);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
       }
-      ctx.fillStyle = P.frameGold;
+
+      // Central Rub el Hizb rosette + brass hub
+      seljukStar(ctx, 0, 0, 4.2, P.frameGold, dk ? '#1b1a14' : '#4a3216');
+      ctx.fillStyle = '#a8402a';
       ctx.beginPath();
-      ctx.arc(0, 0, 2.5, 0, TAU);
+      ctx.arc(0, 0, 1.8, 0, TAU);
       ctx.fill();
-      ctx.font = '700 8.5px "Fira Sans",sans-serif';
+
+      ctx.font = '700 8.5px Cardo,Georgia,serif';
       ctx.fillStyle = '#a8402a';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText('K', 0, -16.5);
+      ctx.fillText('K', 0, -R - 1.5);
       ctx.restore();
     }
   }
@@ -2727,28 +3389,52 @@ export function createMapEngine(deps: MapRuntimeDeps) {
 
     const sx = w / MAP_W;
     const sy = h / MAP_H;
-    x.fillStyle = E.theme === 'dark' ? 'rgba(235,220,180,.78)' : 'rgba(58,42,24,.72)';
+    const dk = E.theme === 'dark';
+    const P = pal();
+
+    // Inner brass hairline & corner brackets
+    x.strokeStyle = dk ? 'rgba(156,126,60,.55)' : 'rgba(130,96,42,.55)';
+    x.lineWidth = 1;
+    x.strokeRect(1.5, 1.5, w - 3, h - 3);
+    x.strokeStyle = P.frameGold;
+    x.lineWidth = 1.4;
+    const br = 6;
+    x.beginPath();
+    x.moveTo(2, 2 + br); x.lineTo(2, 2); x.lineTo(2 + br, 2);
+    x.moveTo(w - 2 - br, 2); x.lineTo(w - 2, 2); x.lineTo(w - 2, 2 + br);
+    x.moveTo(2, h - 2 - br); x.lineTo(2, h - 2); x.lineTo(2 + br, h - 2);
+    x.moveTo(w - 2 - br, h - 2); x.lineTo(w - 2, h - 2); x.lineTo(w - 2, h - 2 - br);
+    x.stroke();
+
     for (let i = 0; i < C.length; i++) {
       const [a, b] = E.geo.xy[i];
-      x.fillRect(a * sx - 0.7, b * sy - 0.7, 1.4, 1.4);
+      const cap = i === 0 || CAPS.has(C[i].n);
+      const hub = !cap && MAJOR_HUBS.has(C[i].n);
+      if (cap || hub) {
+        x.fillStyle = cap ? '#e5b84b' : '#c89b3c';
+        x.fillRect(a * sx - 1.1, b * sy - 1.1, 2.2, 2.2);
+      } else {
+        x.fillStyle = dk ? 'rgba(235,220,180,.62)' : 'rgba(58,42,24,.60)';
+        x.fillRect(a * sx - 0.6, b * sy - 0.6, 1.2, 1.2);
+      }
     }
 
     const S = deps.getState();
     const me = E.me || E.geo.xy[S.at];
     x.fillStyle = '#8c2b2b';
     x.strokeStyle = '#f4e8c8';
-    x.lineWidth = 1;
+    x.lineWidth = 1.1;
     x.beginPath();
-    x.arc(me[0] * sx, me[1] * sy, 3, 0, TAU);
+    x.arc(me[0] * sx, me[1] * sy, 3.2, 0, TAU);
     x.fill();
     x.stroke();
 
     // Synchronized viewport rectangle matching the exact rendered area
     const mc = deps.getMapCenter();
     const vr = miniViewportRect(mc[0], mc[1], scale(), E.W, E.H, w, h);
-    x.strokeStyle = '#8a3b2b';
+    x.strokeStyle = dk ? '#e5b84b' : '#8a3b2b';
     x.lineWidth = 1.4;
-    x.fillStyle = 'rgba(138,59,43,.14)';
+    x.fillStyle = dk ? 'rgba(229,184,75,.14)' : 'rgba(138,59,43,.14)';
     x.beginPath();
     x.rect(vr.x + 0.7, vr.y + 0.7, Math.max(2, vr.w - 1.4), Math.max(2, vr.h - 1.4));
     x.fill();

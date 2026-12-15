@@ -144,15 +144,16 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
 
     const ow_=mapGood===-8?`<div><i class="lg-dot" style="background:#d4a22c"></i>Mülk, İkta, Liman, Ambar veya Han bulunan şehirler</div><div><span>⛵</span>Otonom ticaret gemisi • <span>🐪</span>Kervan</div>`:"";
-    const pr_=mapGood===-3?`<div><i class="lg-dot" style="background:#0b7a84"></i>Elindeki mal kârla satılır</div><div><i class="lg-dot" style="background:#a87310"></i>Pazar fırsatı</div>`:"";
-    return `<h4>Harita Rehberi</h4><div class="lg-grid">
+    const pr_=mapGood===-3?`<div><i class="lg-dot" style="background:#4a7a5c"></i>Elindeki mal kârla satılır</div><div><i class="lg-dot" style="background:#9a6b1c"></i>Pazar fırsatı</div>`:"";
+    return `<h4>1229 İpek Yolu Atlası</h4><div class="lg-grid">
       <div><i class="lg-dot cur"></i>Bulunduğun şehir</div><div><i class="lg-dot dest"></i>Seçili hedef</div>
-      <div><i class="lg-line gold"></i>Kara yolu</div><div><i class="lg-line sea"></i>Deniz yolu</div>
-      <div><i class="lg-star"></i>Başkent</div><div>★ Han seviyesi</div>
-      <div>! Fiyat olayı</div><div>⚑ Haftalık sefer</div>${ow_}${pr_}
+      <div><i class="lg-line silk"></i>İpek Yolu ana hattı</div><div><i class="lg-line sea"></i>Deniz yolu</div>
+      <div><i class="lg-line gold"></i>Kara yolu</div><div><i class="lg-han"></i>Taş kervansaray</div>
+      <div><i class="lg-star"></i>Başkent (Selçuklu yıldızı)</div><div><i class="lg-hub"></i>Büyük ticaret merkezi</div>
+      <div><i class="lg-port"></i>Liman şehri</div><div>★ Han seviyesi • ! Olay • ⚑ Sefer</div>${ow_}${pr_}
     </div>
-    <p>Katmanlar: Siyasi, Coğrafi, Ticari, Tehlike, Vergi, Ekonomi (refah halkaları) ve İklim (dağ, çöl, ova; mevsime göre renk değişir).</p><p>Yola dokun: mesafe, süre, vergi, han ve baskın riski. Dağlar ve çöller yavaşlatır, ovalar hızlandırır; geçitlerde haydut riski yüksektir.</p>
-    <p>Dokun: şehir seç. Seçili şehrin kartındaki düğmeyle sefere çık. Parmaklarınla kıstırıp yakınlaştır.</p>`;
+    <p>Katmanlar: Siyasi, Coğrafi, Ticari, Tehlike, Vergi, Ekonomi (refah halkaları), İklim (dağ, çöl, ova) ve Mülklerim.</p><p>Yola dokun: mesafe, süre, vergi, han ve baskın riski. Dağlar ve çöller yavaşlatır, ovalar hızlandırır; geçitlerde haydut riski yüksektir.</p>
+    <p>Şehre dokunarak sefer planla; tekerlekle veya kıstırarak haritayı yakınlaştır.</p>`;
   },
 
   /* durum değişince: şehir kartı / sefer paneli + motor */

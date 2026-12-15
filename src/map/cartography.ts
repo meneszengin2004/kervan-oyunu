@@ -1,19 +1,20 @@
-import { Bounds, MAP_H, MAP_W, XYp } from './projection.ts';
+import { Bounds, LonLat, MAP_H, MAP_W, XYp } from './projection.ts';
 
 export interface ScaleBarInfo {
   widthPx: number;
   km: number;
   fersah: number;
+  subdivisions: number;
   label: string;
 }
 
-// The 3400 world width spans lon 21°..78° at mid-lat ~35°N (~4900 km total width -> ~1.44 km/world unit)
+// The world width spans lon -10..135 across MAP_W at mid-lat ~35°N (~1.44 km/world unit)
 const KM_PER_WORLD_UNIT = 1.44;
 const KM_PER_FERSAH = 5.6;
 
 export function computeScaleBar(scalePxPerWorld: number): ScaleBarInfo {
   const safeScale = Math.max(0.05, scalePxPerWorld);
-  const targetPx = 88;
+  const targetPx = 92;
   const rawKm = (targetPx / safeScale) * KM_PER_WORLD_UNIT;
   const steps = [20, 40, 50, 100, 150, 200, 300, 500, 750, 1000, 1500];
   let km = steps[steps.length - 1];
@@ -25,10 +26,12 @@ export function computeScaleBar(scalePxPerWorld: number): ScaleBarInfo {
   }
   const widthPx = Math.max(36, Math.min(148, (km / KM_PER_WORLD_UNIT) * safeScale));
   const fersah = Math.max(1, Math.round(km / KM_PER_FERSAH));
+  const subdivisions = km >= 500 || km === 100 || km === 200 || km === 40 || km === 20 ? 4 : 3;
   return {
     widthPx: Math.round(widthPx),
     km,
     fersah,
+    subdivisions,
     label: `${km} km · ${fersah} fersah`,
   };
 }
@@ -57,6 +60,69 @@ export function computeGraticuleTicks(viewBounds: Bounds, stepDeg = 5): Graticul
   }
 
   return { lons, lats };
+}
+
+/**
+ * Splits a river polyline into 3 smoothly connected SVG path strings
+ * (headwaters, midstream, lower course/delta) matching smoothRiverD geometry
+ * so the river can be rendered with natural downstream tapering.
+ */
+export function buildTaperedRiverPaths(pts: LonLat[]): [string, string, string] {
+  const raw = pts.map((p) => XYp(p[0], p[1]));
+  if (raw.length < 2) return ['', '', ''];
+
+  // Subdivide short polylines so even 2-3 point rivers taper smoothly
+  let P = raw;
+  if (P.length === 2) {
+    const [x0, y0] = P[0];
+    const [x1, y1] = P[1];
+    P = [
+      [x0, y0],
+      [x0 + (x1 - x0) * 0.34, y0 + (y1 - y0) * 0.34],
+      [x0 + (x1 - x0) * 0.67, y0 + (y1 - y0) * 0.67],
+      [x1, y1],
+    ];
+  } else if (P.length === 3) {
+    P = [
+      P[0],
+      [(P[0][0] + P[1][0]) * 0.5, (P[0][1] + P[1][1]) * 0.5],
+      P[1],
+      [(P[1][0] + P[2][0]) * 0.5, (P[1][1] + P[2][1]) * 0.5],
+      P[2],
+    ];
+  }
+
+  const n = P.length;
+  const i1 = Math.max(1, Math.floor((n - 1) / 3));
+  const i2 = Math.max(i1 + 1, Math.min(n - 2, Math.floor(((n - 1) * 2) / 3)));
+  const mid = (i: number): [number, number] => [
+    (P[i][0] + P[i + 1][0]) * 0.5,
+    (P[i][1] + P[i + 1][1]) * 0.5,
+  ];
+
+  let d1 = `M${P[0][0].toFixed(1)} ${P[0][1].toFixed(1)}`;
+  for (let i = 1; i <= i1; i++) {
+    const [mx, my] = mid(i);
+    d1 += ` Q${P[i][0].toFixed(1)} ${P[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+  }
+
+  const [s2x, s2y] = mid(i1);
+  let d2 = `M${s2x.toFixed(1)} ${s2y.toFixed(1)}`;
+  for (let i = i1 + 1; i <= i2; i++) {
+    const [mx, my] = mid(i);
+    d2 += ` Q${P[i][0].toFixed(1)} ${P[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+  }
+
+  const [s3x, s3y] = mid(i2);
+  let d3 = `M${s3x.toFixed(1)} ${s3y.toFixed(1)}`;
+  for (let i = i2 + 1; i < n - 1; i++) {
+    const [mx, my] = mid(i);
+    d3 += ` Q${P[i][0].toFixed(1)} ${P[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+  }
+  const last = P[n - 1];
+  d3 += ` L${last[0].toFixed(1)} ${last[1].toFixed(1)}`;
+
+  return [d1, d2, d3];
 }
 
 export interface WeatherParticle {

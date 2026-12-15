@@ -4,6 +4,9 @@ export interface MarkerMeta {
   isRoot: boolean;
   isCap: boolean;
   pri: number;
+  isHub?: boolean;
+  isPort?: boolean;
+  hanLv?: number;
 }
 
 export interface MarkerLayout {
@@ -42,9 +45,14 @@ export interface PlacedLabel {
   show: boolean;
 }
 
-export function markerRadiusForScale(isRoot: boolean, isCap: boolean, s: number): number {
-  const base = isRoot ? 8.8 : isCap ? 7.2 : 5.0;
-  const mult = clamp(0.46 + s * 1.35, 0.46, 1.02);
+export function markerRadiusForScale(
+  isRoot: boolean,
+  isCap: boolean,
+  s: number,
+  isHub = false,
+): number {
+  const base = isRoot ? 9.2 : isCap ? 7.5 : isHub ? 6.1 : 4.8;
+  const mult = clamp(0.46 + s * 1.35, 0.46, 1.04);
   return Math.max(2.3, base * mult);
 }
 
@@ -67,7 +75,7 @@ export function computeMarkerPositions(
   const sy = new Float64Array(n);
 
   for (let i = 0; i < n; i++) {
-    const r = markerRadiusForScale(meta[i].isRoot, meta[i].isCap, s);
+    const r = markerRadiusForScale(meta[i].isRoot, meta[i].isCap, s, !!meta[i].isHub);
     radii[i] = r;
     wx[i] = xy[i][0] * s;
     wy[i] = xy[i][1] * s;
@@ -137,8 +145,8 @@ export function computeMarkerPositions(
 }
 
 type Box = [number, number, number, number];
-function boxesOverlap(a: Box, b: Box): boolean {
-  return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+function boxesOverlap(a: Box, b: Box, pad = 0): boolean {
+  return a[0] - pad < b[2] && a[2] + pad > b[0] && a[1] - pad < b[3] && a[3] + pad > b[1];
 }
 
 /**
@@ -153,12 +161,12 @@ export function computeLabelLayout(
   const n = markers.length;
   const lab: PlacedLabel[] = new Array(n);
   const order = Array.from({ length: n }, (_, i) => i).sort(
-    (a, b) => specs[a].pri - specs[b].pri || a - b,
+    (a, b) => specs[a].pri - specs[b].pri || (specs[a].isMajor === specs[b].isMajor ? a - b : specs[a].isMajor ? -1 : 1),
   );
 
   const mk: Box[] = new Array(n);
   for (let i = 0; i < n; i++) {
-    const padR = markers[i].r + 2;
+    const padR = markers[i].r + 2.5;
     mk[i] = [
       markers[i].wsx - padR,
       markers[i].wsy - padR,
@@ -175,23 +183,27 @@ export function computeLabelLayout(
     const sp = specs[i];
     const mkInfo = markers[i];
     const w = sp.textWidthPx + 12;
-    const hh = sp.pri <= 1 ? 18 : 16;
-    const pw = sp.pillText ? sp.pillWidthPx + 10 : 0;
+    const hh = sp.pri <= 1 ? 19 : 16;
+    const pw = sp.pillText ? sp.pillWidthPx + 12 : 0;
     const fullW = Math.max(w, pw);
-    const fullH = hh + (sp.pillText ? 15 : 0);
+    const fullH = hh + (sp.pillText ? 16 : 0);
     const r = mkInfo.r;
     const X = mkInfo.wsx;
     const Y = mkInfo.wsy;
 
     const cand: [number, number][] = [
-      [r + 3, -hh / 2 - 1],
-      [-r - 3 - fullW, -hh / 2 - 1],
-      [-fullW / 2, -r - fullH - 2],
-      [-fullW / 2, r + 2],
-      [r + 2, -fullH + 2],
-      [-r - 2 - fullW, -fullH + 2],
-      [r + 2, 2],
-      [-r - 2 - fullW, 2],
+      [r + 4, -hh / 2 - 1],
+      [-r - 4 - fullW, -hh / 2 - 1],
+      [-fullW / 2, -r - fullH - 3],
+      [-fullW / 2, r + 3],
+      [r + 3, -fullH + 1],
+      [-r - 3 - fullW, -fullH + 1],
+      [r + 3, 3],
+      [-r - 3 - fullW, 3],
+      [r + 4, -r - fullH - 1],
+      [-r - 4 - fullW, -r - fullH - 1],
+      [r + 4, r + 2],
+      [-r - 4 - fullW, r + 2],
     ];
     if (sp.lbHint[2] === 'end') {
       [cand[0], cand[1]] = [cand[1], cand[0]];
@@ -218,14 +230,14 @@ export function computeLabelLayout(
         }
         let hit = false;
         for (let j = 0; j < placedBoxes.length; j++) {
-          if (boxesOverlap(b, placedBoxes[j])) {
+          if (boxesOverlap(b, placedBoxes[j], 1.5)) {
             hit = true;
             break;
           }
         }
         if (!hit) {
           for (let j = 0; j < n; j++) {
-            if (j !== i && boxesOverlap(b, mk[j])) {
+            if (j !== i && boxesOverlap(b, mk[j], 0.5)) {
               hit = true;
               break;
             }
@@ -240,7 +252,6 @@ export function computeLabelLayout(
 
     const force = sp.pri === 0 || sp.isSelected;
     if (!chosen && force) {
-      // Pick candidate with fewest overlaps inside world bounds
       let bestCand = cand[0];
       let bestScore = Infinity;
       for (const [dx, dy] of cand) {
@@ -248,10 +259,10 @@ export function computeLabelLayout(
         let score = 0;
         if (b[0] < 2 || b[1] < 2 || b[2] > worldMaxX || b[3] > worldMaxY) score += 100;
         for (let j = 0; j < placedBoxes.length; j++) {
-          if (boxesOverlap(b, placedBoxes[j])) score += 10;
+          if (boxesOverlap(b, placedBoxes[j], 1)) score += 10;
         }
         for (let j = 0; j < n; j++) {
-          if (j !== i && boxesOverlap(b, mk[j])) score += 3;
+          if (j !== i && boxesOverlap(b, mk[j], 0)) score += 3;
         }
         if (score < bestScore) {
           bestScore = score;

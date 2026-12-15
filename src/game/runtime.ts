@@ -2010,6 +2010,7 @@ const MapEng = createMapEngine({
   CAPS,
   MAJOR_HUBS,
   SILK,
+  HAN_SPOTS,
   SHIPS,
   DESERT_DUNES,
   RIVER_LABELS,
