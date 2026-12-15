@@ -17,9 +17,16 @@ export interface WorldEconomyEvent {
 }
 export interface MarketEvent { c: number; g: number; m: number; until: number }
 export interface PriceMemory { p: number; d?: number }
+export interface TripChronicleEntry {
+  t: number;
+  txt: string;
+  tone?: string;
+}
 export interface TripState {
   from: number; to: number; path: number[]; legs?: number[]; start: number; end: number;
   passed: number; evDone: number; noRaid: number; hasSea: boolean; boosted?: number;
+  morale?: number; fatigue?: number; molaUsed?: number; evCount?: number;
+  riskPct?: number; chronicle?: TripChronicleEntry[];
 }
 export interface FleetShip {
   y: number; a: number; b: number; at: number; to: number; start: number; end: number;
@@ -84,9 +91,12 @@ export interface MarketSimulationDependencies {
   recAt: (city: number) => void; setLog: SetLog; warAt: (city: number) => boolean;
 }
 
+export type SfxKind = "coin" | "buy" | "depart" | "arrive" | "alert" | "warn" | "milestone" | "rest";
+
 export interface TradeActionDependencies {
   getState: () => GameState; C: City[]; G: Good[]; PORTS_SET: ReadonlySet<number>;
   CF: { impact: number }; EAST_CITIES: number[]; setLog: SetLog; beep: BeepAction;
+  playSfx?: (kind: SfxKind) => void;
   save: SaveAction; render: RenderAction; isAlcohol: (good: number) => boolean;
   isMuslimCity: (city: number) => boolean; ensureStock: () => void;
   effectiveCap: () => number; L: () => number;
@@ -209,6 +219,7 @@ export interface GameState {
   haggleAt?: number;
   haggleDay?: number;
   haggleWin?: number;
+  day1Done?: number;
 }
 
 export type SetLog = (message: string, tone?: string) => void;
@@ -229,7 +240,8 @@ export interface GuildViewDependencies {
 }
 export interface ScreenViewDependencies {
   tab: string; S: GameState; C: City[]; G: Good[]; ic: (name: string) => string;
-  boostTrip: () => void; render: RenderAction; logHtml: () => string; cvTab: () => string;
+  boostTrip: () => void; restOnTrip?: () => void; ssn?: () => { e: string; n: string };
+  render: RenderAction; logHtml: () => string; cvTab: () => string;
   hanTab: () => string; loncaTab: () => string; stats: () => string; settingsTab: () => string;
   bkList: () => Array<{ t: number; y: number; g: number }>;
   bkRestore: (index: number) => void; errLogHtml: () => string;

@@ -7,34 +7,37 @@ export function createTradeActions(deps: TradeActionDependencies) {
     set: (_target, key, value) => Reflect.set(getState(), key, value),
   });
   const {
-    C,G,PORTS_SET,CF,EAST_CITIES,setLog,beep,save,render,isAlcohol,isMuslimCity,
+    C,G,PORTS_SET,CF,EAST_CITIES,setLog,beep,playSfx,save,render,isAlcohol,isMuslimCity,
     ensureStock,effectiveCap,L,pr,cityMaxStock,sp,tax,ssnIdx,ctXp,syncTaxYear,
     smugRisk,findPath,getRouteMode,setFull,fpClear,edgeSecs,totalCap,
     setSel,setSelRoad,
   } = deps;
+  const sfx=(kind:"coin"|"buy"|"depart"|"arrive"|"alert"|"warn"|"milestone"|"rest",f:number,d:number)=>{
+    if(playSfx)playSfx(kind);else beep(f,d);
+  };
 
 function buy(g,n){
   if(S.trip)return;
-  if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap ticareti yasaktır.","bad");beep(260,.15);return}
+  if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap ticareti yasaktır.","bad");sfx("warn",260,.15);return}
   if(n<0)n=999;
   ensureStock();
   let k=0,c=0;const d=S.dr[S.at],cap=effectiveCap(),stk=S.stock[S.at];
   const imp=Math.max(CF.impact,0.28/Math.max(6,cityMaxStock(S.at,g)));while(k<n&&L()<cap&&S.gold>=pr(S.at,g)&&stk[g]>0){const p=pr(S.at,g);S.gold-=p;c+=p;S.inv[g]++;stk[g]--;k++;d[g]=Math.min(1.50,d[g]+imp)}
-  if(!k)setLog(stk[g]<=0?"Bu pazarda "+G[g][0]+" stoğu tükendi.":"Altın ya da yük yeri yetmiyor.","warn");
-  else{(S.tg=S.tg||{})[g]=1;(S.src=S.src||{})[g]=S.at;S.nBuy=(S.nBuy||0)+1;S.avg[g]=(S.avg[g]*(S.inv[g]-k)+c)/S.inv[g];beep(440,.08);setLog(k+" "+G[g][0]+" aldın, ortalama "+Math.round(c/k)+" altın.","good")}
+  if(!k){setLog(stk[g]<=0?"Bu pazarda "+G[g][0]+" stoğu tükendi.":"Altın ya da yük yeri yetmiyor.","warn");sfx("warn",300,.1)}
+  else{(S.tg=S.tg||{})[g]=1;(S.src=S.src||{})[g]=S.at;S.nBuy=(S.nBuy||0)+1;S.avg[g]=(S.avg[g]*(S.inv[g]-k)+c)/S.inv[g];sfx("buy",440,.08);setLog(k+" "+G[g][0]+" aldın, ortalama "+Math.round(c/k)+" altın.","good")}
   save();render();
 }
 function sell(g,n){
   if(S.trip)return;
-  if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap satışı yasaktır.","bad");beep(260,.15);return}
+  if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap satışı yasaktır.","bad");sfx("warn",260,.15);return}
   if(n<0)n=S.inv[g];
   let k=0,r=0;const d=S.dr[S.at],sm=!!S.smug,caught=sm&&Math.random()<smugRisk(S.at);
   ensureStock();const stk=S.stock[S.at],imp=Math.max(CF.impact,0.28/Math.max(6,cityMaxStock(S.at,g)));while(k<n&&S.inv[g]>0){const p=sm?Math.floor(sp(S.at,g)/(1-tax(S.at,g))):sp(S.at,g);if(!caught){S.gold+=p;stk[g]=Math.min(cityMaxStock(S.at,g)+18,stk[g]+1)}r+=p;S.inv[g]--;k++;if(!caught){S.vol[S.at]=(S.vol[S.at]||0)+1;S.rep=(S.rep||0)+.1;d[g]=Math.max(.58,d[g]-imp)}}
-  if(!k)setLog("Satacak mal yok.","warn");
+  if(!k){setLog("Satacak mal yok.","warn");sfx("warn",300,.1)}
   else if(caught){
     const fine=Math.min(S.gold,Math.round(r*.4)),st=C[S.at].st;
     S.gold-=fine;S.dip[st]=Math.max(0,(S.dip[st]||0)-10);S.rep=Math.max(0,(S.rep||0)-6);S.smug=0;if(!S.inv[g])S.avg[g]=0;
-    setLog("Kaçakçılık ortaya çıktı! "+k+" "+G[g][0]+" müsadere edildi, "+fine+" altın ceza ödedin.","bad");beep(300,.2);
+    setLog("Kaçakçılık ortaya çıktı! "+k+" "+G[g][0]+" müsadere edildi, "+fine+" altın ceza ödedin.","bad");sfx("warn",300,.2);
   }
   else{
     if(g===1)S.gq.silk=(S.gq.silk||0)+k;
@@ -43,7 +46,7 @@ function sell(g,n){
     if(EAST_CITIES.includes(S.at))S.gq.east=(S.gq.east||0)+k;
     (S.tg=S.tg||{})[g]=1;S.nSell=(S.nSell||0)+1;const f=Math.round(r-S.avg[g]*k);let sh=0;S.profit+=f;S.best=Math.max(S.best||0,f);S.xp=(S.xp||0)+Math.max(0,f)*.25*(1+ctXp(S.at));if(!sm){const st=C[S.at].st;S.dip[st]=Math.min(100,(S.dip[st]||0)+.15*k);syncTaxYear();const txRate=tax(S.at,g),paid=txRate<0.95?Math.max(0,Math.round(r/(1-txRate)-r)):0;S.stTaxYr[st]=(S.stTaxYr[st]||0)+paid;S.stTaxTot=S.stTaxTot||{};S.stTaxTot[st]=(S.stTaxTot[st]||0)+paid}
     if(S.loan&&S.loan.t==="mud"&&f>0){sh=Math.min(S.loan.a,Math.round(f*.3));S.gold-=sh;S.loan.a-=sh;if(S.loan.a<=0){S.loan=null;S.loanPaid=(S.loanPaid||0)+1}}
-    beep(f>0?660:330,.12);
+    sfx(f>0?"coin":"warn",f>0?660:330,.12);
     setLog(k+" "+G[g][0]+" sattın, kâr "+(f>=0?"+":"")+f+" altın"+(sm?" (kaçak)":"")+(sh?", sarraf payı "+sh:"")+".",f>=0?"good":"bad");
     if(!S.inv[g])S.avg[g]=0;
   }
@@ -55,13 +58,23 @@ function go(to,mode){
   const rt=findPath(S.at,to,true,mode||getRouteMode());
   if(L()>totalCap()&&!(rt.hasSea&&PORTS_SET.has(to))){
     setLog("Kara kervan kapasiten ("+L()+"/"+totalCap()+") aşıldı! İç şehirlere gitmeden önce limanda fazla yükünü sat.","warn");
-    render();return;
+    sfx("warn",300,.1);render();return;
   }
   let t=Date.now();const legs=[t];
   for(let i=0;i<rt.path.length-1;i++){t+=edgeSecs(rt.path[i],rt.path[i+1],true)*1000;legs.push(t)}
-  S.trip={from:S.at,to,path:rt.path,legs,start:legs[0],end:legs[legs.length-1],passed:0,evDone:0,noRaid:0,hasSea:rt.hasSea};
+  const wasRested=!!S.rested;
+  S.trip={
+    from:S.at,to,path:rt.path,legs,start:legs[0],end:legs[legs.length-1],
+    passed:0,evDone:0,noRaid:0,hasSea:rt.hasSea,
+    morale:wasRested?94:84,fatigue:wasRested?4:12,molaUsed:0,evCount:0,
+    riskPct:Math.round((rt.risk||0)*100),
+    chronicle:[{t:legs[0],txt:`${C[S.at].n} kapısından ${C[to].n} yönüne yola çıkıldı (${L()} yük).`,tone:"info"}],
+  };
   if(S.rested)S.rested=0;
-  setSelRoad(null);S.enc=null;setLog(rt.path.map(i=>C[i].n).join(" → ")+(rt.hasSea?" (Deniz & Kara)":"")+" rotasına çıkıldı.","info");setSel(null);save();render();
+  setSelRoad(null);S.enc=null;
+  sfx("depart",520,.14);
+  setLog(rt.path.map(i=>C[i].n).join(" → ")+(rt.hasSea?" (Deniz & Kara)":"")+" rotasına çıkıldı.","info");
+  setSel(null);save();render();
 }
 
   return { buy, sell, go };

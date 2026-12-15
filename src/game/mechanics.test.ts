@@ -22,6 +22,7 @@ import {
   isCaravanseraiCorridorEdge,
   countCorridorEdges,
   computeGameDate,
+  rankQuickDispatchTargets,
 } from './mechanics.ts';
 
 test('computeSmartCargoPlan picks highest guaranteed known arbitrage trade within budget & capacity', () => {
@@ -428,4 +429,43 @@ test('computeGameDate formats day, month, year and seasons at 360 days/year pace
   const d301 = computeGameDate(301, 1229);
   assert.equal(d301.formatted, '1 Ocak 1230');
   assert.equal(d301.seasonIdx, 3);
+});
+
+test('rankQuickDispatchTargets prioritizes reachable profitable cities and respects alcohol bans', () => {
+  const routes: Record<number, { path: number[]; secs: number; risk: number; hasSea: boolean }> = {
+    1: { path: [0, 1], secs: 15, risk: 0.08, hasSea: false },
+    2: { path: [0, 2], secs: 45, risk: 0.25, hasSea: false },
+    3: { path: [0, 3], secs: 12, risk: 0.05, hasSea: false },
+  };
+  const targets = rankQuickDispatchTargets({
+    fromCityIdx: 0,
+    cityCount: 4,
+    inv: [0, 5, 4], // good 1 = non-alcohol, good 2 = alcohol
+    avg: [0, 100, 80],
+    basePrices: [50, 100, 80],
+    baseMults: [
+      [1, 1, 1],
+      [1, 1.35, 0.9],
+      [1, 1.5, 1.4],
+      [1, 0.8, 1.6],
+    ],
+    seen: {
+      '1-1': { p: 145, b: 130, t: 1 }, // +225 in 15s (low risk)
+      '2-1': { p: 150, b: 140, t: 1 }, // +250 in 45s (higher risk & slower)
+    },
+    alc: [false, false, true],
+    mus: [true, false, true, true],
+    findRoute: (_from, to) => routes[to],
+    maxTargets: 3,
+  });
+
+  assert.equal(targets.length, 3);
+  // City 1 beats City 2 due to better profit/time/risk ratio even though City 2 has slightly higher gross profit
+  assert.equal(targets[0].cityIdx, 1);
+  assert.equal(targets[0].known, true);
+  assert.ok(targets[0].estProfit > 0);
+  // City 3 is Muslim so alcohol good 2 is excluded from profit calculation (only good 1 counts, losing money)
+  const city3 = targets.find((t) => t.cityIdx === 3);
+  assert.ok(city3);
+  assert.ok(city3.estProfit < 0);
 });

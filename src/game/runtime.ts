@@ -23,6 +23,7 @@ import {
   SEA_MID,
   SHIPS,
   SILK,
+  SILK_CHAINS,
   STATES,
   TERR,
 } from "./geoData.ts";
@@ -94,6 +95,7 @@ import {
   isCaravanseraiCorridorEdge,
   countCorridorEdges,
   computeGameDate,
+  rankQuickDispatchTargets,
 } from "./mechanics.ts";
 
 // Fallback dummy reference if anything touches ADJ directly before init — defined below cleanly
@@ -165,15 +167,42 @@ function buyDeal(){
   beep(640,.14);save();render();
 }
 
+function pushTripChronicle(t,txt,tone="info"){
+  if(!t)return;
+  t.chronicle=Array.isArray(t.chronicle)?t.chronicle:[];
+  t.chronicle.push({t:Date.now(),txt,tone});
+  if(t.chronicle.length>8)t.chronicle.shift();
+}
+
 function boostTrip(){
   const t=S.trip;if(!t||t.boosted||S.enc)return;
   const cost=120;
-  if(S.gold<cost){setLog("Menzil atı değişimi için 120 altın gerekiyor.","warn");render();return}
+  if(S.gold<cost){setLog("Menzil atı değişimi için 120 altın gerekiyor.","warn");playSfx("warn");render();return}
   S.gold-=cost;t.boosted=1;
+  t.fatigue=Math.min(100,(t.fatigue??12)+12);
   const now=Date.now(),rem=Math.max(1500,t.end-now);
   rescaleTripLegs(t,now,now+Math.round(rem*0.65));
+  pushTripChronicle(t,"Menzil atları değiştirildi: kalan süre %35 kısaldı.","good");
   setLog("🐎 Menzil Teşkilatı: Taze atlarla kalan yolculuk %35 kısaltıldı!","good");
-  beep(620,.12);save();render();
+  playSfx("depart");save();render();
+}
+
+function restOnTrip(){
+  const t=S.trip;if(!t||t.molaUsed||S.enc)return;
+  const curNode=t.path&&t.path[t.passed||0]!=null?t.path[t.passed||0]:t.from;
+  const hasHan=(S.ks&&S.ks[curNode]>0)||0;
+  const cost=hasHan?0:35;
+  if(S.gold<cost){setLog("Kervansarayda mola için 35 altın gerekiyor.","warn");playSfx("warn");render();return}
+  if(cost>0)S.gold-=cost;
+  t.molaUsed=1;
+  t.morale=Math.min(100,(t.morale??84)+22);
+  t.fatigue=Math.max(0,(t.fatigue??15)-35);
+  t.noRaid=1;
+  const now=Date.now(),rem=Math.max(1500,t.end-now);
+  rescaleTripLegs(t,now,now+rem+3000);
+  pushTripChronicle(t,`Kervansarayda mola verildi (${cost?cost+" 🪙":"Ücretsiz Han"}): moral +22, yol riski azaldı.`,"good");
+  setLog(`🕌 Kervansaray Molası: Moral yükseldi, yorgunluk azaldı${cost?" (-35 🪙)":" (Han ücretsiz)"}.`,"good");
+  playSfx("rest");save();render();
 }
 
 function activeWars(){const y=yr();return WARS.filter(w=>y>=w.y1&&y<=w.y2)}
@@ -611,7 +640,75 @@ function tutOk(){
 let AC=null;
 const VOL=[.45,1,1.7];
 const hapOn=()=>S.hap===undefined?S.snd!==0:S.hap!==0;
-function beep(f,d){if(!S)return;if(hapOn()){try{if(navigator.vibrate)navigator.vibrate(f<=330?[30,40,30]:f>=600?18:10)}catch(e){}}if(S.snd===0)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.setValueAtTime(.05*(VOL[S.sv]||1),AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+function playTone(freq,dur,delay=0,type="triangle",gainPeak=.045){
+  if(!S||S.snd===0)return;
+  try{
+    AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==="suspended"&&typeof AC.resume==="function")AC.resume().catch(()=>{});
+    const t0=AC.currentTime+delay;
+    const o=AC.createOscillator(),g=AC.createGain(),lp=AC.createBiquadFilter();
+    o.type=type;o.frequency.setValueAtTime(freq,t0);
+    lp.type="lowpass";lp.frequency.setValueAtTime(2100,t0);
+    const v=Math.min(0.14,gainPeak*(VOL[S.sv]||1));
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(v,t0+0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+Math.max(0.06,dur));
+    o.connect(lp);lp.connect(g);g.connect(AC.destination);
+    o.start(t0);o.stop(t0+Math.max(0.07,dur)+0.02);
+  }catch(e){}
+}
+function playSfx(kind){
+  if(!S)return;
+  if(hapOn()){
+    try{
+      if(navigator.vibrate){
+        if(kind==="warn"||kind==="alert")navigator.vibrate([25,35,25]);
+        else if(kind==="milestone"||kind==="arrive"||kind==="coin")navigator.vibrate(18);
+        else navigator.vibrate(10);
+      }
+    }catch(e){}
+  }
+  if(S.snd===0)return;
+  if(kind==="coin"){
+    playTone(587.33,.11,0,"triangle",.048);
+    playTone(880,.16,0.065,"sine",.045);
+  }else if(kind==="buy"){
+    playTone(440,.08,0,"triangle",.042);
+    playTone(554.37,.10,0.045,"sine",.036);
+  }else if(kind==="depart"){
+    playTone(329.63,.11,0,"triangle",.042);
+    playTone(440,.13,0.06,"triangle",.04);
+    playTone(587.33,.18,0.12,"sine",.038);
+  }else if(kind==="arrive"){
+    playTone(440,.12,0,"triangle",.042);
+    playTone(554.37,.14,0.07,"triangle",.042);
+    playTone(659.25,.22,0.14,"sine",.048);
+  }else if(kind==="milestone"){
+    playTone(523.25,.12,0,"triangle",.046);
+    playTone(659.25,.14,0.07,"triangle",.046);
+    playTone(783.99,.24,0.14,"sine",.05);
+  }else if(kind==="rest"){
+    playTone(392,.14,0,"sine",.04);
+    playTone(493.88,.20,0.08,"sine",.038);
+  }else if(kind==="alert"){
+    playTone(493.88,.11,0,"triangle",.045);
+    playTone(587.33,.14,0.09,"triangle",.042);
+  }else{
+    playTone(293.66,.13,0,"triangle",.038);
+    playTone(246.94,.16,0.08,"sine",.034);
+  }
+}
+function beep(f,d){
+  if(!S)return;
+  if(f>=640)playSfx("coin");
+  else if(f<=320)playSfx("warn");
+  else if(f>=520&&d>=0.16)playSfx("arrive");
+  else if(f>=480&&f<=510)playSfx("alert");
+  else{
+    if(hapOn()){try{if(navigator.vibrate)navigator.vibrate(10)}catch(e){}}
+    playTone(f,Math.max(0.08,d),0,"triangle",.042);
+  }
+}
 
 const HIC=[0,1,4,5,7,8,10,12],DOR=[0,2,3,5,7,9,10,12],ISF=[0,2,3,6,7,8,11,12];
 let muT=null,muI=3,muC=0;
@@ -1005,103 +1102,114 @@ function rescaleTripLegs(t,now,newEnd){
 function encAct(ch){
   const e=S.enc,t=S.trip;if(!e||!t){S.enc=null;render();return}
   const now=Date.now();
+  let cNote="",cTone="info",sfxKind="alert";
+  const addMorale=(d)=>{t.morale=Math.max(15,Math.min(100,(t.morale??84)+d))};
+  const addFatigue=(d)=>{t.fatigue=Math.max(0,Math.min(100,(t.fatigue??12)+d))};
   if(e.sea){
     if(e.type===0){
       if(ch===0){
         const rem=Math.max(1000,t.end-now);
-        if(Math.random()<.65){rescaleTripLegs(t,now,now+Math.round(rem*.55));S.xp=(S.xp||0)+5;setLog("Poyraz rüzgârıyla gemi hızlandı! Kalan süre yarıya indi.","good")}
-        else{rescaleTripLegs(t,now,now+Math.round(rem*1.2));setLog("Sert dalgalar rotayı uzattı.","bad")}
-      }else setLog("Kıyı hattından güvenli seyredildi.","info");
+        if(Math.random()<.65){rescaleTripLegs(t,now,now+Math.round(rem*.55));S.xp=(S.xp||0)+5;addMorale(6);cNote="Poyraz rüzgârı yelkeni doldurdu: rota %45 kısaldı.";cTone="good";sfxKind="depart";setLog("Poyraz rüzgârıyla gemi hızlandı! Kalan süre yarıya indi.","good")}
+        else{rescaleTripLegs(t,now,now+Math.round(rem*1.2));addMorale(-6);addFatigue(8);cNote="Sert dalgalar gemiyi yordu; rota uzadı.";cTone="bad";sfxKind="warn";setLog("Sert dalgalar rotayı uzattı.","bad")}
+      }else{addMorale(4);cNote="Kıyı hattından güvenle seyredildi.";setLog("Kıyı hattından güvenli seyredildi.","info")}
     }else if(e.type===1){
       t.noRaid=1;
       if(ch===0){
-        if(Math.random()<.45+.15*(S.gd||0)){S.rep=(S.rep||0)+14;S.xp=(S.xp||0)+15;setLog("Korsanlar püskürtüldü! +14 itibar kazandın.","good")}
-        else{let n=0;S.inv.forEach((q,i)=>{const l=Math.ceil(q*.15);if(l){S.inv[i]-=l;n+=l;if(!S.inv[i])S.avg[i]=0}});setLog("Çatışmada "+n+" mal denize döküldü ama gemi kurtuldu.","bad")}
-      }else if(ch===1){const pay=Math.min(S.gold,110);S.gold-=pay;setLog(pay>0?"Korsanlara "+pay+" altın verildi.":"Altının olmadığı için korsanlar gemiyi bıraktı.","bad")}
+        if(Math.random()<.45+.15*(S.gd||0)){S.rep=(S.rep||0)+14;S.xp=(S.xp||0)+15;addMorale(8);cNote="Korsanlar püskürtüldü (+14 itibar).";cTone="good";sfxKind="milestone";setLog("Korsanlar püskürtüldü! +14 itibar kazandın.","good")}
+        else{let n=0;S.inv.forEach((q,i)=>{const l=Math.ceil(q*.15);if(l){S.inv[i]-=l;n+=l;if(!S.inv[i])S.avg[i]=0}});addMorale(-10);cNote=`Çatışmada ${n} yük kaybedildi.`;cTone="bad";sfxKind="warn";setLog("Çatışmada "+n+" mal denize döküldü ama gemi kurtuldu.","bad")}
+      }else if(ch===1){const pay=Math.min(S.gold,110);S.gold-=pay;addMorale(-4);cNote=pay>0?`Korsanlara ${pay} 🪙 haraç ödendi.`:"Altınsız gemiyi bıraktılar.";cTone="warn";sfxKind="warn";setLog(pay>0?"Korsanlara "+pay+" altın verildi.":"Altının olmadığı için korsanlar gemiyi bıraktı.","bad")}
       else{
-        if(S.fm||((S.rep||0)>=40&&Math.random()<.65)){S.xp=(S.xp||0)+12;setLog("Sultanlık sancağını ve itibarını gören korsanlar geri çekildi!","good")}
-        else{const pay=Math.min(S.gold,70);S.gold-=pay;setLog("Blöf tutmadı; "+pay+" altın verip uzaklaştın.","bad")}
+        if(S.fm||((S.rep||0)>=40&&Math.random()<.65)){S.xp=(S.xp||0)+12;addMorale(6);cNote="Sultanlık sancağıyla korsanlar geri çekildi.";cTone="good";sfxKind="milestone";setLog("Sultanlık sancağını ve itibarını gören korsanlar geri çekildi!","good")}
+        else{const pay=Math.min(S.gold,70);S.gold-=pay;addMorale(-5);cNote=`Blöf tutmadı (-${pay} 🪙).`;cTone="bad";sfxKind="warn";setLog("Blöf tutmadı; "+pay+" altın verip uzaklaştın.","bad")}
       }
     }else if(e.type===2){
-      if(ch===0){PORTS.forEach(p=>recAt(p));setLog("Venedik kaptanından tüm liman şehirlerinin fiyatları öğrenildi.","good")}
+      if(ch===0){PORTS.forEach(p=>recAt(p));cNote="Venedik kaptanından tüm liman fiyatları öğrenildi.";cTone="good";sfxKind="coin";setLog("Venedik kaptanından tüm liman şehirlerinin fiyatları öğrenildi.","good")}
       else{
         const g=Math.random()<.5?20:2,spFree=totalCap()-L();
-        if(S.gold<130||spFree<2)setLog("Altın (130) veya yük yerin (2) yetmedi.","warn");
-        else{const o=S.inv[g];S.gold-=130;S.avg[g]=(S.avg[g]*o+130)/(o+2);S.inv[g]=o+2;setLog("Gemiden 2 "+G[g][0]+" kelepir fiyata alındı.","good")}
+        if(S.gold<130||spFree<2){cNote="Kelepir yük için altın veya yer yetmedi.";cTone="warn";sfxKind="warn";setLog("Altın (130) veya yük yerin (2) yetmedi.","warn")}
+        else{const o=S.inv[g];S.gold-=130;S.avg[g]=(S.avg[g]*o+130)/(o+2);S.inv[g]=o+2;cNote=`Venedik gemisinden 2 ${G[g][0]} alındı.`;cTone="good";sfxKind="buy";setLog("Gemiden 2 "+G[g][0]+" kelepir fiyata alındı.","good")}
       }
     }else if(e.type===3){
       if(ch===0){
-        if(S.gold<65){const rem=Math.max(1000,t.end-now);rescaleTripLegs(t,now,now+Math.round(rem*1.2));setLog("Altın yetmedi, sis içinde yavaş seyredildi.","warn")}
-        else{S.gold-=65;S.xp=(S.xp||0)+6;setLog("Kılavuz fenerci gemiyi resiflerden güvenle geçirdi.","good")}
-      }else{const rem=Math.max(1000,t.end-now);rescaleTripLegs(t,now,now+Math.round(rem*1.25));setLog("İskandil atarak sığlıktan güvenle geçildi.","info")}
+        if(S.gold<65){const rem=Math.max(1000,t.end-now);rescaleTripLegs(t,now,now+Math.round(rem*1.2));addFatigue(8);cNote="Fener ücreti çıkmadı; siste yavaş ilerlendi.";cTone="warn";sfxKind="warn";setLog("Altın yetmedi, sis içinde yavaş seyredildi.","warn")}
+        else{S.gold-=65;S.xp=(S.xp||0)+6;cNote="Kılavuz fenerci gemiyi resiften güvenle geçirdi.";cTone="good";sfxKind="rest";setLog("Kılavuz fenerci gemiyi resiflerden güvenle geçirdi.","good")}
+      }else{const rem=Math.max(1000,t.end-now);rescaleTripLegs(t,now,now+Math.round(rem*1.25));cNote="İskandil ile sığlıktan güvenle geçildi (+%25 süre).";setLog("İskandil atarak sığlıktan güvenle geçildi.","info")}
     }else if(e.type===4){
       if(ch===0){
         const g=Math.random()<.5?1:2,spFree=totalCap()-L();
-        if(S.gold<145||spFree<2)setLog("Altın (145) veya yük yerin (2) yetmedi.","warn");
-        else{const o=S.inv[g];S.gold-=145;S.avg[g]=(S.avg[g]*o+145)/(o+2);S.inv[g]=o+2;setLog("Ceneviz kalyonundan 2 "+G[g][0]+" uygun fiyata alındı.","good")}
-      }else{for(let k=0;k<4;k++)recAt(PORTS[rnd(PORTS.length)]);S.xp=(S.xp||0)+5;setLog("Ceneviz kaptanından 4 limanın güncel fiyatları öğrenildi.","good")}
+        if(S.gold<145||spFree<2){cNote="Ceneviz takası için altın/yer yetmedi.";cTone="warn";sfxKind="warn";setLog("Altın (145) veya yük yerin (2) yetmedi.","warn")}
+        else{const o=S.inv[g];S.gold-=145;S.avg[g]=(S.avg[g]*o+145)/(o+2);S.inv[g]=o+2;cNote=`Ceneviz kalyonundan 2 ${G[g][0]} alındı.`;cTone="good";sfxKind="buy";setLog("Ceneviz kalyonundan 2 "+G[g][0]+" uygun fiyata alındı.","good")}
+      }else{for(let k=0;k<4;k++)recAt(PORTS[rnd(PORTS.length)]);S.xp=(S.xp||0)+5;addMorale(4);cNote="Ceneviz kaptanından 4 liman fiyatı alındı.";cTone="good";sfxKind="rest";setLog("Ceneviz kaptanından 4 limanın güncel fiyatları öğrenildi.","good")}
     }else{
       const rem=Math.max(1000,t.end-now);
       if(ch===0){
-        if(Math.random()<.62){rescaleTripLegs(t,now,now+Math.round(rem*.75));S.xp=(S.xp||0)+8;setLog("Kaptan rüzgârı arkasına aldı, gemi fırtınayı aştı!","good")}
-        else{rescaleTripLegs(t,now,now+Math.round(rem*1.2));setLog("Bora yelkeni zorladı, rota biraz uzadı.","bad")}
-      }else{rescaleTripLegs(t,now,now+Math.round(rem*1.2));setLog("Koyda fırtına beklenip güvenle yola çıkıldı.","info")}
+        if(Math.random()<.62){rescaleTripLegs(t,now,now+Math.round(rem*.75));S.xp=(S.xp||0)+8;addMorale(6);cNote="Fırtına rüzgârıyla bora hızla aşıldı.";cTone="good";sfxKind="depart";setLog("Kaptan rüzgârı arkasına aldı, gemi fırtınayı aştı!","good")}
+        else{rescaleTripLegs(t,now,now+Math.round(rem*1.2));addMorale(-6);addFatigue(10);cNote="Bora yelkeni zorladı, rota uzadı.";cTone="bad";sfxKind="warn";setLog("Bora yelkeni zorladı, rota biraz uzadı.","bad")}
+      }else{rescaleTripLegs(t,now,now+Math.round(rem*1.2));addMorale(5);addFatigue(-8);cNote="Koyda bora dinlenerek atlatıldı.";sfxKind="rest";setLog("Koyda fırtına beklenip güvenle yola çıkıldı.","info")}
     }
   }else{
     if(e.type===0){
-      if(ch===0){for(let k=0;k<3;k++)recAt(rnd(C.length));S.xp=(S.xp||0)+2;setLog("Gezgin tüccardan 3 şehrin güncel pazar fiyatları öğrenildi.","good")}
+      if(ch===0){for(let k=0;k<3;k++)recAt(rnd(C.length));S.xp=(S.xp||0)+2;cNote="Gezgin tüccardan 3 şehrin fiyatları öğrenildi.";cTone="good";sfxKind="rest";setLog("Gezgin tüccardan 3 şehrin güncel pazar fiyatları öğrenildi.","good")}
       else{
         const g=rnd(G.length),spFree=totalCap()-L();
-        if(S.gold<120||spFree<2)setLog("Altın (120) veya yük yerin (2) yetmedi.","warn");
-        else{const o=S.inv[g];S.gold-=120;S.avg[g]=(S.avg[g]*o+120)/(o+2);S.inv[g]=o+2;setLog("Kafilenin elinden 2 "+G[g][0]+" kelepir fiyata alındı.","good")}
+        if(S.gold<120||spFree<2){cNote="Kelepir yük için altın veya yer yetmedi.";cTone="warn";sfxKind="warn";setLog("Altın (120) veya yük yerin (2) yetmedi.","warn")}
+        else{const o=S.inv[g];S.gold-=120;S.avg[g]=(S.avg[g]*o+120)/(o+2);S.inv[g]=o+2;cNote=`Yolda 2 ${G[g][0]} kelepir alındı.`;cTone="good";sfxKind="buy";setLog("Kafilenin elinden 2 "+G[g][0]+" kelepir fiyata alındı.","good")}
       }
     }else if(e.type===1){
       if(ch===0){
         const rem=Math.max(1000,t.end-now);
-        if(Math.random()<.55+.06*(S.sk[1]||0)){rescaleTripLegs(t,now,now+Math.round(rem*.55));S.xp=(S.xp||0)+4;setLog("Dağ geçidi yolu kısalttı! Kalan süre yarıya indi.","good")}
-        else{rescaleTripLegs(t,now,now+Math.round(rem*1.25));setLog("Geçitte kaya kayması yolu uzattı.","bad")}
-      }else setLog("Güvenli ana kervan yolundan devam edildi.","info");
+        if(Math.random()<.55+.06*(S.sk[1]||0)){rescaleTripLegs(t,now,now+Math.round(rem*.55));S.xp=(S.xp||0)+4;addMorale(6);cNote="Sarp geçit yolu yarıya indirdi.";cTone="good";sfxKind="depart";setLog("Dağ geçidi yolu kısalttı! Kalan süre yarıya indi.","good")}
+        else{rescaleTripLegs(t,now,now+Math.round(rem*1.25));addMorale(-6);addFatigue(10);cNote="Geçitte kaya kayması yolu uzattı.";cTone="bad";sfxKind="warn";setLog("Geçitte kaya kayması yolu uzattı.","bad")}
+      }else{addMorale(5);cNote="Ana kervan yolundan güvenle ilerlendi.";sfxKind="rest";setLog("Güvenli ana kervan yolundan devam edildi.","info")}
     }else if(e.type===2){
       t.noRaid=1;
       if(ch===0){
-        if(Math.random()<.45+.15*(S.gd||0)+(S.fm?.15:0)){S.rep=(S.rep||0)+12;S.xp=(S.xp||0)+15;setLog("Muhafızların haramileri püskürttü! +12 Ahi itibarı kazandın.","good")}
-        else{let n=0;S.inv.forEach((q,i)=>{const l=Math.ceil(q*.15);if(l){S.inv[i]-=l;n+=l;if(!S.inv[i])S.avg[i]=0}});setLog("Çatışmada "+n+" mal kaybettin ama kervanı kurtardın.","bad")}
-      }else if(ch===1){const pay=Math.min(S.gold,90);S.gold-=pay;setLog(pay>0?"Haramilere "+pay+" altın geçiş akçesi verildi.":"Altının olmadığı için haramiler kervanı bıraktı.","bad")}
+        if(Math.random()<.45+.15*(S.gd||0)+(S.fm?.15:0)){S.rep=(S.rep||0)+12;S.xp=(S.xp||0)+15;addMorale(10);cNote="Haramiler püskürtüldü (+12 Ahi itibarı).";cTone="good";sfxKind="milestone";setLog("Muhafızların haramileri püskürttü! +12 Ahi itibarı kazandın.","good")}
+        else{let n=0;S.inv.forEach((q,i)=>{const l=Math.ceil(q*.15);if(l){S.inv[i]-=l;n+=l;if(!S.inv[i])S.avg[i]=0}});addMorale(-10);cNote=`Pusu çatışmasında ${n} yük kaybedildi.`;cTone="bad";sfxKind="warn";setLog("Çatışmada "+n+" mal kaybettin ama kervanı kurtardın.","bad")}
+      }else if(ch===1){const pay=Math.min(S.gold,90);S.gold-=pay;addMorale(-4);cNote=pay>0?`Derbentte ${pay} 🪙 geçiş akçesi ödendi.`:"Akçe ödemeden geçildi.";cTone="warn";sfxKind="warn";setLog(pay>0?"Haramilere "+pay+" altın geçiş akçesi verildi.":"Altının olmadığı için haramiler kervanı bıraktı.","bad")}
       else{
-        if(S.fm||(S.rep||0)>=35){S.xp=(S.xp||0)+10;setLog("Ferman ve Ahi itibarın sayesinde haramiler yolunu açtı!","good")}
-        else{const pay=Math.min(S.gold,65);S.gold-=pay;setLog("İtibarın yetmedi; "+pay+" altın ödeyip geçtin.","bad")}
+        if(S.fm||(S.rep||0)>=35){S.xp=(S.xp||0)+10;addMorale(6);cNote="Ferman ile harami pususu aşıldı.";cTone="good";sfxKind="milestone";setLog("Ferman ve Ahi itibarın sayesinde haramiler yolunu açtı!","good")}
+        else{const pay=Math.min(S.gold,65);S.gold-=pay;addMorale(-5);cNote=`İtibar yetmedi (-${pay} 🪙).`;cTone="bad";sfxKind="warn";setLog("İtibarın yetmedi; "+pay+" altın ödeyip geçtin.","bad")}
       }
     }else if(e.type===3){
       if(ch===0){
-        if(S.gold<75)setLog("75 altının olmadığı için yardım edemedin.","warn");
-        else{S.gold-=75;S.rep=(S.rep||0)+15;S.xp=(S.xp||0)+10;setLog("Ahi ustasına yardım ettin: +15 Ahi itibarı kazandın.","good")}
-      }else setLog("Vakit kaybetmeden yoluna devam ettin.","info");
+        if(S.gold<75){cNote="Ahi kafilesine yardım için 75 🪙 yetmedi.";cTone="warn";sfxKind="warn";setLog("75 altının olmadığı için yardım edemedin.","warn")}
+        else{S.gold-=75;S.rep=(S.rep||0)+15;S.xp=(S.xp||0)+10;addMorale(10);cNote="Ahi ustasına yardım edildi (+15 itibar, +10 moral).";cTone="good";sfxKind="milestone";setLog("Ahi ustasına yardım ettin: +15 Ahi itibarı kazandın.","good")}
+      }else{cNote="Vakit kaybetmeden yola devam edildi.";setLog("Vakit kaybetmeden yoluna devam ettin.","info")}
     }else if(e.type===4){
       t.noRaid=1;
-      if(ch===0){S.rep=(S.rep||0)+8;S.xp=(S.xp||0)+8;setLog("Subaşı mührünü onayladı: +8 itibar ve güvenli geçiş.","good")}
-      else if(ch===1){const pay=Math.min(S.gold,60);S.gold-=pay;S.rep=(S.rep||0)+10;setLog("Devriye "+pay+" altınlık ikramı memnuniyetle kabul etti (+10 itibar).","good")}
-      else{for(let k=0;k<3;k++)recAt(rnd(C.length));setLog("Subaşı devriyesinden çevre şehirlerin yol ve pazar durumu öğrenildi.","good")}
+      if(ch===0){S.rep=(S.rep||0)+8;S.xp=(S.xp||0)+8;addMorale(5);cNote="Subaşı mührü onaylandı (+8 itibar, güvenli geçiş).";cTone="good";sfxKind="milestone";setLog("Subaşı mührünü onayladı: +8 itibar ve güvenli geçiş.","good")}
+      else if(ch===1){const pay=Math.min(S.gold,60);S.gold-=pay;S.rep=(S.rep||0)+10;addMorale(4);cNote=`Devriyeye ${pay} 🪙 ikram edildi (+10 itibar).`;cTone="good";sfxKind="rest";setLog("Devriye "+pay+" altınlık ikramı memnuniyetle kabul etti (+10 itibar).","good")}
+      else{for(let k=0;k<3;k++)recAt(rnd(C.length));cNote="Devriyeden 3 şehrin yol ve pazar bilgisi alındı.";cTone="good";sfxKind="rest";setLog("Subaşı devriyesinden çevre şehirlerin yol ve pazar durumu öğrenildi.","good")}
     }else if(e.type===5){
-      if(ch===0){S.rested=1;S.xp=(S.xp||0)+8;setLog("Kervansarayda dinlenildi: bir sonraki sefer %15 daha hızlı!","good")}
-      else if(ch===1){for(let k=0;k<3;k++)recAt(rnd(C.length));setLog("Ribat avlusunda 3 şehrin güncel fiyatları duyuldu.","good")}
+      if(ch===0){S.rested=1;S.xp=(S.xp||0)+8;addMorale(10);addFatigue(-18);cNote="Ribatta dinlenildi (+10 moral, sonraki sefer %15 hızlı).";cTone="good";sfxKind="rest";setLog("Kervansarayda dinlenildi: bir sonraki sefer %15 daha hızlı!","good")}
+      else if(ch===1){for(let k=0;k<3;k++)recAt(rnd(C.length));cNote="Ribat avlusunda 3 şehrin fiyatları duyuldu.";cTone="good";sfxKind="rest";setLog("Ribat avlusunda 3 şehrin güncel fiyatları duyuldu.","good")}
       else{
-        if(S.gold<50)setLog("50 altının olmadığı için bağış yapamadın.","warn");
-        else{S.gold-=50;S.rep=(S.rep||0)+12;S.xp=(S.xp||0)+10;setLog("Ribata 50 altın bağışladın: +12 Ahi itibarı!","good")}
+        if(S.gold<50){cNote="Bağış için 50 🪙 yetmedi.";cTone="warn";sfxKind="warn";setLog("50 altının olmadığı için bağış yapamadın.","warn")}
+        else{S.gold-=50;S.rep=(S.rep||0)+12;S.xp=(S.xp||0)+10;addMorale(12);cNote="Ribata 50 🪙 bağışlandı (+12 itibar, +12 moral).";cTone="good";sfxKind="milestone";setLog("Ribata 50 altın bağışladın: +12 Ahi itibarı!","good")}
       }
     }else if(e.type===6){
-      if(ch===0){const pay=Math.min(S.gold,85);S.gold-=pay;setLog("Gümrükte "+pay+" altın bac ödendi.","info")}
+      if(ch===0){const pay=Math.min(S.gold,85);S.gold-=pay;cNote=`Gümrükte ${pay} 🪙 bac ödendi.`;setLog("Gümrükte "+pay+" altın bac ödendi.","info")}
       else if(ch===1){
-        if(Math.random()<.45+Math.min(.4,(S.rep||0)/150)){S.xp=(S.xp||0)+10;setLog("Pazarlık başarılı! Gümrükçüler ek bac almadan geçirdi.","good")}
-        else{const pay=Math.min(S.gold,105);S.gold-=pay;setLog("Pazarlık ters tepti; "+pay+" altın ceza kesildi.","bad")}
-      }else{const rem=Math.max(1000,t.end-now);rescaleTripLegs(t,now,now+Math.round(rem*1.25));setLog("Yan patikadan dolanıldı (+süre, bac ödenmedi).","info")}
+        if(Math.random()<.45+Math.min(.4,(S.rep||0)/150)){S.xp=(S.xp||0)+10;addMorale(6);cNote="Gümrük pazarlığı tuttu; bac ödenmedi.";cTone="good";sfxKind="coin";setLog("Pazarlık başarılı! Gümrükçüler ek bac almadan geçirdi.","good")}
+        else{const pay=Math.min(S.gold,105);S.gold-=pay;addMorale(-6);cNote=`Pazarlık ters tepti (-${pay} 🪙 ceza).`;cTone="bad";sfxKind="warn";setLog("Pazarlık ters tepti; "+pay+" altın ceza kesildi.","bad")}
+      }else{const rem=Math.max(1000,t.end-now);rescaleTripLegs(t,now,now+Math.round(rem*1.25));addFatigue(8);cNote="Yan patikadan dolanıldı (+%25 süre, bac ödenmedi).";setLog("Yan patikadan dolanıldı (+süre, bac ödenmedi).","info")}
+    }else if(e.type===7){
+      if(ch===0){
+        if(S.gold<80){cNote="İksir için 80 🪙 yetmedi.";cTone="warn";sfxKind="warn";setLog("80 altının olmadığı için iksir alamadın.","warn")}
+        else{S.gold-=80;const rem=Math.max(1000,t.end-now);rescaleTripLegs(t,now,now+Math.round(rem*.65));S.xp=(S.xp||0)+6;addMorale(8);addFatigue(-18);cNote="Lokman Hekim iksiriyle kervan hızlandı!";cTone="good";sfxKind="rest";setLog("Şifalı otlar hayvanları canlandırdı: kervan hızlandı!","good")}
+      }else{cNote="Hekime selam verip yola devam edildi.";setLog("Hekime selam verip yoluna devam ettin.","info")}
     }else{
       if(ch===0){
-        if(S.gold<80)setLog("80 altının olmadığı için iksir alamadın.","warn");
-        else{S.gold-=80;const rem=Math.max(1000,t.end-now);rescaleTripLegs(t,now,now+Math.round(rem*.65));S.xp=(S.xp||0)+6;setLog("Şifalı otlar hayvanları canlandırdı: kervan hızlandı!","good")}
-      }else setLog("Hekime selam verip yoluna devam ettin.","info");
+        const spFree=totalCap()-L();
+        const spiceIdx=Math.random()<.5?11:2;
+        if(S.gold<140||spFree<2){cNote="Nadir baharat sandığı için altın/yer yetmedi.";cTone="warn";sfxKind="warn";setLog("140 altın veya 2 boş yük yeri yetmedi.","warn")}
+        else{const o=S.inv[spiceIdx];S.gold-=140;S.avg[spiceIdx]=(S.avg[spiceIdx]*o+140)/(o+2);S.inv[spiceIdx]=o+2;cNote=`Seyyardan 2 ${G[spiceIdx][0]} ucuza alındı!`;cTone="good";sfxKind="buy";setLog(`Seyyardan 2 ${G[spiceIdx][0]} (70 🪙/ad.) alındı.`,"good")}
+      }else{S.rep=(S.rep||0)+4;addMorale(8);cNote="Seyyarla dostane yol takası yapıldı (+4 itibar, +8 moral).";cTone="good";sfxKind="rest";setLog("Seyyar tüccarla sohbet moral yükseltti (+4 itibar).","good")}
     }
   }
-  S.enc=null;beep(540,.1);save();render();
+  if(cNote)pushTripChronicle(t,cNote,cTone);
+  S.enc=null;playSfx(sfxKind);save();render();
 }
 
 
@@ -1217,7 +1325,7 @@ const def=()=>({
   ws:[],seen:{},sk:[0,0,0],xp:0,npc:[],profit:0,cv:[],cvRes:0,ks:C.map(()=>0),iqta:{},ports:{},fleet:[],wh:{},props:[],tenders:[],zakatTot:0,gd:0,ins:0,
   t0:Date.now(),dr:C.map(()=>G.map(()=>1)),trip:null,enc:null,ld:Date.now(),theme:"auto",defZoom:2.65,
   lodgeKey:"",rested:0,sofra:null,gq:{silk:0,rare:0,winter:0,sea:0,east:0},gqClaimed:[],
-  haggleAt:-1,haggleDay:0,haggleWin:0,
+  haggleAt:-1,haggleDay:0,haggleWin:0,day1Done:0,
   log:"Konya pazarındasın. Ucuz al, uzakta pahalıya sat."
 });
 
@@ -1288,6 +1396,7 @@ function load(){
         s.ports=(s.ports&&typeof s.ports==="object"&&!Array.isArray(s.ports))?s.ports:{};
         s.fleet=Array.isArray(s.fleet)?s.fleet.filter(sh=>sh&&Number.isInteger(sh.y)&&sh.y>=0&&sh.y<SHIP_TYPES.length&&isCityIndex(sh.a)&&isCityIndex(sh.b)&&isCityIndex(sh.at)&&isCityIndex(sh.to)):[];
         s.fleet.forEach(sh=>{if(!validCargo(sh.cargo))sh.cargo=[-1,0];if(typeof sh.name==="string")sh.name=sh.name.slice(0,22);else delete sh.name;if(!Number.isFinite(sh.end))sh.end=Date.now()+10000;if(sh.mode!=="flagship"&&sh.mode!=="trade")sh.mode="trade"});
+        if(s.day1Done===undefined)s.day1Done=(((s.trips||0)>=1&&(s.nSell||0)>=1&&(s.profit||0)>0)||(s.gen||1)>1)?1:0;
         s.wh=(s.wh&&typeof s.wh==="object"&&!Array.isArray(s.wh))?s.wh:{};
         s.props=Array.isArray(s.props)?s.props.filter(p=>p&&p.c>=0&&p.c<C.length&&p.k>=0&&p.k<PROPERTY_TYPES.length):[];
         s.tenders=Array.isArray(s.tenders)?s.tenders.filter(t=>t&&t.city>=0&&t.city<C.length&&t.untilDay>=dNow):[];
@@ -1578,7 +1687,7 @@ const marketSimulation=createMarketSimulation({
 const {initCityStock,ensureStock,cityMaxStock,agentDailyTick,step}=marketSimulation;
 
 const tradeActions=createTradeActions({
-  getState:()=>S,C,G,PORTS_SET,CF,EAST_CITIES,setLog,beep,save,render,isAlcohol,isMuslimCity,
+  getState:()=>S,C,G,PORTS_SET,CF,EAST_CITIES,setLog,beep,playSfx,save,render,isAlcohol,isMuslimCity,
   ensureStock,effectiveCap,L,pr,cityMaxStock,sp,tax,ssnIdx,ctXp,syncTaxYear,smugRisk,
   findPath,getRouteMode:()=>routeMode,setFull,fpClear,edgeSecs,totalCap,
   setSel:v=>{sel=v},setSelRoad:v=>{selRoad=v},
@@ -1633,22 +1742,37 @@ function tick(){
             t.passed++;
             const mid=t.path[t.passed];
             recAt(mid);
+            t.morale=Math.max(20,Math.min(100,(t.morale??84)+2));
+            t.fatigue=Math.min(100,(t.fatigue??12)+7);
+            pushTripChronicle(t,`${C[mid].n} menzilinden geçildi (fiyatlar öğrenildi).`,"info");
             setLog("Güzergâhtaki "+C[mid].n+" şehrinden geçildi (fiyatlar öğrenildi).","info");
             k=1;
           }
         }
+        t.fatigue=Math.min(100,(t.fatigue??12)+0.9);
         const p=(Date.now()-t.start)/Math.max(1,t.end-t.start);
-        if(!t.evDone&&p>=.35&&p<=.75){
+        const totalDur=t.end-t.start;
+        if(!t.evDone&&p>=.28&&p<=.60){
           t.evDone=1;
-          if(Math.random()<.5){
+          if(Math.random()<.82){
             const list=t.hasSea?ENC_SEA:ENC_LAND;
             S.enc={type:rnd(list.length),sea:t.hasSea?1:0,at:Date.now()};
-            if("mt".includes(tab))beep(490,.12);
+            t.evCount=(t.evCount||0)+1;
+            if("mt".includes(tab))playSfx("alert");
+            k=1;
+          }
+        }else if(t.evDone===1&&totalDur>=22000&&(t.evCount||0)<2&&p>=.68&&p<=.88){
+          t.evDone=2;
+          if(Math.random()<.55){
+            const list=t.hasSea?ENC_SEA:ENC_LAND;
+            S.enc={type:rnd(list.length),sea:t.hasSea?1:0,at:Date.now()};
+            t.evCount=(t.evCount||0)+1;
+            if("mt".includes(tab))playSfx("alert");
             k=1;
           }
         }
         if(!S.enc&&Date.now()>=t.end){
-          S.at=t.to;S.trips=(S.trips||0)+1;S.xp=(S.xp||0)+5;
+          S.at=t.to;S.trips=(S.trips||0)+1;S.xp=(S.xp||0)+5+((t.morale??80)>=85?3:0);
           if(t.hasSea){
             S.gq.sea=(S.gq.sea||0)+1;
             const fl=activeFlagship();
@@ -1672,7 +1796,7 @@ function tick(){
               }
             }
           }
-          beep(520,.2);setLog(C[t.to].n+" pazarına vardın (erzak -"+rationCost+" 💰)"+spoiledMsg+".",spoiledMsg?"warn":"good");
+          playSfx(spoiledMsg?"warn":"arrive");setLog(C[t.to].n+" pazarına vardın (erzak -"+rationCost+" 💰)"+spoiledMsg+".",spoiledMsg?"warn":"good");
           raidP(t.path||[t.from,t.to],t.noRaid,t.hasSea);k=1;
         }
       }
@@ -2010,6 +2134,7 @@ const MapEng = createMapEngine({
   CAPS,
   MAJOR_HUBS,
   SILK,
+  SILK_CHAINS,
   HAN_SPOTS,
   SHIPS,
   DESERT_DUNES,
@@ -2108,6 +2233,63 @@ const MapEng = createMapEngine({
       line1: `${C[a].n} ⇄ ${C[b].n} · ${dist} km`,
       line2: `${sea ? "Deniz yolu" : "Kara yolu"} · ${secs} sn · %${rk} risk`,
     };
+  },
+  getHoverUnitInfo: (kind, idx) => {
+    if (!S) return null;
+    const now = Date.now();
+    if (kind === "trip" && S.trip) {
+      const T = S.trip;
+      const fromName = cityDisplayName(C[T.from]?.n || "");
+      const toName = cityDisplayName(C[T.to]?.n || "");
+      const rem = Math.max(0, Math.ceil(((T.end || now) - now) / 1000));
+      return {
+        line1: `${T.hasSea ? "⛵ Deniz Seferin" : "🐪 Kervanın"} · ${fromName} → ${toName}`,
+        line2: `Moral %${Math.round(T.morale ?? 84)} · Yük ${L()} br · ${rem} sn`,
+      };
+    }
+    if (kind === "cv" && S.cv?.[idx]) {
+      const c = S.cv[idx];
+      const ty = TY[c.y] || TY[0];
+      const fromName = cityDisplayName(C[c.at]?.n || "");
+      const toName = cityDisplayName(C[c.to]?.n || "");
+      const cargoTxt =
+        c.cargo && c.cargo[1] > 0 && G[c.cargo[0]]
+          ? `${c.cargo[1]} ${G[c.cargo[0]][1]} ${G[c.cargo[0]][0]}`
+          : "Boş dönüş";
+      const rem = Math.max(0, Math.ceil(((c.end || now) - now) / 1000));
+      return {
+        line1: `${ty.e} ${c.name || ty.n} · ${fromName} → ${toName}`,
+        line2: `${cargoTxt} · ${c.paused ? "Beklemede" : `${rem} sn`}`,
+      };
+    }
+    if (kind === "fleet" && S.fleet?.[idx]) {
+      const sh = S.fleet[idx];
+      const st = SHIP_TYPES[sh.y] || SHIP_TYPES[0];
+      const fromName = cityDisplayName(C[sh.at]?.n || "");
+      const toName = cityDisplayName(C[sh.to]?.n || "");
+      const cargoTxt =
+        sh.cargo && sh.cargo[1] > 0 && G[sh.cargo[0]]
+          ? `${sh.cargo[1]} ${G[sh.cargo[0]][1]} ${G[sh.cargo[0]][0]}`
+          : "Boş seyir";
+      const rem = Math.max(0, Math.ceil(((sh.end || now) - now) / 1000));
+      return {
+        line1: `${st.emoji} ${sh.name || st.name} · ${fromName} → ${toName}`,
+        line2: `${cargoTxt} · ${sh.paused ? "Limanda" : `${rem} sn`}`,
+      };
+    }
+    if (kind === "npc" && S.npc?.[idx]) {
+      const n = S.npc[idx];
+      const R = RIV[(n.i || 0) % RIV.length];
+      const fromName = cityDisplayName(C[n.a]?.n || "");
+      const toName = cityDisplayName(C[n.b]?.n || "");
+      const gd = G[n.g];
+      const rem = Math.max(0, Math.ceil(((n.end || now) - now) / 1000));
+      return {
+        line1: `${R.e} ${R.n} · ${fromName} → ${toName}`,
+        line2: `${gd ? `${gd[1]} ${gd[0]}` : "Ticaret malı"} · ${rem} sn`,
+      };
+    }
+    return null;
   },
 });
 
@@ -2233,8 +2415,39 @@ function hudTick(){
    Sıra: durum → üst bilgi/alt gezinme → gövde (sekme) → bindirmeler.
    ===================================================================== */
 
-let mktInfoOpen=false,_lastApp="",_errN=0,_errT=0;
+let mktInfoOpen=false,mktStripOpen=false,mktAssist=false,_lastApp="",_errN=0,_errT=0;
 const simpleUI=()=>!S.fullUI&&(S.gen||1)===1&&(S.trips||0)<3&&lvl()<3;
+function toggleMktStrip(){mktStripOpen=!mktStripOpen;render()}
+function toggleMktAssist(){mktAssist=!mktAssist;render()}
+function getQuickDispatchTargets(maxTargets=3){
+  if(!S||S.trip||L()<=0)return [];
+  return rankQuickDispatchTargets({
+    fromCityIdx:S.at,
+    cityCount:C.length,
+    inv:S.inv,
+    avg:S.avg,
+    basePrices:G.map(g=>g[2]),
+    baseMults:C.map(c=>c.m),
+    seen:S.seen||{},
+    alc:G.map((_,gi)=>isAlcohol(gi)),
+    mus:C.map((_,ci)=>isMuslimCity(ci)),
+    findRoute:(from,to)=>findPath(from,to,true,routeMode),
+    maxTargets,
+  });
+}
+function claimDay1Milestone(){
+  if(!S||S.day1Done)return;
+  const step1=(S.nBuy||0)>=1,step2=(S.trips||0)>=1,step3=(S.nSell||0)>=1&&(S.profit||0)>0;
+  if(!step1||!step2||!step3)return;
+  S.day1Done=1;
+  S.gold+=120;
+  S.rep=(S.rep||0)+6;
+  S.xp=(S.xp||0)+15;
+  S.goal=Math.max(S.goal||0,3);
+  playSfx("milestone");
+  setLog("İlk sefer çıraklığı tamamlandı! +120 🪙 ve +6 Ahi itibarı kazandın.","good");
+  save();render();
+}
 
 /* ---------- Hata günlüğü (artık sessizce yutulmaz) ---------- */
 function reportError(e,where){
@@ -2320,6 +2533,19 @@ function deliverTender(id){
   save();render();
 }
 function goalCardHtml(){
+  if(S&&!S.day1Done){
+    const s1=(S.nBuy||0)>=1,s2=(S.trips||0)>=1,s3=(S.nSell||0)>=1&&(S.profit||0)>0;
+    const allOk=s1&&s2&&s3;
+    const steps=[
+      {ok:s1,n:1,t:"Ucuz yerel mal al"},
+      {ok:s2,n:2,t:"Yakın şehre sefer yap"},
+      {ok:s3,n:3,t:"Kârlı satış yap"},
+    ];
+    return `<div class="day1-strip${allOk?" ok":""}" aria-label="İlk Gün Hedefi">
+      <div class="day1-steps">${steps.map(st=>`<span class="day1-step${st.ok?" done":""}"><i>${st.ok?"✓":st.n}</i><span>${st.t}</span></span>`).join("")}</div>
+      ${allOk?`<button class="btn sm gold" onclick="claimDay1Milestone()">Ödülü Al +120 🪙</button>`:`<span class="day1-rew">Ödül: +120 🪙 · +6 itibar</span>`}
+    </div>`;
+  }
   const q=GOALS[S.goal];if(!q)return"";
   const v=Math.min(q[2],Math.round(q[1]())),ok=v>=q[2],pc=Math.round(v/q[2]*100);
   return `<div class="card goal${ok?" ok":""}"><div class="goal-h"><b>${ic("target")} Hedef ${S.goal+1}/${GOALS.length}</b><span>+${q[3]} 🪙</span></div><div class="qdesc">${q[0]} <b>(${v}/${q[2]})</b></div><div class="pb sm"><i style="width:${pc}%"></i></div>${ok?`<button class="btn pri block" onclick="goalClaim()">Ödülü al</button>`:""}</div>`;
@@ -2327,7 +2553,7 @@ function goalCardHtml(){
 
 
 const screenViews=createScreenViews(()=>({
-  S,C,G,ic,boostTrip,tab,render,logHtml,cvTab,hanTab,loncaTab,stats,
+  S,C,G,ic,boostTrip,restOnTrip,ssn,tab,render,logHtml,cvTab,hanTab,loncaTab,stats,
   settingsTab,bkList,bkRestore,errLogHtml,tripPanelHtml,marketHtml,
 }));
 function tripPanelHtml(){return screenViews.tripPanelHtml()}
@@ -2341,7 +2567,7 @@ const marketView=createMarketView(()=>({
   stockPressure,evm,ssnMult,routeAnalyzeForGood,gCatObj,demandLabel,goodWeight,
   isPerishable,sparkSvg,buy,sell,openQty,buildCargoManifest,cityDisplayName,
   kcOpen,kcHtml,STATES,TAXS,lv,tax,news,cityTraitLine,smugHtml,showBoard,boardHtml,
-  mktInfoOpen,toggleBoard,save,
+  mktInfoOpen,mktStripOpen,mktAssist,getQuickDispatchTargets,toggleBoard,save,
 }));
 function marketHtml(){return marketView()}
 
@@ -2496,6 +2722,9 @@ function upd(){
     const b=document.getElementById("bar"),lf=document.getElementById("left");
     if(b){const p=Math.min(1,(now-t.start)/Math.max(1,t.end-t.start));b.style.width=(p*100).toFixed(1)+"%"}
     if(lf)lf.textContent=Math.max(0,Math.ceil((t.end-now)/1000))+" sn";
+    const mm=document.getElementById("tripMorale"),mf=document.getElementById("tripFatigue");
+    if(mm)mm.textContent=Math.round(t.morale??84)+"%";
+    if(mf)mf.textContent=Math.round(t.fatigue??12)+"%";
   }catch(e){reportError(e,"upd")}
 }
 
@@ -2513,15 +2742,15 @@ histSync = function() {
 
 function bindWindowGlobals() {
   const fns = {
-    accSet, beep, bkRestore, boostTrip, buy, buyAndGo, buyDeal, buyIqta, buySmugNet,
-    claimQuest, closeDynastyModal, closeQty, copySaveCode, cvName, cvSell, cvShow, cvStrat,
+    accSet, beep, playSfx, bkRestore, boostTrip, restOnTrip, buy, buyAndGo, buyDeal, buyIqta, buySmugNet,
+    claimQuest, claimDay1Milestone, closeDynastyModal, closeQty, copySaveCode, cvName, cvSell, cvShow, cvStrat,
     cvToggle, cvToggleAll, cvUp, cycTheme, dipGift, dl, encAct, exportSave,
     fill, focusCity, go, goTitleScreen, goalClaim, haggleMarket, hapOn, heir, hire, importSave,
     jumpToCity, loadSaveCode, loanPay, loanTake, musSync, openQty, pick,
     openSettings, openTutorial, qClaim, qtyDo, qtyInput, qtySet, render,
     reset, resumeGame, save, sell, sellAllProfitable, setCvRes, setDefZoom, setFx,
     setMapGood, setRouteMode, setVol, showHist, skUp, smartBuyBest, stayHan, tefCollect,
-    tefLend, tefPay, tefTake, tellalBuyAndGo, tellalGo, toggleBoard,
+    tefLend, tefPay, tefTake, tellalBuyAndGo, tellalGo, toggleBoard, toggleMktStrip, toggleMktAssist,
     toggleFull, toggleLegend, toggleMapSearch, toggleMinimap, togglePause, tutOk, up,
     agentDismiss, agentHire, agentToggleAuto, buyPortConcession, buyProperty, deliverTender, buyShip, buyWarehouse, sellProperty, whDeposit, whWithdraw, repairShip, sellShip, setCvSub, setFlagship, shipLaunchTrade, shipName, shipShow, shipStrat, shipToggle, vkBuild, wkDo, wsBuild, wsHire, wsLoad, wsSellLocal, wsTake, wsTakeAll, zoomMap,
     XY, setFull, setLog, MapEng, mapUI, C, STATES, LAND_E, SEA_E,
@@ -2539,6 +2768,8 @@ function bindWindowGlobals() {
     mktFilter: [() => mktFilter, (v) => { mktFilter = v; }],
     mktInStock: [() => mktInStock, (v) => { mktInStock = v; }],
     mktInfoOpen: [() => mktInfoOpen, (v) => { mktInfoOpen = v; }],
+    mktStripOpen: [() => mktStripOpen, (v) => { mktStripOpen = v; }],
+    mktAssist: [() => mktAssist, (v) => { mktAssist = v; }],
     mktQuery: [() => mktQuery, (v) => { mktQuery = v; }],
     mktSort: [() => mktSort, (v) => { mktSort = v; }],
     hanOpen: [() => hanOpen, (v) => { hanOpen = v; }],

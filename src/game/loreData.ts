@@ -1,20 +1,21 @@
 export const ENC_LAND=[
-  {t:"Gezgin Tüccar Kafilesi",d:"Yolda tecrübeli bir tüccar kafilesiyle karşılaştın. Pazar haberleri ve ucuz yük teklif ediyor.",a:"Haberleri dinle (+istihbarat)",b:"Ucuz yük al (120 altın)"},
-  {t:"Sarp Dağ Geçidi",d:"Kılavuz, ana kervan yolu yerine sarp ama kısa bir dağ geçidi öneriyor.",a:"Geçidi dene (hızlı / riskli)",b:"Ana yoldan devam et"},
-  {t:"Harami Pususu İzi",d:"İlerideki derbentte haramilerin yol kestiği duyuldu. Nasıl davranacaksın?",a:"Muhafızlarla yar",b:"Geçiş akçesi öde (90 altın)",c:"Ferman / İtibar göster"},
-  {t:"Yolda Kalmış Ahi Kafilesi",d:"Arabası kırılmış bir Ahi ustası ve çırakları yardım bekliyor.",a:"Yardım et (75 altın)",b:"Yoluna devam et"},
-  {t:"Selçuklu Subaşı Devriyesi",d:"Sancak taşıyan subaşı devriyesi yol güvenliğini denetliyor ve yük manifestonu soruyor.",a:"Vergi mührü / Ferman sun (+itibar)",b:"Küçük bir hediye ver (60 altın)",c:"Yol hakkında istihbarat sor"},
-  {t:"Kervansaray Misafirperverliği",d:"Yol üzerindeki eski bir ribatta dervişler sıcak çorba ve yem ikram ediyor.",a:"Dinlen ve erzak tazele (+hız, +XP)",b:"Sadece pazar dedikodularını dinle",c:"Bağış yap (50 altın, +12 itibar)"},
-  {t:"Sınır Gümrük Kapısı",d:"İki devlet arasındaki geçitte gümrükçüler ek bac talep ediyor.",a:"Resmî bac öde (85 altın)",b:"Pazarlık et (İtibar testi)",c:"Yan patikadan dolaş (+süre)"},
-  {t:"Şifacı Lokman Hekim",d:"Seyyar bir hekim kafilesi hayvanlar için şifalı ot ve kervan iksiri satıyor.",a:"İksir al (80 altın, +hız)",b:"Teşekkür edip geç"}
+  {t:"Gezgin Tüccar Kafilesi",d:"Yolda tecrübeli bir tüccar kafilesiyle karşılaştın. Pazar haberleri ve ucuz yük teklif ediyor.",a:"Haberleri dinle (+3 şehir fiyatı)",b:"Ucuz yük al (120 🪙 → 2 mal)"},
+  {t:"Sarp Dağ Geçidi",d:"Kılavuz, ana kervan yolu yerine sarp ama kısa bir dağ geçidi öneriyor.",a:"Geçidi dene (%55+ hızlan / %45 gecik)",b:"Ana yoldan güvenle devam et (+moral)"},
+  {t:"Harami Pususu İzi",d:"İlerideki derbentte haramilerin yol kestiği duyuldu. Nasıl davranacaksın?",a:"Muhafızlarla yar (+12 itibar veya %15 yük)",b:"Geçiş akçesi öde (90 🪙, hasarsız)",c:"Ferman / İtibar göster (35+ itibar ücretsiz)"},
+  {t:"Yolda Kalmış Ahi Kafilesi",d:"Arabası kırılmış bir Ahi ustası ve çırakları yardım bekliyor.",a:"Yardım et (75 🪙 → +15 itibar, +10 moral)",b:"Vakit kaybetmeden yoluna devam et"},
+  {t:"Selçuklu Subaşı Devriyesi",d:"Sancak taşıyan subaşı devriyesi yol güvenliğini denetliyor ve yük manifestonu soruyor.",a:"Vergi mührü / Ferman sun (+8 itibar, güvenli)",b:"Küçük bir ikram ver (60 🪙 → +10 itibar)",c:"Yol hakkında istihbarat sor (+3 şehir)"},
+  {t:"Kervansaray Misafirperverliği",d:"Yol üzerindeki eski bir ribatta dervişler sıcak çorba ve yem ikram ediyor.",a:"Dinlen ve erzak tazele (+moral, sonraki +%15 hız)",b:"Pazar dedikodularını dinle (+3 şehir)",c:"Bağış yap (50 🪙 → +12 itibar, +12 moral)"},
+  {t:"Sınır Gümrük Kapısı",d:"İki devlet arasındaki geçitte gümrükçüler ek bac talep ediyor.",a:"Resmî bac öde (85 🪙, sorunsuz)",b:"Pazarlık et (İtibar testi: 0 ya da 105 🪙)",c:"Yan patikadan dolaş (+%25 süre, ücretsiz)"},
+  {t:"Şifacı Lokman Hekim",d:"Seyyar bir hekim kafilesi hayvanlar için şifalı ot ve kervan iksiri satıyor.",a:"İksir al (80 🪙 → +%35 hız, -yorgunluk)",b:"Teşekkür edip geç"},
+  {t:"Nadir Baharat Seyyarı",d:"Doğu'dan dönen gizemli bir seyyar tüccar sandığındaki son safran ve baharatı ucuza bırakıyor.",a:"Sandığı satın al (140 🪙 → 2 nadir baharat)",b:"Yol takası yap (+4 itibar, +moral)"}
 ];
 export const ENC_SEA=[
-  {t:"Uygun Rüzgâr",d:"Kaptan, arkadan esen güçlü poyrazla açık denize açılarak limana erken varmayı öneriyor.",a:"Yelken aç (hızlı / dalgalı)",b:"Kıyıyı takip et"},
-  {t:"Akdeniz Korsanları",d:"Ufukta korsan kadırgasının yelkeni göründü! Nasıl karşılık vereceksin?",a:"Muhafızlarla savun",b:"Haraç öde (110 altın)",c:"Sancak ve Ferman ile blöf yap"},
-  {t:"Venedik Tüccar Gemisi",d:"Yanınızdan geçen Venedik kadırgası liman haberleri ve kelepir yük takası öneriyor.",a:"Liman haberleri al",b:"Kelepir yük al (130 altın)"},
-  {t:"Sığ Resif ve Deniz Feneri",d:"Gece sisinde kıyı feneri söndü; kayalıklara yakın seyrediyorsunuz.",a:"Kılavuz fenerciye ücret ver (65 altın)",b:"İskandil atıp yavaş ilerle (+süre)"},
-  {t:"Ceneviz Kalyonuyla Karşılaşma",d:"Ağır yüklü bir Ceneviz kalyonu baharat ve ipek takası teklif ediyor.",a:"Nadir mal al (145 altın)",b:"Güvenli liman haritası sor (+istihbarat)"},
-  {t:"Ani Bora ve Dalga",d:"Ufukta kara bulutlar toplandı, rüzgâr şiddetleniyor.",a:"Yükün bir kısmını örtüp hızlan",b:"Koyda fırtınanın dinmesini bekle (+süre)"}
+  {t:"Uygun Rüzgâr",d:"Kaptan, arkadan esen güçlü poyrazla açık denize açılarak limana erken varmayı öneriyor.",a:"Yelken aç (%65+ hızlan / %35 dalga)",b:"Kıyıyı güvenle takip et (+moral)"},
+  {t:"Akdeniz Korsanları",d:"Ufukta korsan kadırgasının yelkeni göründü! Nasıl karşılık vereceksin?",a:"Muhafızlarla savun (+14 itibar veya %15 yük)",b:"Haraç öde (110 🪙, güvenli geçiş)",c:"Sancak ve Ferman ile blöf yap (40+ itibar)"},
+  {t:"Venedik Tüccar Gemisi",d:"Yanınızdan geçen Venedik kadırgası liman haberleri ve kelepir yük takası öneriyor.",a:"Liman haberleri al (tüm liman fiyatları)",b:"Kelepir yük al (130 🪙 → 2 lüks mal)"},
+  {t:"Sığ Resif ve Deniz Feneri",d:"Gece sisinde kıyı feneri söndü; kayalıklara yakın seyrediyorsunuz.",a:"Kılavuz fenerciye ücret ver (65 🪙, +6 XP)",b:"İskandil atıp yavaş ilerle (+%25 süre)"},
+  {t:"Ceneviz Kalyonuyla Karşılaşma",d:"Ağır yüklü bir Ceneviz kalyonu baharat ve ipek takası teklif ediyor.",a:"Nadir mal al (145 🪙 → 2 ipek/baharat)",b:"Güvenli liman haritası sor (+4 liman, +moral)"},
+  {t:"Ani Bora ve Dalga",d:"Ufukta kara bulutlar toplandı, rüzgâr şiddetleniyor.",a:"Yelkeni zorla (%62 hızlan / %38 gecik)",b:"Koyda fırtınanın dinmesini bekle (+%20 süre, +moral)"}
 ];
 
 export const ENG=[

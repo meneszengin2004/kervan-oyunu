@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { C, LAND_POLY } from '../game/geoData.ts';
+import { BLACK_SEA, C, LAND_E, LAND_POLY, MARMARA_SEA, PERSIAN_GULF, SILK_CHAINS } from '../game/geoData.ts';
 import { hitTestCity, ScreenMarker } from './hitTest.ts';
 import {
   computeLabelLayout,
@@ -19,6 +19,7 @@ import {
   miniViewportRect,
   s2w,
   smoothLandPolyD,
+  smoothPolyD,
   w2s,
   XYp,
   zMinForViewport,
@@ -86,6 +87,32 @@ test('smoothLandPolyD preserves outer rectangle corners so Kaşgar, Delhi, Azak 
   // Issık Göl center
   const [ix, iy] = XYp(77.1, 42.4);
   assert.ok(pointInPoly(ix, iy, poly), 'Issık Göl should lie inside eastern Eurasia landmass');
+
+  // Coastal cities audit: must lie on land and outside internal sea polygons
+  const pgPoly = sampleSvgPath(smoothPolyD(PERSIAN_GULF as LonLat[]));
+  const bsPoly = sampleSvgPath(smoothPolyD(BLACK_SEA as LonLat[]));
+  const msPoly = sampleSvgPath(smoothPolyD(MARMARA_SEA as LonLat[]));
+  for (const name of ['Draç', 'Dubrovnik', 'Kotor', 'Becâye', 'Bingazi', 'Umman', 'Aden', 'Masavva', 'Sinop', 'Konstantinopolis']) {
+    const city = C.find((c) => c.n === name);
+    assert.ok(city, `Missing coastal city ${name}`);
+    const [cx, cy] = XYp(city.p[0], city.p[1]);
+    assert.ok(pointInPoly(cx, cy, poly), `${name} should lie strictly inside LAND_POLY`);
+    assert.equal(pointInPoly(cx, cy, pgPoly), false, `${name} should lie outside PERSIAN_GULF`);
+    assert.equal(pointInPoly(cx, cy, bsPoly), false, `${name} should lie outside BLACK_SEA`);
+    assert.equal(pointInPoly(cx, cy, msPoly), false, `${name} should lie outside MARMARA_SEA`);
+  }
+
+  // Every segment of SILK_CHAINS must match a real LAND_E edge
+  const edgeSet = new Set(LAND_E.map(([a, b]) => Math.min(a, b) + '-' + Math.max(a, b)));
+  for (const chain of SILK_CHAINS) {
+    assert.ok(chain.length >= 2);
+    for (let i = 1; i < chain.length; i++) {
+      const a = C.findIndex((c) => c.n === chain[i - 1]);
+      const b = C.findIndex((c) => c.n === chain[i]);
+      assert.ok(a >= 0 && b >= 0, `Missing Silk Road city ${chain[i - 1]} or ${chain[i]}`);
+      assert.ok(edgeSet.has(Math.min(a, b) + '-' + Math.max(a, b)), `Silk segment ${chain[i - 1]}<->${chain[i]} missing in LAND_E`);
+    }
+  }
 });
 
 test('zMinForViewport and fitScale fit entire 3400x1960 map without clipping on desktop & mobile', () => {

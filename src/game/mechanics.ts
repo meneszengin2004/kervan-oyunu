@@ -550,3 +550,120 @@ export function computeGameDate(elapsedDays: number, baseYear = 1229): GameDateI
     formatted: `${dayOfMonth} ${monthName} ${year}`,
   };
 }
+
+export interface QuickDispatchTarget {
+  cityIdx: number;
+  secs: number;
+  days: number;
+  riskPct: number;
+  hasSea: boolean;
+  hops: number;
+  estProfit: number;
+  known: boolean;
+  topGoodIdx: number;
+  topGoodGain: number;
+}
+
+export function rankQuickDispatchTargets(params: {
+  fromCityIdx: number;
+  cityCount: number;
+  inv: number[];
+  avg: number[];
+  basePrices: number[];
+  baseMults: number[][];
+  seen: Record<string, SeenEntry | undefined>;
+  alc?: boolean[];
+  mus?: boolean[];
+  findRoute: (from: number, to: number) => { path: number[]; secs: number; risk: number; hasSea: boolean };
+  maxTargets?: number;
+  maxSecs?: number;
+}): QuickDispatchTarget[] {
+  const {
+    fromCityIdx,
+    cityCount,
+    inv,
+    avg,
+    basePrices,
+    baseMults,
+    seen,
+    alc,
+    mus,
+    findRoute,
+    maxTargets = 3,
+    maxSecs = 95,
+  } = params;
+
+  const heldGoods: number[] = [];
+  for (let gi = 0; gi < inv.length; gi++) {
+    if ((inv[gi] || 0) > 0) heldGoods.push(gi);
+  }
+  if (!heldGoods.length) return [];
+
+  const candidates: Array<QuickDispatchTarget & { score: number }> = [];
+
+  for (let ci = 0; ci < cityCount; ci++) {
+    if (ci === fromCityIdx) continue;
+    const rt = findRoute(fromCityIdx, ci);
+    if (!rt || !Number.isFinite(rt.secs) || rt.secs <= 0) continue;
+
+    let estProfit = 0;
+    let sellableCount = 0;
+    let knownHits = 0;
+    let topGoodIdx = heldGoods[0];
+    let topGoodGain = -Infinity;
+
+    for (const gi of heldGoods) {
+      if (alc && alc[gi] && mus && mus[ci]) continue;
+      sellableCount++;
+      const sn = seen[`${ci}-${gi}`];
+      let unitSell: number;
+      if (sn && Number.isFinite(sn.p)) {
+        unitSell = sn.p;
+        knownHits++;
+      } else {
+        const mult = baseMults[ci]?.[gi] ?? 1;
+        unitSell = Math.round((basePrices[gi] || 0) * mult * 0.90);
+      }
+      const gain = Math.round((unitSell - (avg[gi] || 0)) * (inv[gi] || 0));
+      estProfit += gain;
+      if (gain > topGoodGain) {
+        topGoodGain = gain;
+        topGoodIdx = gi;
+      }
+    }
+
+    if (sellableCount === 0) continue;
+    const riskPct = Math.max(0, Math.round((rt.risk || 0) * 100));
+    const hops = Math.max(1, (rt.path?.length || 2) - 1);
+    const days = Math.max(0.1, Math.round((rt.secs / 60) * 10) / 10);
+    const known = knownHits > 0;
+    // Favor reachable nearby cities with solid net profit and manageable risk
+    const timePenalty = rt.secs > maxSecs ? 0.35 : 1;
+    const riskFactor = Math.max(0.35, 1 - (rt.risk || 0) * 0.9);
+    const score = (estProfit * riskFactor * timePenalty) / Math.max(8, Math.pow(rt.secs, 0.72));
+
+    candidates.push({
+      cityIdx: ci,
+      secs: Math.round(rt.secs),
+      days,
+      riskPct,
+      hasSea: !!rt.hasSea,
+      hops,
+      estProfit: Math.round(estProfit),
+      known,
+      topGoodIdx,
+      topGoodGain: Number.isFinite(topGoodGain) ? topGoodGain : 0,
+      score,
+    });
+  }
+
+  candidates.sort((a, b) => {
+    if (a.estProfit > 0 !== b.estProfit > 0) return a.estProfit > 0 ? -1 : 1;
+    return b.score - a.score;
+  });
+
+  const nearby = candidates.filter((c) => c.secs <= maxSecs);
+  const pool = nearby.length >= maxTargets ? nearby : candidates;
+  return pool.slice(0, maxTargets).map(({ score: _score, ...rest }) => rest);
+}
+

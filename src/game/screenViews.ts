@@ -4,15 +4,66 @@ import type { ScreenViewDependencies } from "./types.ts";
 export function createScreenViews(readDeps: () => ScreenViewDependencies) {
   return {
     tripPanelHtml() {
-      const { S,C,G,ic,boostTrip,tab,render } = readDeps();
+      const { S,C,G,ic,ssn,tab,render } = readDeps();
 
   const T=S.trip;if(!T)return"";const path=T.path||[T.from,T.to];
-  const chips=path.map((i,k)=>`<span class="rt-chip${k<=T.passed?" done":""}${k===path.length-1?" dest":""}">${C[i].n}</span>`).join(`<i class="rt-sep">›</i>`);
-  let h=`<div class="card trip-card"><div class="trip-h">${ic(T.hasSea?"ship":"caravan")}<div><b>${T.hasSea?"Deniz & kara seferi":"Kara seferi"}</b><small>${C[T.from].n} → ${C[T.to].n}</small></div><div class="trip-eta"><small>Kalan</small><b id="left"></b></div></div>
-    <div class="pb"><i id="bar"></i></div><div class="rt-chips">${chips}</div>
-    <div class="trip-acts">${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn gold" onclick="boostTrip()">${ic("trend")} Menzil Atı (120 🪙)</button>`:""}<button class="btn pri" onclick="tab='t';render()">${ic("map")} Haritada izle</button></div></div>`;
+  const curNode=path[T.passed||0]??T.from;
+  const nextNode=path[Math.min(path.length-1,(T.passed||0)+1)]??T.to;
+  const morale=Math.round(T.morale??84);
+  const fatigue=Math.round(T.fatigue??12);
+  const moraleLbl=morale>=80?"Yüksek":morale>=55?"Dengeli":"Düşük";
+  const fatigueLbl=fatigue>=70?"Yorgun":fatigue>=40?"Orta":"Dinç";
+  const riskPct=T.riskPct??12;
+  const riskLbl=T.noRaid?"Korunaklı (%0)":`%${riskPct} yol riski`;
+  const curSsn=typeof ssn==="function"?ssn():{e:"🧭",n:"Mevsim"};
+  const hasHanHere=(S.ks&&S.ks[curNode]>0)||0;
+  const molaCost=hasHanHere?0:35;
+
+  const chips=path.map((i,k)=>`<span class="rt-chip${k<=(T.passed||0)?" done":""}${k===path.length-1?" dest":""}">${C[i].n}</span>`).join(`<i class="rt-sep">›</i>`);
+  const logs=(T.chronicle&&T.chronicle.length?T.chronicle:[{t:T.start,txt:`${C[T.from].n} → ${C[T.to].n} seferi sürüyor.`,tone:"info"}])
+    .slice(-5).reverse()
+    .map(entry=>`<div class="chron-item ${entry.tone||"info"}"><span class="chron-dot" aria-hidden="true"></span><span>${entry.txt}</span></div>`).join("");
+
+  let h=`<div class="card trip-card">
+    <div class="trip-h">
+      ${ic(T.hasSea?"ship":"caravan")}
+      <div>
+        <b>${T.hasSea?"Deniz & Kara Seferi":"Kara Kervanı Seferi"}</b>
+        <small>${C[T.from].n} → ${C[T.to].n} · Etap ${(T.passed||0)+1}/${Math.max(1,path.length-1)} (${C[nextNode].n})</small>
+      </div>
+      <div class="trip-eta"><small>Kalan</small><b id="left"></b></div>
+    </div>
+    <div class="pb"><i id="bar"></i></div>
+    <div class="rt-chips">${chips}</div>
+    <div class="trip-metrics">
+      <div class="trip-met">
+        <small>Moral · ${moraleLbl}</small>
+        <b><span id="tripMorale">${morale}%</span></b>
+        <div class="pb sm"><i style="width:${morale}%"></i></div>
+      </div>
+      <div class="trip-met ${fatigue>=70?"warn":""}">
+        <small>Yorgunluk · ${fatigueLbl}</small>
+        <b><span id="tripFatigue">${fatigue}%</span></b>
+        <div class="pb sm"><i style="width:${fatigue}%"></i></div>
+      </div>
+      <div class="trip-met">
+        <small>İklim &amp; Güvenlik</small>
+        <b>${curSsn.e} ${curSsn.n}</b>
+        <span class="trip-sub">${riskLbl}</span>
+      </div>
+    </div>
+    <div class="trip-chronicle" aria-label="Sefer Günlüğü">
+      <div class="chron-head"><span>📜 Sefer Günlüğü</span><small>${T.evCount||0} olay</small></div>
+      <div class="chron-list">${logs}</div>
+    </div>
+    <div class="trip-acts">
+      ${(!T.molaUsed&&!S.enc)?`<button class="btn" onclick="restOnTrip()">🕌 Kervansaray Mola (${molaCost?molaCost+" 🪙":"Ücretsiz"})</button>`:`<button class="btn" disabled>🕌 Mola Verildi</button>`}
+      ${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn gold" onclick="boostTrip()">${ic("trend")} Hızlan · Menzil Atı (120 🪙)</button>`:""}
+      <button class="btn pri" onclick="tab='t';render()">${ic("map")} Haritada İzle</button>
+    </div>
+  </div>`;
   const items=G.map((g,i)=>S.inv[i]?`<div class="row"><div class="nm">${g[1]} <b>${g[0]}</b></div><div class="px tabnum"><b>${S.inv[i]}</b> <small>adet</small></div></div>`:"").join("");
-  h+=`<h3 class="sec">Yükün</h3>`+(items?`<div class="desk-grid">${items}</div>`:`<p class="key">Kervanın boş.</p>`);
+  h+=`<h3 class="sec">Kervan Yükü</h3>`+(items?`<div class="desk-grid">${items}</div>`:`<p class="key">Kervanın boş.</p>`);
   return h;
     },
     bodyHtml() {

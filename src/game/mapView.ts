@@ -152,8 +152,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       <div><i class="lg-star"></i>Başkent (Selçuklu yıldızı)</div><div><i class="lg-hub"></i>Büyük ticaret merkezi</div>
       <div><i class="lg-port"></i>Liman şehri</div><div>★ Han seviyesi • ! Olay • ⚑ Sefer</div>${ow_}${pr_}
     </div>
-    <p>Katmanlar: Siyasi, Coğrafi, Ticari, Tehlike, Vergi, Ekonomi (refah halkaları), İklim (dağ, çöl, ova) ve Mülklerim.</p><p>Yola dokun: mesafe, süre, vergi, han ve baskın riski. Dağlar ve çöller yavaşlatır, ovalar hızlandırır; geçitlerde haydut riski yüksektir.</p>
-    <p>Şehre dokunarak sefer planla; tekerlekle veya kıstırarak haritayı yakınlaştır.</p>`;
+    <p>Katmanlar: Siyasi, Coğrafi, Ticari, Tehlike, Vergi, Ekonomi (refah halkaları ve ticaret hatları), İklim (dağ, çöl, ova) ve Mülklerim. Yanıp sönen halkalar aktif panayır, kıtlık/bolluk veya cephe hatlarını gösterir.</p><p>Yola dokun: mesafe, süre, vergi, han ve baskın riski. Şehir, yol, kervan veya gemi üzerine gelerek anlık yük ve süre bilgisi al; tekerlekle veya kıstırarak haritayı yakınlaştır.</p>`;
   },
 
   /* durum değişince: şehir kartı / sefer paneli + motor */
@@ -184,10 +183,13 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       const path=T.path||[T.from,T.to];
       const names=path.map(i=>C[i].n);
       const mid=names.length>4?[names[0],"…",names[names.length-1]]:names;
+      const curNode=path[T.passed||0]??T.from;
+      const molaFree=(S.ks&&S.ks[curNode]>0)||0;
       let h=`<div class="sh-trip">
         <div class="sh-row"><div class="sh-ico trip">${ic(T.hasSea?"ship":"caravan")}</div>
-        <div class="sh-main"><b>${mid.join(" → ")}</b><small>${T.hasSea?"Deniz & kara seferi":"Kara seferi"} • kalan <span id="left" data-eta="1"></span></small></div>
-        ${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn sm gold" onclick="boostTrip()">${ic("trend")} Menzil Atı <em>120</em></button>`:""}</div>
+        <div class="sh-main"><b>${mid.join(" → ")}</b><small>${T.hasSea?"Deniz & kara":"Kara"} · Moral %${Math.round(T.morale??84)} · kalan <span id="left" data-eta="1"></span></small></div>
+        ${(!T.molaUsed&&!S.enc)?`<button class="btn sm" onclick="restOnTrip()" title="Kervansarayda dinlen">🕌 Mola <em>${molaFree?"0":"35"}</em></button>`:""}
+        ${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn sm gold" onclick="boostTrip()">${ic("trend")} Hızlan <em>120</em></button>`:""}</div>
         <div class="pb"><i id="bar"></i></div></div>`;
       if(sel!==null&&sel!==undefined&&C[sel])h+=this.cityCard(sel,true);
       return h;
