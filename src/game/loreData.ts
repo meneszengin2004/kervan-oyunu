@@ -157,6 +157,7 @@ export const ENS={
   hafsid:["Hafsîler Devleti","1229'da Ebû Zekeriyyâ Yahyâ tarafından Tunus merkezli kurulan; Akdeniz ve Sahra kervan yollarını birleştiren güçlü İfrîkıye devleti."],
  song:["Güney Song Hanedanlığı","Hangcou, Zeytun ve Kanton limanlarıyla dünyanın en yoğun deniz ticaretini yürüten Çin hanedanı; porselen, ipek ve çay üretiminde rakipsizdi."],
  jin:["Jin Hanedanlığı","Kuzey Çin'i Kaifeng ve Çangan merkezli yöneten Curçen hanedanı; kağıt, çini, demir ve İpek Yolu ticaretiyle öne çıkardı."],
+ eastern_xia:["Doğu Xia Hanedanlığı","Puxian Wannu'nun 1215'te Liaodong ve Mançurya'da kurduğu Curçen devleti; Liaoyang ve Şenyang demir, tuz ve kürk yollarını tutardı."],
  kakatiya:["Kakatiya Krallığı","Doğu Dekkan'da Varangal merkezli krallık; kıymetli taşlar, pamuk dokuma ve karabiber ticaretiyle bilinirdi."],
  chola:["Çola & Pandya","Güney Hindistan kıyılarında Kaliküt ve Tanjore limanlarıyla baharat, inci ve sandal ağacı ticaretini yöneten denizci krallıklar."],
  tibet:["Tibet Beylikleri","1229'da Sakya ve yerel manastır beyliklerinin yönettiği Tibet platosu; misk, yak yünü, altın ve çay kervanlarıyla Hindistan ile Çin'i bağlardı."],

@@ -1487,6 +1487,7 @@ const TAXS={
   hafsid:{n:"İfrîkıye Liman Resmi",r:.08,lx:.02,d:"Hafsîlerin Tunus ve Trablus deniz gümrüğü"},
   song:{n:"Shibosi Gümrüğü",r:.09,lx:.02,d:"Güney Song deniz ticareti ve porselen-ipek ihraç resmi"},
   jin:{n:"Kuzey Gümrük Resmi",r:.10,lx:.02,d:"Sarı Irmak havzası ve İç Asya sınır ticareti vergisi"},
+  eastern_xia:{n:"Doğu Xia Resmi",r:.09,lx:.02,d:"Liaodong sınır ve maden ticaret harcı"},
   kakatiya:{n:"Dekkan Pazar Resmi",r:.09,lx:.01,d:"Varangal maden, pamuk ve baharat kervanı vergisi"},
   chola:{n:"Nagaram Liman Resmi",r:.08,lx:.01,d:"Malabar ve Koromandel kıyısı baharat ve inci gümrüğü"},
   tibet:{n:"Yayla Kervan Resmi",r:.07,lx:.01,d:"Himalaya ve Tibet platosu misk, yün ve tuz kervanı resmi"},
@@ -2187,6 +2188,7 @@ const MapEng = createMapEngine({
   pick: (i) => pick(i),
   beep: (f, d) => beep(f, d),
   refreshMapUI: () => mapUI.refresh(),
+  closeSearch: () => toggleMapSearch(false),
   hudTick: (ts) => hudTick(ts),
   getHoverCityInfo: (ci) => {
     if (!S || ci < 0 || ci >= C.length) return null;
@@ -2910,10 +2912,10 @@ try{
     }
     if (tab === "t") {
       const panStep = 90;
-      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") { e.preventDefault(); MapEng.panBy(panStep, 0); }
-      else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") { e.preventDefault(); MapEng.panBy(-panStep, 0); }
-      else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") { e.preventDefault(); MapEng.panBy(0, panStep); }
-      else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") { e.preventDefault(); MapEng.panBy(0, -panStep); }
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") { e.preventDefault(); MapEng.panBy(-panStep, 0); }
+      else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") { e.preventDefault(); MapEng.panBy(panStep, 0); }
+      else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") { e.preventDefault(); MapEng.panBy(0, -panStep); }
+      else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") { e.preventDefault(); MapEng.panBy(0, panStep); }
       else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomMap(0.6); }
       else if (e.key === "-" || e.key === "_") { e.preventDefault(); zoomMap(-0.6); }
       else if (e.key === "f" || e.key === "F") { e.preventDefault(); focusCity(); }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BLACK_SEA, C, LAND_E, LAND_POLY, MARMARA_SEA, PERSIAN_GULF, SILK_CHAINS } from '../game/geoData.ts';
+import { BLACK_SEA, C, LAND_E, LAND_POLY, MARMARA_SEA, PERSIAN_GULF, SILK_CHAINS, STATES, TERR } from '../game/geoData.ts';
 import { hitTestCity, ScreenMarker } from './hitTest.ts';
 import {
   computeLabelLayout,
@@ -112,6 +112,19 @@ test('smoothLandPolyD preserves outer rectangle corners so Kaşgar, Delhi, Azak 
       assert.ok(a >= 0 && b >= 0, `Missing Silk Road city ${chain[i - 1]} or ${chain[i]}`);
       assert.ok(edgeSet.has(Math.min(a, b) + '-' + Math.max(a, b)), `Silk segment ${chain[i - 1]}<->${chain[i]} missing in LAND_E`);
     }
+  }
+
+  // 1229 state & TERR data integrity: hospitaller + eastern_xia (Liaoyang, Şenyang)
+  const terrStates = new Set(TERR.map((t) => t.st));
+  assert.ok(terrStates.has('hospitaller'), 'hospitaller should have a TERR polygon');
+  assert.ok(terrStates.has('eastern_xia'), 'eastern_xia should have a TERR polygon');
+  for (const st of terrStates) {
+    assert.ok(Object.prototype.hasOwnProperty.call(STATES, st), `TERR state ${st} must exist in STATES`);
+  }
+  for (const name of ['Liaoyang', 'Şenyang']) {
+    const city = C.find((c) => c.n === name);
+    assert.ok(city, `Missing city ${name}`);
+    assert.equal(city.st, 'eastern_xia', `${name} should belong to eastern_xia instead of chagatai`);
   }
 });
 

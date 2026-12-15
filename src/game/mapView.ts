@@ -152,7 +152,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       <div><i class="lg-star"></i>Başkent (Selçuklu yıldızı)</div><div><i class="lg-hub"></i>Büyük ticaret merkezi</div>
       <div><i class="lg-port"></i>Liman şehri</div><div>★ Han seviyesi • ! Olay • ⚑ Sefer</div>${ow_}${pr_}
     </div>
-    <p>Katmanlar: Siyasi, Coğrafi, Ticari, Tehlike, Vergi, Ekonomi (refah halkaları ve ticaret hatları), İklim (dağ, çöl, ova) ve Mülklerim. Yanıp sönen halkalar aktif panayır, kıtlık/bolluk veya cephe hatlarını gösterir.</p><p>Yola dokun: mesafe, süre, vergi, han ve baskın riski. Şehir, yol, kervan veya gemi üzerine gelerek anlık yük ve süre bilgisi al; tekerlekle veya kıstırarak haritayı yakınlaştır.</p>`;
+    <p>Katmanlar: Siyasi, Coğrafi, Ticari, Tehlike, Vergi, Ekonomi (refah halkaları ve ticaret hatları), İklim (dağ, çöl, ova) ve Mülklerim. Yanıp sönen halkalar aktif panayır, kıtlık/bolluk veya cephe hatlarını gösterir; hedef seçildiğinde kesikli hayalet hat alternatif hızlı/güvenli rotayı karşılaştırır.</p><p>Yola dokun: mesafe, süre, vergi, han ve baskın riski. Şehir, kervan veya gemiye dokunup odaklan ve canlı yük/süre bilgisini izle; ok tuşları/WASD veya sürüklemeyle gez, tekerlekle yakınlaştır.</p>`;
   },
 
   /* durum değişince: şehir kartı / sefer paneli + motor */

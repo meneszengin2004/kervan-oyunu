@@ -122,6 +122,7 @@ export interface MapRuntimeDeps {
   pick: (cityIdx: number) => void;
   beep: (f: number, d: number) => void;
   refreshMapUI: () => void;
+  closeSearch?: () => void;
   hudTick?: (ts: number) => void;
   getHoverCityInfo?: (cityIdx: number) => { line1: string; line2?: string } | null;
   getHoverRoadInfo?: (a: number, b: number) => { line1: string; line2?: string } | null;
@@ -357,8 +358,13 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     sig: '',
     labKey: '',
     lab: null as PlacedLabel[] | null,
+    labS: 0,
+    labStateVer: -1,
     markKey: '',
     markers: null as MarkerLayout[] | null,
+    markersS: 0,
+    markersLiveS: 0,
+    markersStateVer: -1,
     screenMarkers: [] as ScreenMarker[],
     pri: new Uint8Array(512),
     pill: [] as ({ t: string; c: string } | null)[],
@@ -368,6 +374,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     path: [] as number[],
     pathSet: new Set<number>(),
     pathKey: '',
+    altPath: [] as number[],
+    altMode: 'safe' as 'safe' | 'fast',
     a: 0,
     dest: null as number | null,
     nbrs: new Set<number>(),
@@ -380,6 +388,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     hoverCity: null as number | null,
     hoverRoad: null as [number, number] | null,
     hoverUnit: null as { kind: 'trip' | 'cv' | 'fleet' | 'npc'; idx: number } | null,
+    pinnedUnit: null as { kind: 'trip' | 'cv' | 'fleet' | 'npc'; idx: number } | null,
+    trackUnit: null as { kind: 'trip' | 'cv' | 'fleet' | 'npc'; idx: number } | null,
     hoverXY: null as [number, number] | null,
     screenUnits: [] as { kind: 'trip' | 'cv' | 'fleet' | 'npc'; idx: number; sx: number; sy: number; r: number }[],
     weatherPool: null as WeatherParticle[] | null,
@@ -542,6 +552,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       ['TİBET', 89.5, 32.0, 'tibet', 0.18],
       ['ÇOLA', 77.8, 11.5, 'chola', 0.12],
       ['JİN HANEDANLIĞI', 113.5, 35.0, 'jin', 0.22],
+      ['DOĞU XİA', 124.8, 41.6, 'eastern_xia', 0.12],
       ['GÜNEY SONG', 112.5, 28.0, 'song', 0.24],
       ['KİLVA SULTANLIĞI', 38.0, -7.8, 'kilwa', 0.18],
       ['MUVAHHİDLER', -4.2, 33.4, 'almohad', 0.2],
@@ -694,6 +705,31 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     return c;
   }
 
+  const _patCache = new WeakMap<
+    CanvasRenderingContext2D,
+    { wave: CanvasPattern | null; noise: CanvasPattern | null }
+  >();
+  function getCtxPatterns(x: CanvasRenderingContext2D) {
+    let entry = _patCache.get(x);
+    if (!entry) {
+      let wave: CanvasPattern | null = null;
+      let noise: CanvasPattern | null = null;
+      try {
+        wave = x.createPattern(waveTile(), 'repeat');
+      } catch (_) {
+        wave = null;
+      }
+      try {
+        noise = x.createPattern(noiseTile(), 'repeat');
+      } catch (_) {
+        noise = null;
+      }
+      entry = { wave, noise };
+      _patCache.set(x, entry);
+    }
+    return entry;
+  }
+
   const _muteC = new Map<string, string>();
   function parseHex(c: string): [number, number, number] {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);
@@ -768,10 +804,10 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     x.fillStyle = sg;
     x.fillRect(0, 0, w * ratio, h * ratio);
 
-    // Sea wave pattern locked to world origin
-    let wavePat: CanvasPattern | null = null;
+    // Sea wave pattern cached per rendering context & locked to world origin
+    const pats = getCtxPatterns(x);
+    const wavePat = pats.wave;
     try {
-      wavePat = x.createPattern(waveTile(), 'repeat');
       if (wavePat) {
         const ws = isMini ? ratio * 0.45 : ratio * clamp(s * 2.1, 0.72, 1.32);
         wavePat.setTransform(new DOMMatrix([ws, 0, 0, ws, ox * ratio, oy * ratio]));
@@ -842,7 +878,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     x.save();
     x.clip(g.land);
     try {
-      const pt = x.createPattern(noiseTile(), 'repeat');
+      const pt = pats.noise;
       if (pt) {
         pt.setTransform(new DOMMatrix([ratio * 0.9, 0, 0, ratio * 0.9, ox * ratio, oy * ratio]));
         x.setTransform(1, 0, 0, 1, 0, 0);
@@ -1488,6 +1524,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
   function invalidateLabels() {
     E.labKey = '';
     E.markKey = '';
+    E.markersStateVer = -1;
+    E.labStateVer = -1;
   }
   function refreshFonts() {
     E.textW.clear();
@@ -1532,15 +1570,23 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     const a = T ? T.from : S.at;
     const dest = T ? T.to : sel;
     const evs = (S.ev || []).filter((e: any) => e.until >= deps.day());
+    const mode = deps.getRouteMode();
     const path =
       T
         ? T.path
         : dest !== null && dest !== undefined && dest !== a
-          ? deps.findPath(a, dest, true, deps.getRouteMode()).path
+          ? deps.findPath(a, dest, true, mode).path
           : [];
+    const altMode = mode === 'safe' ? 'fast' : 'safe';
+    const altRaw =
+      !T && dest !== null && dest !== undefined && dest !== a
+        ? deps.findPath(a, dest, true, altMode).path
+        : [];
     E.path = path;
     E.pathSet = new Set(path);
     E.pathKey = path.join(',');
+    E.altMode = altMode;
+    E.altPath = altRaw.length > 1 && altRaw.join(',') !== E.pathKey ? altRaw : [];
     E.a = a;
     E.dest = dest;
     const adjA = (ADJ as any)[a] || [];
@@ -1645,9 +1691,44 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     E.spec = [...spec].filter((i) => i >= 0 && i < C.length);
   }
 
+  const isZoomingNow = () =>
+    !!(E.pinch || E.pz || E.fly || performance.now() - E.wheelT < 180);
+
   function ensureMarkers(s: number): MarkerLayout[] {
-    const key = Math.round(s * 500) + '|' + E.stateVer;
-    if (E.markKey === key && E.markers) return E.markers;
+    const zooming = isZoomingNow();
+    if (
+      zooming &&
+      E.markers &&
+      E.markersStateVer === E.stateVer &&
+      E.markersS > 0 &&
+      s / E.markersS >= 0.72 &&
+      s / E.markersS <= 1.4
+    ) {
+      if (s !== E.markersLiveS) {
+        const xy = E.geo.xy;
+        for (let i = 0; i < E.markers.length; i++) {
+          const m = E.markers[i];
+          m.wsx = xy[i][0] * s + m.nudgeX;
+          m.wsy = xy[i][1] * s + m.nudgeY;
+        }
+        E.markersLiveS = s;
+      }
+      return E.markers;
+    }
+
+    const key = (zooming ? 'z' + Math.round(Math.log2(Math.max(0.01, s)) * 3) : Math.round(s * 500)) + '|' + E.stateVer;
+    if (E.markKey === key && E.markers) {
+      if (s !== E.markersLiveS) {
+        const xy = E.geo.xy;
+        for (let i = 0; i < E.markers.length; i++) {
+          const m = E.markers[i];
+          m.wsx = xy[i][0] * s + m.nudgeX;
+          m.wsy = xy[i][1] * s + m.nudgeY;
+        }
+        E.markersLiveS = s;
+      }
+      return E.markers;
+    }
     const S = deps.getState();
     const meta: MarkerMeta[] = new Array(C.length);
     for (let i = 0; i < C.length; i++) {
@@ -1662,11 +1743,25 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     }
     E.markers = computeMarkerPositions(E.geo.xy, meta, s);
     E.markKey = key;
+    E.markersS = s;
+    E.markersLiveS = s;
+    E.markersStateVer = E.stateVer;
     return E.markers;
   }
 
   function ensureLabels(ctx: CanvasRenderingContext2D, s: number): PlacedLabel[] {
-    const key = Math.round(s * 500) + '|' + E.stateVer;
+    const zooming = isZoomingNow();
+    if (
+      zooming &&
+      E.lab &&
+      E.labStateVer === E.stateVer &&
+      E.labS > 0 &&
+      s / E.labS >= 0.72 &&
+      s / E.labS <= 1.4
+    ) {
+      return E.lab;
+    }
+    const key = (zooming ? 'z' + Math.round(Math.log2(Math.max(0.01, s)) * 3) : Math.round(s * 500)) + '|' + E.stateVer;
     if (E.labKey === key && E.lab) return E.lab;
     const markers = ensureMarkers(s);
     const sel = deps.getSel();
@@ -1691,6 +1786,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     }
     E.lab = computeLabelLayout(markers, specs, s);
     E.labKey = key;
+    E.labS = s;
+    E.labStateVer = E.stateVer;
     return E.lab;
   }
 
@@ -2255,27 +2352,61 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       ctx.restore();
     }
 
+    const traceRoute = (rPath: number[]) => {
+      ctx.beginPath();
+      for (let k = 0; k < rPath.length - 1; k++) {
+        const u = rPath[k];
+        const v = rPath[k + 1];
+        const [x1, y1] = g.xy[u];
+        const [x2, y2] = g.xy[v];
+        if (k === 0) ctx.moveTo(vx(x1), vy(y1));
+        if (deps.isSeaEdge(u, v)) {
+          const [cx, cy] = deps.seaCurveCtrl(u, v);
+          ctx.quadraticCurveTo(vx(cx), vy(cy), vx(x2), vy(y2));
+        } else {
+          const lc = deps.landCtrl(u, v);
+          if (lc) ctx.quadraticCurveTo(vx(lc[0]), vy(lc[1]), vx(x2), vy(y2));
+          else ctx.lineTo(vx(x2), vy(y2));
+        }
+      }
+    };
+
+    // Alternative route comparison ghost line (Fast vs Safe) beneath primary route
+    if (!T && E.altPath && E.altPath.length > 1) {
+      const dk = E.theme === 'dark';
+      const isAltSafe = E.altMode === 'safe';
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = isAltSafe
+        ? dk
+          ? 'rgba(84,184,132,.16)'
+          : 'rgba(34,118,86,.16)'
+        : dk
+          ? 'rgba(229,184,75,.16)'
+          : 'rgba(184,122,28,.16)';
+      ctx.lineWidth = 5;
+      traceRoute(E.altPath);
+      ctx.stroke();
+
+      ctx.setLineDash([7, 6]);
+      ctx.strokeStyle = isAltSafe
+        ? dk
+          ? 'rgba(104,204,158,.58)'
+          : 'rgba(34,118,86,.52)'
+        : dk
+          ? 'rgba(235,190,82,.58)'
+          : 'rgba(184,116,24,.52)';
+      ctx.lineWidth = 2.4;
+      traceRoute(E.altPath);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     const path = E.path;
     if (path && path.length > 1) {
       const phase = (now / 60) % 22;
-      const trace = () => {
-        ctx.beginPath();
-        for (let k = 0; k < path.length - 1; k++) {
-          const u = path[k];
-          const v = path[k + 1];
-          const [x1, y1] = g.xy[u];
-          const [x2, y2] = g.xy[v];
-          if (k === 0) ctx.moveTo(vx(x1), vy(y1));
-          if (deps.isSeaEdge(u, v)) {
-            const [cx, cy] = deps.seaCurveCtrl(u, v);
-            ctx.quadraticCurveTo(vx(cx), vy(cy), vx(x2), vy(y2));
-          } else {
-            const lc = deps.landCtrl(u, v);
-            if (lc) ctx.quadraticCurveTo(vx(lc[0]), vy(lc[1]), vx(x2), vy(y2));
-            else ctx.lineTo(vx(x2), vy(y2));
-          }
-        }
-      };
+      const trace = () => traceRoute(path);
       ctx.setLineDash([]);
       ctx.strokeStyle = 'rgba(50,34,16,.45)';
       ctx.lineWidth = 6.4;
@@ -2587,6 +2718,33 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     }
   }
 
+  function getUnitWorldPos(kind: 'trip' | 'cv' | 'fleet' | 'npc', idx: number, now = Date.now()): WorldPoint | null {
+    const S = deps.getState();
+    if (!S) return null;
+    if (kind === 'trip' && S.trip) {
+      const T = S.trip;
+      return deps.posOnPath(T.path || [T.from, T.to], T.legs, T.start, T.end, now);
+    }
+    if (kind === 'cv' && S.cv?.[idx]) {
+      const c = S.cv[idx];
+      return c.paused
+        ? deps.XY(c.at)
+        : deps.posOnPath(c.path || [c.at, c.to], null, c.start || now, c.end, now);
+    }
+    if (kind === 'fleet' && S.fleet?.[idx]) {
+      const sh = S.fleet[idx];
+      if (sh.mode === 'flagship') return null;
+      return sh.paused
+        ? deps.XY(sh.at)
+        : deps.posOnPath(sh.path || [sh.at, sh.to], null, sh.start || now, sh.end, now);
+    }
+    if (kind === 'npc' && S.npc?.[idx]) {
+      const n = S.npc[idx];
+      return deps.posOnPath(n.path || [n.a, n.b], null, n.start, n.end, now);
+    }
+    return null;
+  }
+
   function drawUnits(
     ctx: CanvasRenderingContext2D,
     vx: (x: number) => number,
@@ -2598,17 +2756,32 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     const S = deps.getState();
     const units: { kind: 'trip' | 'cv' | 'fleet' | 'npc'; idx: number; sx: number; sy: number; r: number }[] = [];
     const hu = E.hoverUnit;
-    const drawUnitHoverRing = (X: number, Y: number, r: number) => {
+    const pu = E.pinnedUnit;
+    const drawUnitHoverRing = (X: number, Y: number, r: number, pinned = false) => {
       ctx.save();
-      ctx.strokeStyle = 'rgba(240,194,74,.95)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = pinned ? '#f4d37e' : 'rgba(240,194,74,.95)';
+      ctx.lineWidth = pinned ? 2.4 : 2;
+      if (pinned) ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.arc(X, Y, r + 4.5, 0, TAU);
       ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     };
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+
+    interface RawUnit {
+      kind: 'npc' | 'cv' | 'fleet';
+      idx: number;
+      bx: number;
+      by: number;
+      sx: number;
+      sy: number;
+      r: number;
+      col?: string;
+    }
+    const raw: RawUnit[] = [];
 
     const npcList = S.npc || [];
     for (let ni = 0; ni < npcList.length; ni++) {
@@ -2616,20 +2789,17 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       const [x, y] = deps.posOnPath(n.path || [n.a, n.b], null, n.start, n.end, now);
       const X = vx(x);
       const Y = vy(y);
-      if (X < -20 || X > W + 20 || Y < -20 || Y > H + 20) continue;
-      units.push({ kind: 'npc', idx: ni, sx: X, sy: Y, r: 8 });
-      if (hu && hu.kind === 'npc' && hu.idx === ni) drawUnitHoverRing(X, Y, 7);
-      const col = (RIV[(n.i || 0) % RIV.length] || { c: '#4f5c5e' }).c;
-      roundRect(ctx, X - 6, Y - 6, 12, 12, 3);
-      ctx.fillStyle = '#3a2a18';
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = mute(col, false);
-      ctx.stroke();
-      ctx.fillStyle = mute(col, false);
-      ctx.beginPath();
-      ctx.arc(X, Y, 2.4, 0, TAU);
-      ctx.fill();
+      if (X < -24 || X > W + 24 || Y < -24 || Y > H + 24) continue;
+      raw.push({
+        kind: 'npc',
+        idx: ni,
+        bx: X,
+        by: Y,
+        sx: X,
+        sy: Y,
+        r: 8,
+        col: (RIV[(n.i || 0) % RIV.length] || { c: '#4f5c5e' }).c,
+      });
     }
 
     const cvList = S.cv || [];
@@ -2640,18 +2810,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         : deps.posOnPath(c.path || [c.at, c.to], null, c.start || now, c.end, now);
       const X = vx(x);
       const Y = vy(y);
-      if (X < -20 || X > W + 20 || Y < -20 || Y > H + 20) continue;
-      units.push({ kind: 'cv', idx: ci, sx: X, sy: Y, r: 10 });
-      if (hu && hu.kind === 'cv' && hu.idx === ci) drawUnitHoverRing(X, Y, 9);
-      roundRect(ctx, X - 8, Y - 8, 16, 16, 5);
-      ctx.fillStyle = '#3a2a18';
-      ctx.fill();
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = '#c9a24a';
-      ctx.stroke();
-      ctx.font = "11px system-ui,'Noto Color Emoji',sans-serif";
-      ctx.fillStyle = '#fff';
-      ctx.fillText('🐪', X, Y + 0.5);
+      if (X < -24 || X > W + 24 || Y < -24 || Y > H + 24) continue;
+      raw.push({ kind: 'cv', idx: ci, bx: X, by: Y, sx: X, sy: Y, r: 10 });
     }
 
     const fleetList = S.fleet || [];
@@ -2663,18 +2823,98 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         : deps.posOnPath(sh.path || [sh.at, sh.to], null, sh.start || now, sh.end, now);
       const X = vx(x);
       const Y = vy(y);
-      if (X < -20 || X > W + 20 || Y < -20 || Y > H + 20) continue;
-      units.push({ kind: 'fleet', idx: fi, sx: X, sy: Y, r: 10 });
-      if (hu && hu.kind === 'fleet' && hu.idx === fi) drawUnitHoverRing(X, Y, 9);
-      roundRect(ctx, X - 8, Y - 8, 16, 16, 5);
-      ctx.fillStyle = '#144058';
+      if (X < -24 || X > W + 24 || Y < -24 || Y > H + 24) continue;
+      raw.push({ kind: 'fleet', idx: fi, bx: X, by: Y, sx: X, sy: Y, r: 10 });
+    }
+
+    // Fan out overlapping units that share the same city/position and badge stacks with ×N
+    const visited = new Uint8Array(raw.length);
+    const stackBadges: { x: number; y: number; n: number }[] = [];
+    for (let i = 0; i < raw.length; i++) {
+      if (visited[i]) continue;
+      visited[i] = 1;
+      const cluster = [raw[i]];
+      for (let j = i + 1; j < raw.length; j++) {
+        if (visited[j]) continue;
+        if (Math.hypot(raw[j].bx - raw[i].bx, raw[j].by - raw[i].by) <= 13) {
+          visited[j] = 1;
+          cluster.push(raw[j]);
+        }
+      }
+      if (cluster.length > 1) {
+        let cx = 0;
+        let cy = 0;
+        for (const u of cluster) {
+          cx += u.bx;
+          cy += u.by;
+        }
+        cx /= cluster.length;
+        cy /= cluster.length;
+        const spreadR = cluster.length === 2 ? 9.5 : clamp(9 + cluster.length * 1.4, 10, 15);
+        for (let k = 0; k < cluster.length; k++) {
+          const ang = -Math.PI / 4 + (k * TAU) / cluster.length;
+          cluster[k].sx = cx + Math.cos(ang) * spreadR;
+          cluster[k].sy = cy + Math.sin(ang) * spreadR;
+        }
+        stackBadges.push({ x: cx + spreadR + 4, y: cy - spreadR - 4, n: cluster.length });
+      }
+    }
+
+    for (const u of raw) {
+      const X = u.sx;
+      const Y = u.sy;
+      units.push({ kind: u.kind, idx: u.idx, sx: X, sy: Y, r: u.r });
+      const isHover = !!(hu && hu.kind === u.kind && hu.idx === u.idx);
+      const isPinned = !!(pu && pu.kind === u.kind && pu.idx === u.idx);
+      if (isHover || isPinned) drawUnitHoverRing(X, Y, u.r - 1, isPinned && !isHover);
+
+      if (u.kind === 'npc') {
+        const col = u.col || '#4f5c5e';
+        roundRect(ctx, X - 6, Y - 6, 12, 12, 3);
+        ctx.fillStyle = '#3a2a18';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = mute(col, false);
+        ctx.stroke();
+        ctx.fillStyle = mute(col, false);
+        ctx.beginPath();
+        ctx.arc(X, Y, 2.4, 0, TAU);
+        ctx.fill();
+      } else if (u.kind === 'cv') {
+        roundRect(ctx, X - 8, Y - 8, 16, 16, 5);
+        ctx.fillStyle = '#3a2a18';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#c9a24a';
+        ctx.stroke();
+        ctx.font = "11px system-ui,'Noto Color Emoji',sans-serif";
+        ctx.fillStyle = '#fff';
+        ctx.fillText('🐪', X, Y + 0.5);
+      } else {
+        roundRect(ctx, X - 8, Y - 8, 16, 16, 5);
+        ctx.fillStyle = '#144058';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#70b4d8';
+        ctx.stroke();
+        ctx.font = "11px system-ui,'Noto Color Emoji',sans-serif";
+        ctx.fillStyle = '#fff';
+        ctx.fillText('⛵', X, Y + 0.5);
+      }
+    }
+
+    for (const sb of stackBadges) {
+      const txt = '×' + sb.n;
+      ctx.font = '700 9.5px "Fira Sans",system-ui,sans-serif';
+      const bw = Math.max(17, ctx.measureText(txt).width + 6);
+      roundRect(ctx, sb.x - bw / 2, sb.y - 6.5, bw, 13, 6);
+      ctx.fillStyle = 'rgba(26,20,12,.92)';
       ctx.fill();
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = '#70b4d8';
+      ctx.strokeStyle = '#e5b84b';
+      ctx.lineWidth = 0.9;
       ctx.stroke();
-      ctx.font = "11px system-ui,'Noto Color Emoji',sans-serif";
-      ctx.fillStyle = '#fff';
-      ctx.fillText('⛵', X, Y + 0.5);
+      ctx.fillStyle = '#f4e8c8';
+      ctx.fillText(txt, sb.x, sb.y + 0.4);
     }
 
     const T = S.trip;
@@ -2684,7 +2924,9 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       const Y = vy(y);
       E.me = [x, y];
       units.push({ kind: 'trip', idx: 0, sx: X, sy: Y, r: 13 });
-      if (hu && hu.kind === 'trip') drawUnitHoverRing(X, Y, 12);
+      const isHoverT = !!(hu && hu.kind === 'trip');
+      const isPinnedT = !!(pu && pu.kind === 'trip');
+      if (isHoverT || isPinnedT) drawUnitHoverRing(X, Y, 12, isPinnedT && !isHoverT);
       ctx.fillStyle = 'rgba(140,43,43,.25)';
       ctx.beginPath();
       ctx.arc(X, Y, 16 + 2 * Math.sin(now / 250), 0, TAU);
@@ -2713,6 +2955,12 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       E.me = E.geo.xy[S.at];
     }
     E.screenUnits = units;
+    if (pu && !units.some((u) => u.kind === pu.kind && u.idx === pu.idx)) {
+      if (!getUnitWorldPos(pu.kind, pu.idx, now)) {
+        E.pinnedUnit = null;
+        if (E.trackUnit && E.trackUnit.kind === pu.kind && E.trackUnit.idx === pu.idx) E.trackUnit = null;
+      }
+    }
   }
 
   function drawWeather(ctx: CanvasRenderingContext2D, W: number, H: number, now: number) {
@@ -2919,13 +3167,16 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     let ax = 0;
     let ay = 0;
 
-    if (E.hoverUnit) {
-      const su = E.screenUnits.find((u: any) => u.kind === E.hoverUnit.kind && u.idx === E.hoverUnit.idx);
+    const unitTarget = E.hoverUnit || (E.hoverCity === null && !E.hoverRoad ? E.pinnedUnit : null);
+    const isPinnedView = !E.hoverUnit && E.hoverCity === null && !E.hoverRoad && !!E.pinnedUnit;
+
+    if (unitTarget) {
+      const su = E.screenUnits.find((u: any) => u.kind === unitTarget.kind && u.idx === unitTarget.idx);
       if (su) {
         ax = su.sx;
         ay = su.sy - su.r - 10;
         if (deps.getHoverUnitInfo) {
-          info = deps.getHoverUnitInfo(E.hoverUnit.kind, E.hoverUnit.idx);
+          info = deps.getHoverUnitInfo(unitTarget.kind, unitTarget.idx);
         } else {
           const S = deps.getState();
           const now = Date.now();
@@ -2958,6 +3209,9 @@ export function createMapEngine(deps: MapRuntimeDeps) {
               line2: `${G[n.g]?.[0] || ''} · ${sec} sn`,
             };
           }
+        }
+        if (info && isPinnedView) {
+          info = { line1: `📌 ${info.line1}`, line2: info.line2 };
         }
       }
     } else if (E.hoverCity !== null && E.screenMarkers[E.hoverCity]) {
@@ -3169,6 +3423,16 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       if (t >= 1) E.fly = null;
       onViewChange();
     }
+    if (E.trackUnit && !E.drag && !E.pinch && !E.fly && !E.inertia) {
+      const wp = getUnitWorldPos(E.trackUnit.kind, E.trackUnit.idx, Date.now());
+      if (wp) {
+        const mc = deps.getMapCenter();
+        deps.setMapCenter([mc[0] + (wp[0] - mc[0]) * 0.22, mc[1] + (wp[1] - mc[1]) * 0.22]);
+        clampViewCenter();
+      } else {
+        E.trackUnit = null;
+      }
+    }
   }
 
   function request() {
@@ -3202,7 +3466,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       E.tmr = window.setTimeout(() => {
         E.tmr = 0;
         request();
-      }, S.trip ? 75 : S.fx === 1 ? 110 : 220);
+      }, S.trip || E.trackUnit || E.pinnedUnit ? 75 : S.fx === 1 ? 110 : 220);
     }
     if (typeof deps.hudTick === 'function') deps.hudTick(ts);
   }
@@ -3230,6 +3494,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     E.miniKey = '';
     E.baseKey = '';
     E.baseCache = null;
+    E.weatherPool = null;
+    E.weatherTs = 0;
     request();
   }
 
@@ -3339,6 +3605,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     const el = E.cv as HTMLCanvasElement | null;
     if (!el) return;
     el.style.touchAction = 'none';
+    if (!el.hasAttribute('tabindex')) el.tabIndex = 0;
+    el.style.outline = 'none';
     const pos = (e: PointerEvent | WheelEvent | MouseEvent): [number, number] => {
       const r = el.getBoundingClientRect();
       return [e.clientX - r.left, e.clientY - r.top];
@@ -3375,6 +3643,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         E.drag = null;
         E.vx = E.vy = 0;
         E.moved = true;
+        E.trackUnit = null;
       }
       request();
     };
@@ -3435,6 +3704,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       const tn = performance.now();
       if (!E.moved && Math.hypot(x - d.sx, y - d.sy) > 6) {
         E.moved = true;
+        E.trackUnit = null;
         E.hoverUnit = null;
         E.hoverCity = null;
         E.hoverRoad = null;
@@ -3518,6 +3788,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       E.wheelT = performance.now();
       E.inertia = 0;
       E.fly = null;
+      E.trackUnit = null;
       const [x, y] = pos(e);
       const zBase = E.pz ? E.pz.zt : deps.getMapZoom();
       const zt = clamp(zBase * Math.exp(-e.deltaY * 0.0016), zMin(), ZMAX);
@@ -3530,19 +3801,76 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       const z = deps.getMapZoom();
       zoomBy(z < 5 ? z * 0.9 : -z * 0.6, x, y);
     };
+    const smoothPan = (dxPx: number, dyPx: number) => {
+      E.trackUnit = null;
+      E.fly = null;
+      panBy(dxPx * 0.4, dyPx * 0.4);
+      E.vx = -dxPx * 0.0045;
+      E.vy = -dyPx * 0.0045;
+      E.inertia = 1;
+      E.inertiaT = performance.now();
+      request();
+    };
     el.onkeydown = (e: KeyboardEvent) => {
       const k = e.key;
-      if (k === '+' || k === '=') zoomBy(0.5);
-      else if (k === '-') zoomBy(-0.5);
+      if (k === '+' || k === '=') {
+        e.preventDefault();
+        e.stopPropagation();
+        zoomBy(0.5);
+      } else if (k === '-' || k === '_') {
+        e.preventDefault();
+        e.stopPropagation();
+        zoomBy(-0.5);
+      } else if (k === 'ArrowLeft' || k === 'a' || k === 'A') {
+        e.preventDefault();
+        e.stopPropagation();
+        smoothPan(-90, 0);
+      } else if (k === 'ArrowRight' || k === 'd' || k === 'D') {
+        e.preventDefault();
+        e.stopPropagation();
+        smoothPan(90, 0);
+      } else if (k === 'ArrowUp' || k === 'w' || k === 'W') {
+        e.preventDefault();
+        e.stopPropagation();
+        smoothPan(0, -90);
+      } else if (k === 'ArrowDown' || k === 's' || k === 'S') {
+        e.preventDefault();
+        e.stopPropagation();
+        smoothPan(0, 90);
+      } else if (k === 'Escape') {
+        const searchBox = document.getElementById('mxSearch');
+        const searchOpen = !!(searchBox && !searchBox.hidden);
+        const hadUnit = !!(E.pinnedUnit || E.trackUnit);
+        E.pinnedUnit = null;
+        E.trackUnit = null;
+        E.hoverUnit = null;
+        E.hoverCity = null;
+        E.hoverRoad = null;
+        if (searchOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (deps.closeSearch) deps.closeSearch();
+          else if (searchBox) searchBox.hidden = true;
+          request();
+        } else if (deps.getSelRoad() !== null || deps.getSel() !== null || hadUnit) {
+          e.preventDefault();
+          e.stopPropagation();
+          deps.setSelRoad(null);
+          deps.setSel(null);
+          deps.refreshMapUI();
+          request();
+        }
+      }
     };
   }
 
   let _lastTap = 0;
   let _lastTapXY: [number, number] = [0, 0];
   function tap(x: number, y: number, isTouch = false) {
+    const uHit = hitUnit(x, y, isTouch);
     const hit = hitTest(x, y, isTouch);
     const now = performance.now();
-    if (now - _lastTap < 320 && Math.hypot(x - _lastTapXY[0], y - _lastTapXY[1]) < 24 && hit < 0) {
+    if (!uHit && now - _lastTap < 320 && Math.hypot(x - _lastTapXY[0], y - _lastTapXY[1]) < 24 && hit < 0) {
       const z = deps.getMapZoom();
       zoomBy(z < 5 ? z * 0.9 : -z * 0.6, x, y);
       _lastTap = 0;
@@ -3551,6 +3879,22 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     _lastTap = now;
     _lastTapXY = [x, y];
     const S = deps.getState();
+
+    // Prioritize direct unit hits so players can focus/track units and pin tooltips on touch too
+    if (uHit) {
+      E.pinnedUnit = { kind: uHit.kind, idx: uHit.idx };
+      E.trackUnit = { kind: uHit.kind, idx: uHit.idx };
+      if (deps.getSelRoad()) deps.setSelRoad(null);
+      deps.beep(520, 0.04);
+      const wp = getUnitWorldPos(uHit.kind, uHit.idx);
+      if (wp) flyTo(wp[0], wp[1], Math.max(deps.getMapZoom(), 2.6), 340);
+      deps.refreshMapUI();
+      request();
+      return;
+    }
+
+    E.pinnedUnit = null;
+    E.trackUnit = null;
     if (hit >= 0) {
       deps.pick(hit);
     } else {
@@ -3566,6 +3910,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       } else if (deps.getSel() !== null && !S.trip) {
         deps.setSel(null);
         deps.refreshMapUI();
+      } else {
+        request();
       }
     }
   }
