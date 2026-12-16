@@ -320,3 +320,294 @@ test('cartography scale bar and graticule compute valid bounded coordinates', ()
   }
 });
 
+import { BitmapCache, PathCache, TextWidthCache } from './cache.ts';
+import { DEFAULT_LAKE_LABELS, DEFAULT_REALMS, DEFAULT_SEA_LABELS } from './defaults.ts';
+import {
+  computeBaseKey,
+  computeLabelScaleKey,
+  computeStateInputSig,
+  isMajorCityPure,
+  isPersistentMode,
+  MapGameState,
+  MG,
+} from './state.ts';
+
+test('MG constants, isPersistentMode, computeBaseKey, and isMajorCityPure behave consistently', () => {
+  assert.equal(isPersistentMode(MG.NONE), true);
+  assert.equal(isPersistentMode(MG.RADAR), true);
+  assert.equal(isPersistentMode(MG.INVENTORY), true);
+  assert.equal(isPersistentMode(MG.TAX), false);
+  assert.equal(isPersistentMode(MG.DANGER), false);
+  assert.equal(isPersistentMode(MG.GEO), false);
+  assert.equal(isPersistentMode(MG.ECONOMY), false);
+  assert.equal(isPersistentMode(MG.CLIMATE), false);
+  assert.equal(isPersistentMode(0), false);
+  assert.equal(isPersistentMode(5), false);
+
+  // Persistent modes share 'p' key; climate & economy incorporate their extra keys
+  assert.equal(computeBaseKey('light', MG.NONE, 1, 0, 50), 'light|p||0');
+  assert.equal(computeBaseKey('light', MG.RADAR, 2, 0, 99), 'light|p||0');
+  assert.equal(computeBaseKey('dark', MG.CLIMATE, 3, 2, 0), 'dark|-7|3|2');
+  assert.equal(computeBaseKey('light', MG.ECONOMY, 1, 4, 120), 'light|-6|120|4');
+
+  const zoomKey = computeLabelScaleKey(0.4, 7, true);
+  assert.ok(zoomKey.startsWith('z') && zoomKey.endsWith('|7'));
+  assert.equal(computeLabelScaleKey(0.4, 7, false), '200|7');
+
+  assert.equal(
+    isMajorCityPure({
+      cityIdx: 12,
+      stateAt: 0,
+      sel: null,
+      pri: 3,
+      cityName: 'Sıradan',
+      caps: new Set(['Konya']),
+      majorHubs: new Set(['Tebriz']),
+      hasPill: false,
+      isNeighbor: false,
+      tripPath: null,
+      pathSet: null,
+    }),
+    false,
+  );
+  assert.equal(
+    isMajorCityPure({
+      cityIdx: 12,
+      stateAt: 0,
+      sel: null,
+      pri: 3,
+      cityName: 'Tebriz',
+      caps: new Set(['Konya']),
+      majorHubs: new Set(['Tebriz']),
+      hasPill: false,
+      isNeighbor: false,
+    }),
+    true,
+  );
+  assert.equal(
+    isMajorCityPure({
+      cityIdx: 12,
+      stateAt: 0,
+      sel: null,
+      pri: 3,
+      cityName: 'Sıradan',
+      caps: new Set(),
+      majorHubs: new Set(),
+      hasPill: false,
+      isNeighbor: false,
+      pathSet: new Set([12]),
+    }),
+    true,
+  );
+});
+
+test('computeStateInputSig detects state/selection/day changes cleanly', () => {
+  const S: MapGameState = {
+    at: 0,
+    inv: [0, 2],
+    avg: [0, 50],
+    gold: 670,
+    xp: 10,
+    ev: [{ c: 3, m: 1.2, until: 15 }],
+  };
+  const sigA = computeStateInputSig({
+    S,
+    sel: 4,
+    mg: MG.NONE,
+    mode: 'safe',
+    day: 5,
+    ssnIdx: 2,
+    hist: 0,
+  });
+  const sigSame = computeStateInputSig({
+    S: { ...S },
+    sel: 4,
+    mg: MG.NONE,
+    mode: 'safe',
+    day: 5,
+    ssnIdx: 2,
+    hist: 0,
+  });
+  assert.equal(sigA, sigSame);
+
+  const sigDayChanged = computeStateInputSig({
+    S,
+    sel: 4,
+    mg: MG.NONE,
+    mode: 'safe',
+    day: 6,
+    ssnIdx: 2,
+    hist: 0,
+  });
+  assert.notEqual(sigA, sigDayChanged);
+
+  const sigFastRev = computeStateInputSig({
+    S,
+    sel: 4,
+    mg: MG.NONE,
+    mode: 'safe',
+    day: 5,
+    ssnIdx: 2,
+    hist: 0,
+    stateRev: 42,
+  });
+  assert.equal(sigFastRev, '42|4|-1|safe|5|2|0');
+});
+
+test('BitmapCache handles cache hits, hardware-to-software transparent retry, and direct-paint fallback', () => {
+  function makeMockCanvasFactory(alphaPerAttempt: number[]) {
+    let attempt = 0;
+    const optsSeen: (boolean | undefined)[] = [];
+    const createCanvas = (pxW: number, pxH: number) => {
+      const idx = attempt++;
+      const alpha = alphaPerAttempt[idx] ?? 255;
+      const canvas = {
+        width: pxW,
+        height: pxH,
+        getContext: (_type: string, opts?: { willReadFrequently?: boolean }) => {
+          optsSeen.push(opts?.willReadFrequently);
+          return {
+            getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, alpha]) }),
+          } as unknown as CanvasRenderingContext2D;
+        },
+      };
+      return canvas as unknown as HTMLCanvasElement;
+    };
+    return { createCanvas, optsSeen };
+  }
+
+  // Case 1: Normal verified bitmap reuses cache across identical key/dimensions
+  const normal = makeMockCanvasFactory([255]);
+  const cacheOk = new BitmapCache();
+  let drawCalls = 0;
+  const first = cacheOk.getOrRender('k1', 100, 80, () => {
+    drawCalls++;
+  }, { ratio: 1, createCanvas: normal.createCanvas });
+  const second = cacheOk.getOrRender('k1', 100, 80, () => {
+    drawCalls++;
+  }, { ratio: 1, createCanvas: normal.createCanvas });
+  assert.ok(first && second === first);
+  assert.equal(drawCalls, 1);
+  assert.equal(cacheOk.verified, true);
+  assert.equal(cacheOk.disabled, false);
+
+  // Case 2: Hardware transparent (alpha=0) -> software retry (alpha=255) succeeds & preserves DPR
+  const retry = makeMockCanvasFactory([0, 255]);
+  const cacheRetry = new BitmapCache();
+  let retryDraws = 0;
+  const recovered = cacheRetry.getOrRender('k1', 391, 612, () => {
+    retryDraws++;
+  }, { ratio: 1.5, createCanvas: retry.createCanvas });
+  assert.ok(recovered);
+  assert.equal(retryDraws, 2);
+  assert.equal(cacheRetry.software, true);
+  assert.equal(cacheRetry.disabled, false);
+  assert.equal(cacheRetry.dpr, 1.5);
+  assert.equal(recovered.width, Math.round(391 * 1.5));
+  assert.equal(recovered.height, Math.round(612 * 1.5));
+  assert.deepEqual(retry.optsSeen, [undefined, true]);
+
+  // Ratio change invalidates cache hit even with same key and CSS dimensions
+  const ratioChanged = cacheRetry.getOrRender('k1', 391, 612, () => {
+    retryDraws++;
+  }, { ratio: 2, createCanvas: retry.createCanvas });
+  assert.ok(ratioChanged);
+  assert.equal(retryDraws, 3);
+  assert.equal(cacheRetry.dpr, 2);
+  assert.equal(ratioChanged.width, Math.round(391 * 2));
+
+  // Case 3: Both hardware and software stay transparent -> disables cache with reason
+  const fail = makeMockCanvasFactory([0, 0]);
+  const cacheFail = new BitmapCache();
+  let reasonSeen = '';
+  const nullBmp = cacheFail.getOrRender('k1', 100, 80, () => {}, {
+    ratio: 1,
+    createCanvas: fail.createCanvas,
+    onDisableCache: (reason) => {
+      reasonSeen = reason;
+    },
+  });
+  assert.equal(nullBmp, null);
+  assert.equal(cacheFail.disabled, true);
+  assert.ok(reasonSeen.length > 0);
+});
+
+test('TextWidthCache caches per-char widths so arc labels never re-measure repeated characters', () => {
+  const tw = new TextWidthCache();
+  const measured: string[] = [];
+  const mockCtx = {
+    font: '',
+    measureText: (txt: string) => {
+      measured.push(txt);
+      return { width: txt.length * 8 };
+    },
+  };
+
+  const w1 = tw.measureSpacedWidth(mockCtx, '600 12px serif', 'AKDENİZ', 2);
+  const callsAfterFirst = measured.length;
+  const w2 = tw.measureSpacedWidth(mockCtx, '600 12px serif', 'AKDENİZ', 2);
+  assert.equal(w1, w2);
+  assert.equal(w1, 7 * 8 + 6 * 2);
+  assert.equal(measured.length, callsAfterFirst);
+
+  // 'DENİZ' shares D,E,N,İ,Z with 'AKDENİZ' so zero additional measureText calls happen
+  tw.getArcLayout(mockCtx, '600 12px serif', 'DENİZ');
+  assert.equal(measured.length, callsAfterFirst);
+});
+
+test('PathCache performs LRU eviction and epoch invalidation', () => {
+  const pc = new PathCache(2);
+  pc.syncEpoch('e1');
+  let computes = 0;
+  const p1 = pc.getOrCompute(0, 1, 'safe', () => {
+    computes++;
+    return [0, 1];
+  });
+  const p2 = pc.getOrCompute(0, 2, 'safe', () => {
+    computes++;
+    return [0, 2];
+  });
+  // Access (0,1) to refresh LRU recency so (0,2) is evicted next
+  assert.deepEqual(pc.getOrCompute(0, 1, 'safe', () => {
+    computes++;
+    return [9];
+  }), p1);
+  assert.equal(computes, 2);
+
+  pc.getOrCompute(0, 3, 'fast', () => {
+    computes++;
+    return [0, 3];
+  });
+  assert.equal(computes, 3);
+
+  // (0,1) is still cached; (0,2) was evicted
+  pc.getOrCompute(0, 1, 'safe', () => {
+    computes++;
+    return [9];
+  });
+  assert.equal(computes, 3);
+  pc.getOrCompute(0, 2, 'safe', () => {
+    computes++;
+    return p2;
+  });
+  assert.equal(computes, 4);
+
+  // Epoch change clears everything
+  pc.syncEpoch('e2');
+  pc.getOrCompute(0, 1, 'safe', () => {
+    computes++;
+    return [0, 1];
+  });
+  assert.equal(computes, 5);
+});
+
+test('DEFAULT_REALMS, DEFAULT_SEA_LABELS, and DEFAULT_LAKE_LABELS maintain valid metadata', () => {
+  assert.ok(DEFAULT_REALMS.length >= 45);
+  assert.ok(DEFAULT_SEA_LABELS.length >= 10);
+  assert.ok(DEFAULT_LAKE_LABELS.length >= 4);
+  for (const [, , , st] of DEFAULT_REALMS) {
+    assert.ok(Object.prototype.hasOwnProperty.call(STATES, st), `Unknown realm state ${st}`);
+  }
+});
+
+

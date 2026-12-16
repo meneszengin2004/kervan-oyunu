@@ -1118,4 +1118,22 @@ body[data-tab="t"]{max-width:none;box-shadow:none}
 @media (max-width:520px){
   .mkt-haggle-btn span{display:none}
 }
+@media (max-width:420px){
+  #top .top-row{gap:6px;padding:6px 10px 4px}
+  #top .brand{gap:6px;font-size:15px}
+  #top .brand-crest{width:23px;height:23px}
+  #top .brand-word{gap:5px}
+  #top .brand b{letter-spacing:.06em;flex:none}
+  #eraLbl{
+    font-size:10px;padding:3px 6px;letter-spacing:.02em;
+    min-width:0;max-width:104px;overflow:hidden;text-overflow:ellipsis;
+  }
+  #top .top-r{gap:5px}
+  #ssnLbl{
+    font-size:10.5px;padding:3px 6px;gap:3px;
+    max-width:74px;overflow:hidden;text-overflow:ellipsis;
+  }
+  #setBtn,#pauseBtn{width:30px;min-height:30px}
+  #setBtn .ic,#pauseBtn .ic{width:15px;height:15px}
+}
 

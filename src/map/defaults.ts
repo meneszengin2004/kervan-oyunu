@@ -1,0 +1,100 @@
+/** Varsayılan harita bölge, deniz ve göl etiket tanımları (geriye dönük uyumluluk için). */
+
+export type RealmLabelDef = readonly [
+  text: string,
+  lon: number,
+  lat: number,
+  stateKey: string,
+  curve: number,
+];
+
+export type SeaLabelDef = readonly [
+  text: string,
+  lon: number,
+  lat: number,
+  rot: number,
+  curve: number,
+];
+
+export type LakeLabelDef = readonly [
+  text: string,
+  lon: number,
+  lat: number,
+];
+
+export const DEFAULT_REALMS: readonly RealmLabelDef[] = [
+  ['SELÇUKLU DEVLETİ', 34.2, 39.42, 'seljuk', 0.22],
+  ['İZNİK İMP.', 28.2, 39.25, 'nicaea', 0.14],
+  ['LATİN İMP.', 27.2, 41.35, 'latin', 0.1],
+  ['TRABZON', 40.35, 40.82, 'trebizond', 0.12],
+  ['KİLİKYA', 34.85, 37.05, 'cilicia', 0],
+  ['ARTUKLU', 39.8, 37.46, 'artuqid', 0],
+  ['EYYUBİLER', 38.5, 34.4, 'ayyubid', 0.2],
+  ['MISIR (EYYUBİ)', 28.2, 30.25, 'ayyubid', 0.16],
+  ['KIBRIS KR.', 33.3, 34.45, 'cyprus', 0],
+  ['GÜRCİSTAN', 44.2, 41.25, 'georgia', 0.12],
+  ['KIPÇAK', 42.0, 46.6, 'kipchak', 0.2],
+  ['RESÛLÎLER', 45.2, 15.5, 'rasulid', 0.14],
+  ['UYÛNÎLER', 50.1, 24.4, 'uyunid', 0],
+  ['UMMAN', 56.5, 22.2, 'oman', 0],
+  ['ARAP KABİLELERİ', 45.2, 26.2, 'arab', 0.22],
+  ['ABBASİLER', 45.1, 32.95, 'abbasid', 0.16],
+  ['KUDÜS KR.', 34.6, 33.32, 'jerusalem', 0],
+  ['HARZEMŞAHLAR', 48.0, 36.85, 'khwarazm', 0.24],
+  ['ANTAKYA', 34.95, 35.92, 'antioch', 0],
+  ['GİRİT', 24.9, 34.55, 'venice', 0],
+  ['ATİNA D.', 23.3, 37.15, 'athens', 0],
+  ['MOĞOL İMPARATORLUĞU', 97.0, 44.5, 'chagatai', 0.28],
+  ['DELHİ SULTANLIĞI', 79.0, 28.5, 'delhi', 0.24],
+  ['GUCERAT', 71.4, 23.3, 'gujarat', 0.12],
+  ['RACİPUT', 76.5, 23.9, 'rajput', 0.12],
+  ['YADAVA', 75.0, 18.2, 'yadava', 0.12],
+  ['KAKATİYA', 80.5, 18.5, 'kakatiya', 0.12],
+  ['TİBET', 89.5, 32.0, 'tibet', 0.18],
+  ['ÇOLA', 77.8, 11.5, 'chola', 0.12],
+  ['JİN HANEDANLIĞI', 113.5, 35.0, 'jin', 0.22],
+  ['DOĞU XİA', 124.8, 41.6, 'eastern_xia', 0.12],
+  ['GÜNEY SONG', 112.5, 28.0, 'song', 0.24],
+  ['KİLVA SULTANLIĞI', 38.0, -7.8, 'kilwa', 0.18],
+  ['MUVAHHİDLER', -4.2, 33.4, 'almohad', 0.2],
+  ['HAFSÎLER', 9.2, 34.2, 'hafsid', 0.16],
+  ['ENDÜLÜS', -4.2, 37.4, 'almohad', 0.14],
+  ['KASTİLYA', -4.2, 40.8, 'castile', 0.14],
+  ['PORTEKİZ', -8.2, 39.4, 'portugal', 0.12],
+  ['ARAGON', 0.4, 41.2, 'aragon', 0.12],
+  ['CENEVİZ', 8.2, 44.3, 'genoa', 0],
+  ['FLORANSA', 11.2, 43.4, 'florence', 0],
+  ['VENEDİK', 13.5, 45.1, 'venice', 0],
+  ['PAPALIK', 12.8, 42.3, 'papal', 0],
+  ['SİCİLYA', 15.2, 39.2, 'sicily', 0.12],
+  ['MACARİSTAN', 19.8, 47.0, 'hungary', 0.16],
+  ['BULGAR İMP.', 25.0, 43.2, 'bulgar', 0.14],
+  ['EPİRUS', 21.2, 40.2, 'epirus', 0.1],
+  ['SIRBİSTAN', 20.1, 43.3, 'serbia', 0.12],
+  ['BOSNA', 17.9, 43.8, 'bosnia', 0],
+  ['AHAYA', 22.1, 37.3, 'achaea', 0],
+  ['RAGUSA', 17.9, 42.6, 'ragusa', 0],
+];
+
+export const DEFAULT_SEA_LABELS: readonly SeaLabelDef[] = [
+  ['K A R A D E N İ Z', 33.2, 43.4, 0, -0.22],
+  ['A K D E N İ Z', 30.2, 34.45, 0, 0.2],
+  ['H A Z A R', 51.2, 41.6, 0, 0.18],
+  ['ADALAR DENİZİ', 25.15, 37.85, -72, 0],
+  ['B A H R - İ   Z E N C', 52.0, -3.5, 0, 0.2],
+  ['H İ N T   O K Y A N U S U', 64.0, 6.0, 0, 0.22],
+  ['B E N G A L   K Ö R F E Z İ', 88.0, 14.0, 0, 0.18],
+  ['G Ü N E Y   Ç İ N   D E N İ Z İ', 114.0, 15.0, 0, 0.2],
+  ['D O Ğ U   Ç İ N   D E N İ Z İ', 126.0, 28.0, 0, 0.18],
+  ['B Ü Y Ü K   O K Y A N U S', 132.0, 12.0, 0, 0.2],
+  ['BATI AKDENİZ', 4.8, 39.3, 0, 0.16],
+  ['ATLAS OKYANUSU', -9.4, 34.2, -80, 0],
+];
+
+export const DEFAULT_LAKE_LABELS: readonly LakeLabelDef[] = [
+  ['Aral Gölü', 59.8, 45.3],
+  ['Urmiye G.', 45.4, 37.6],
+  ['Hâmûn', 61.3, 31.1],
+  ['Issık Göl', 77.2, 42.4],
+  ['Lut G.', 35.4, 31.4],
+];
