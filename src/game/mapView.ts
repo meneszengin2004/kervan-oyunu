@@ -76,6 +76,9 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       this.mount();
     }else{
       this.syncHud();
+      requestAnimationFrame(()=>{
+        if(shell&&shell.isConnected)MapEng.resize();
+      });
     }
     MapEng.sync();
     this.refresh();
@@ -91,14 +94,24 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
     const cv=document.getElementById("mapc"),wrap=document.getElementById("mapWrap");
     if(!cv||!wrap)return;
     const rect=wrap.getBoundingClientRect();
-    const W=Math.max(120,Math.round(rect.width)),H=Math.max(120,Math.round(rect.height));
-    if(!mapInited){
+    const hasSize=rect.width>=1&&rect.height>=1;
+    if(hasSize&&!mapInited){
+      const W=Math.max(120,Math.round(rect.width)),H=Math.max(120,Math.round(rect.height));
       setMapZoom(defaultZoomForViewport(W,H,S.defZoom));setMapCenter(XY(S.trip?S.trip.from:S.at));setMapInited(true);
     }
     MapEng.mount(cv,wrap);
     const mini=document.getElementById("mapmini");MapEng.mountMini(mini);
     if(mini)mini.style.display=showMinimap?"":"none";
     this.syncHud();
+    requestAnimationFrame(()=>{
+      if(!wrap.isConnected)return;
+      const r2=wrap.getBoundingClientRect();
+      if(r2.width>=1&&r2.height>=1&&!readDeps().mapInited){
+        const W2=Math.max(120,Math.round(r2.width)),H2=Math.max(120,Math.round(r2.height));
+        setMapZoom(defaultZoomForViewport(W2,H2,S.defZoom));setMapCenter(XY(S.trip?S.trip.from:S.at));setMapInited(true);
+      }
+      MapEng.resize(true);
+    });
   },
   unmount(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,

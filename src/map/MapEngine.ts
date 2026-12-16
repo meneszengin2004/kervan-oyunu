@@ -333,6 +333,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     lastDrawTs: 0,
     raf: 0,
     tmr: 0,
+    resizeRaf: 0,
     lastTs: 0,
     dprCap: (() => {
       try {
@@ -341,6 +342,10 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       } catch (_) {
         // ignore storage errors
       }
+      const isMobileTouch =
+        typeof window !== 'undefined' &&
+        ((navigator.maxTouchPoints || 0) > 0 || !!window.matchMedia?.('(pointer:coarse)').matches);
+      if (isMobileTouch) return 1.5;
       return (navigator.hardwareConcurrency || 8) <= 4 ? 1.5 : 2;
     })(),
     ptrs: new Map<number, { x: number; y: number }>(),
@@ -394,7 +399,69 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     screenUnits: [] as { kind: 'trip' | 'cv' | 'fleet' | 'npc'; idx: number; sx: number; sy: number; r: number }[],
     weatherPool: null as WeatherParticle[] | null,
     weatherTs: 0,
+    lastErr: '' as string,
+    errUntil: 0,
+    loggedErrs: new Set<string>(),
+    disableBaseCache: false,
+    disableMiniCache: false,
+    baseBmpVerified: false,
+    miniBmpVerified: false,
+    baseBmpSoftware: false,
+    miniBmpSoftware: false,
+    warnedFallbacks: new Set<string>(),
   };
+
+  function warnMapFallback(scope: string, msg: string) {
+    if (!E.warnedFallbacks.has(scope)) {
+      E.warnedFallbacks.add(scope);
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn(`[MapEngine:${scope}] ${msg}`);
+      }
+    }
+  }
+
+  function reportMapError(scope: string, err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const key = `${scope}:${msg}`;
+    if (!E.loggedErrs.has(key)) {
+      E.loggedErrs.add(key);
+      if (typeof console !== 'undefined' && console.error) {
+        console.error(`[MapEngine:${scope}]`, err);
+      }
+      E.lastErr = `${scope}: ${msg}`;
+      E.errUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 9000;
+    }
+  }
+
+  function drawErrorBadge(ctx: CanvasRenderingContext2D, W: number) {
+    const nowT = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (!E.lastErr || nowT >= E.errUntil) return;
+    ctx.save();
+    ctx.font = '600 11px "Fira Sans",system-ui,sans-serif';
+    const raw = `⚠ Harita uyarısı: ${E.lastErr}`;
+    const maxW = Math.max(120, W - 28);
+    let txt = raw;
+    if (ctx.measureText(txt).width > maxW - 18) {
+      while (txt.length > 16 && ctx.measureText(txt + '…').width > maxW - 18) {
+        txt = txt.slice(0, -1);
+      }
+      txt += '…';
+    }
+    const bw = Math.min(maxW, ctx.measureText(txt).width + 18);
+    const bx = Math.max(10, (W - bw) / 2);
+    const by = 56;
+    roundRect(ctx, bx, by, bw, 24, 6);
+    ctx.fillStyle = 'rgba(122,28,22,.92)';
+    ctx.fill();
+    ctx.strokeStyle = '#f2c464';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#fff4dc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, bx + bw / 2, by + 12.5);
+    ctx.restore();
+  }
 
   let _mq: MediaQueryList | null = null;
   function themeNow(): 'light' | 'dark' {
@@ -780,8 +847,10 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     ratio: number,
     isMini = false,
   ) {
+    if (!x || w <= 0 || h <= 0 || ratio <= 0) return;
     const P = pal();
     const g = E.geo;
+    if (!g) return;
     const mg = deps.getMapGood();
     const mapBounds: Bounds = [16, 16, MAP_W - 16, MAP_H - 16];
     const viewBounds: Bounds = isMini
@@ -793,31 +862,45 @@ export function createMapEngine(deps: MapRuntimeDeps) {
           Math.min(MAP_H + 80, (h - oy) / s + 24),
         ];
 
+    const pxW = Math.max(1, Math.ceil(w * ratio));
+    const pxH = Math.max(1, Math.ceil(h * ratio));
     x.setTransform(1, 0, 0, 1, 0, 0);
-    x.clearRect(0, 0, w * ratio, h * ratio);
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = 'source-over';
+    x.clearRect(0, 0, pxW, pxH);
 
     // Seamless full-viewport sea base
-    const sg = x.createLinearGradient(0, 0, 0, h * ratio);
+    const sg = x.createLinearGradient(0, 0, 0, pxH);
     sg.addColorStop(0, P.seaTop);
     sg.addColorStop(0.5, P.seaMid);
     sg.addColorStop(1, P.seaBot);
     x.fillStyle = sg;
-    x.fillRect(0, 0, w * ratio, h * ratio);
+    x.fillRect(0, 0, pxW, pxH);
+
+    const runStep = (stepName: string, fn: () => void) => {
+      x.save();
+      try {
+        fn();
+      } catch (err) {
+        reportMapError(stepName, err);
+      } finally {
+        x.restore();
+      }
+    };
 
     // Sea wave pattern cached per rendering context & locked to world origin
     const pats = getCtxPatterns(x);
     const wavePat = pats.wave;
-    try {
-      if (wavePat) {
+    if (wavePat) {
+      runStep('sea-wave', () => {
         const ws = isMini ? ratio * 0.45 : ratio * clamp(s * 2.1, 0.72, 1.32);
-        wavePat.setTransform(new DOMMatrix([ws, 0, 0, ws, ox * ratio, oy * ratio]));
+        if (typeof DOMMatrix !== 'undefined' && typeof wavePat.setTransform === 'function') {
+          wavePat.setTransform(new DOMMatrix([ws, 0, 0, ws, ox * ratio, oy * ratio]));
+        }
         x.globalAlpha = E.theme === 'dark' ? 0.34 : 0.42;
         x.fillStyle = wavePat;
-        x.fillRect(0, 0, w * ratio, h * ratio);
-        x.globalAlpha = 1;
-      }
-    } catch (_) {
-      // ignore pattern error
+        x.fillRect(0, 0, pxW, pxH);
+      });
     }
 
     const k = s * ratio;
@@ -829,84 +912,6 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     const frameW = MAP_W - 32;
     const frameH = MAP_H - 32;
 
-    x.save();
-    const framePath = new Path2D();
-    framePath.rect(frameX, frameY, frameW, frameH);
-    x.clip(framePath);
-
-    // Outer coastal bathymetry & shoreline ripples around landmass & islands
-    x.lineJoin = 'round';
-    x.lineCap = 'round';
-    const strokeBathymetry = (path: Path2D, scaleMult = 1) => {
-      x.strokeStyle = P.bathy1;
-      x.lineWidth = px(32 * scaleMult);
-      x.stroke(path);
-      x.strokeStyle = P.bathy2;
-      x.lineWidth = px(18 * scaleMult);
-      x.stroke(path);
-      x.strokeStyle = P.bathy3;
-      x.lineWidth = px(9 * scaleMult);
-      x.stroke(path);
-      if (!isMini) {
-        x.strokeStyle = P.ripple;
-        x.lineWidth = px(5.4 * scaleMult);
-        x.setLineDash([px(10), px(4.5)]);
-        x.stroke(path);
-        x.setLineDash([]);
-      }
-    };
-    strokeBathymetry(g.land, 1);
-    if (boundsIntersect(viewBounds, g.cyprus.bounds)) strokeBathymetry(g.cyprus.path, 0.72);
-    for (let i = 0; i < TERR.length; i++) {
-      if (TERR[i].isl && boundsIntersect(viewBounds, g.terrPoly[i].bounds)) {
-        strokeBathymetry(g.terrPoly[i].path, 0.72);
-      }
-    }
-    for (const q of g.aegean) {
-      if (boundsIntersect(viewBounds, q.bounds)) strokeBathymetry(q.path, 0.65);
-    }
-
-    // Landmass vellum fill
-    const lg = x.createRadialGradient(MAP_W * 0.45, MAP_H * 0.46, 60, MAP_W * 0.45, MAP_H * 0.46, MAP_W * 0.62);
-    lg.addColorStop(0, P.landA);
-    lg.addColorStop(0.62, P.landB);
-    lg.addColorStop(1, P.landC);
-    x.fillStyle = lg;
-    x.fill(g.land);
-
-    // Clip all landmass grain, coastal stipple, territories, dunes, and climate strictly to g.land
-    x.save();
-    x.clip(g.land);
-    try {
-      const pt = pats.noise;
-      if (pt) {
-        pt.setTransform(new DOMMatrix([ratio * 0.9, 0, 0, ratio * 0.9, ox * ratio, oy * ratio]));
-        x.setTransform(1, 0, 0, 1, 0, 0);
-        x.globalAlpha = E.theme === 'dark' ? 0.56 : 0.82;
-        x.fillStyle = pt;
-        x.fillRect(0, 0, w * ratio, h * ratio);
-        x.globalAlpha = 1;
-        x.setTransform(k, 0, 0, k, ox * ratio, oy * ratio);
-      }
-    } catch (_) {
-      // ignore
-    }
-
-    // Delicate inner coastline stippling/hatching along land edge
-    if (!isMini) {
-      x.strokeStyle = P.coastStipple;
-      x.lineWidth = px(6.5);
-      x.globalAlpha = 0.28;
-      x.stroke(g.land);
-      x.lineWidth = px(3.8);
-      x.globalAlpha = 0.62;
-      x.setLineDash([px(0.9), px(2.6)]);
-      x.stroke(g.land);
-      x.setLineDash([]);
-      x.globalAlpha = 1;
-    }
-
-    // Political territories & zoom-aware historical atlas borders
     const tax = mg === -2;
     const dng = mg === -4;
     const ws = dng ? new Set(deps.activeWars().flatMap((wr: any) => [wr.a, wr.b])) : null;
@@ -920,490 +925,636 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     const opFor = (st: string) => (tax ? 0.48 : dng ? (ws && ws.has(st) ? 0.4 : 0.1) : P.tint);
     const geoM = mg === -5 || mg === -7;
 
-    if (!geoM) {
-      // Base translucent territory wash
-      for (let i = 0; i < TERR.length; i++) {
-        const t = TERR[i];
-        if (t.isl) continue;
-        const tp = g.terrPoly[i];
-        if (!boundsIntersect(viewBounds, tp.bounds)) continue;
-        const col = fillFor(t.st);
-        x.globalAlpha = opFor(t.st);
-        x.fillStyle = col;
-        x.fill(tp.path);
+    const lg = x.createRadialGradient(MAP_W * 0.45, MAP_H * 0.46, 60, MAP_W * 0.45, MAP_H * 0.46, MAP_W * 0.62);
+    lg.addColorStop(0, P.landA);
+    lg.addColorStop(0.62, P.landB);
+    lg.addColorStop(1, P.landC);
 
-        // Soft inner territory tint band (hand-tinted historical atlas edge)
-        if (!isMini) {
-          x.save();
-          x.clip(tp.path);
-          x.strokeStyle = col;
-          x.globalAlpha = tax || dng ? 0.34 : 0.24;
-          x.lineWidth = px(s > 0.35 ? 10.5 : 7.5);
-          x.stroke(tp.path);
-          x.restore();
+    x.save();
+    try {
+      x.beginPath();
+      x.rect(frameX, frameY, frameW, frameH);
+      x.clip();
+
+      // Outer coastal bathymetry & shoreline ripples around landmass & islands
+      const strokeBathymetry = (path: Path2D, scaleMult = 1) => {
+        if (isMini) {
+          x.strokeStyle = P.bathy3;
+          x.lineWidth = px(6 * scaleMult);
+          x.stroke(path);
+          return;
         }
-      }
-      x.globalAlpha = 1;
+        x.strokeStyle = P.bathy1;
+        x.lineWidth = px(32 * scaleMult);
+        x.stroke(path);
+        x.strokeStyle = P.bathy2;
+        x.lineWidth = px(18 * scaleMult);
+        x.stroke(path);
+        x.strokeStyle = P.bathy3;
+        x.lineWidth = px(9 * scaleMult);
+        x.stroke(path);
+        x.strokeStyle = P.ripple;
+        x.lineWidth = px(5.4 * scaleMult);
+        x.setLineDash([px(10), px(4.5)]);
+        x.stroke(path);
+        x.setLineDash([]);
+      };
 
-      // Double-ink & zoom-aware dashed border strokes
-      if (!isMini) {
-        x.strokeStyle = P.borderOuter;
-        x.lineWidth = px(s > 0.35 ? 2.5 : 1.9);
+      runStep('bathymetry', () => {
+        x.lineJoin = 'round';
+        x.lineCap = 'round';
+        strokeBathymetry(g.land, 1);
+        if (boundsIntersect(viewBounds, g.cyprus.bounds)) strokeBathymetry(g.cyprus.path, 0.72);
         for (let i = 0; i < TERR.length; i++) {
-          const t = TERR[i];
-          if (t.isl) continue;
-          const tp = g.terrPoly[i];
-          if (!boundsIntersect(viewBounds, tp.bounds)) continue;
-          x.stroke(tp.path);
-        }
-      }
-      x.strokeStyle = P.border;
-      x.lineWidth = px(s > 0.35 ? 1.35 : 1.05);
-      x.setLineDash(s > 0.35 ? [px(9), px(3), px(1.6), px(3)] : [px(6), px(2.6), px(1.2), px(2.6)]);
-      for (let i = 0; i < TERR.length; i++) {
-        const t = TERR[i];
-        if (t.isl) continue;
-        const tp = g.terrPoly[i];
-        if (!boundsIntersect(viewBounds, tp.bounds)) continue;
-        x.stroke(tp.path);
-      }
-      x.setLineDash([]);
-    }
-
-    // World-locked geographic latitude/longitude graticule across land
-    if (!isMini) {
-      const grat = computeGraticuleTicks(viewBounds, s > 0.4 ? 5 : 10);
-      x.save();
-      x.strokeStyle = E.theme === 'dark' ? 'rgba(225,205,160,.10)' : 'rgba(92,64,34,.11)';
-      x.lineWidth = px(0.75);
-      x.setLineDash([px(3), px(5)]);
-      for (const ln of grat.lons) {
-        x.beginPath();
-        x.moveTo(ln.x, frameY);
-        x.lineTo(ln.x, frameY + frameH);
-        x.stroke();
-      }
-      for (const lt of grat.lats) {
-        x.beginPath();
-        x.moveTo(frameX, lt.y);
-        x.lineTo(frameX + frameW, lt.y);
-        x.stroke();
-      }
-      x.setLineDash([]);
-      x.restore();
-    }
-
-    // Wind-swept desert dunes & stipple patterns
-    if (!isMini && s > 0.13) {
-      for (const dn of g.dunes) {
-        const [dx, dy] = dn.p;
-        const sc = dn.sc;
-        if (dx < viewBounds[0] - 24 || dx > viewBounds[2] + 24 || dy < viewBounds[1] - 16 || dy > viewBounds[3] + 16) {
-          continue;
-        }
-        x.strokeStyle = P.dune;
-        x.lineWidth = px(1.05);
-        x.beginPath();
-        x.moveTo(dx - 13 * sc, dy);
-        x.quadraticCurveTo(dx - 4 * sc, dy - 4.8 * sc, dx + 5 * sc, dy);
-        x.quadraticCurveTo(dx + 11 * sc, dy + 4.2 * sc, dx + 17 * sc, dy - 0.5 * sc);
-        x.stroke();
-
-        x.strokeStyle = P.duneShade;
-        x.lineWidth = px(0.8);
-        x.beginPath();
-        x.moveTo(dx - 7 * sc, dy + 4.5 * sc);
-        x.quadraticCurveTo(dx + 1 * sc, dy + 1.5 * sc, dx + 9 * sc, dy + 4.8 * sc);
-        x.stroke();
-
-        // Fine leeward wind stipple dots
-        if (s > 0.22) {
-          x.fillStyle = P.duneShade;
-          const dotR = px(0.75);
-          for (let kDot = 0; kDot < 4; kDot++) {
-            const sx = dx - 6 * sc + kDot * 5.2 * sc;
-            const sy = dy + (kDot % 2 ? 7.2 : -3.2) * sc;
-            x.beginPath();
-            x.arc(sx, sy, dotR, 0, TAU);
-            x.fill();
+          if (TERR[i].isl && boundsIntersect(viewBounds, g.terrPoly[i].bounds)) {
+            strokeBathymetry(g.terrPoly[i].path, 0.72);
           }
         }
-      }
-    }
+        for (const q of g.aegean) {
+          if (boundsIntersect(viewBounds, q.bounds)) strokeBathymetry(q.path, 0.65);
+        }
+      });
 
-    // Climate mode overlay
-    if (mg === -7) {
-      const wi = deps.ssnIdx();
-      for (const z of TZ) {
-        const [x0, y0] = XYp(z[1], z[3]);
-        const [x1, y1] = XYp(z[2], z[4]);
-        const cx = (x0 + x1) / 2;
-        const cy = (y0 + y1) / 2;
-        const rx = Math.abs(x1 - x0) / 2;
-        const ry = Math.abs(y1 - y0) / 2;
-        if (rx < 1 || ry < 1) continue;
-        const col =
-          z[7] === 'mtn'
-            ? wi === 3
-              ? '236,240,246'
-              : '120,128,150'
-            : z[7] === 'des'
-              ? wi === 1
-                ? '226,150,40'
-                : '214,170,70'
-              : z[7] === 'plain'
-                ? '96,152,92'
-                : '176,158,96';
-        const al = z[7] === 'mtn' && wi === 3 ? 0.62 : z[7] === 'des' && wi === 1 ? 0.52 : 0.4;
-        x.save();
-        x.translate(cx, cy);
-        x.scale(1, ry / rx);
-        const gr = x.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx);
-        gr.addColorStop(0, `rgba(${col},${al})`);
-        gr.addColorStop(1, `rgba(${col},0)`);
-        x.fillStyle = gr;
-        x.beginPath();
-        x.arc(0, 0, rx, 0, TAU);
-        x.fill();
-        x.restore();
-      }
-    }
-    x.restore(); // end land clip
+      // Core Landmass vellum fill
+      runStep('land-fill', () => {
+        x.fillStyle = lg;
+        x.fill(g.land);
+      });
 
-    // Primary coastline ink line
-    x.strokeStyle = P.coast;
-    x.lineWidth = px(1.75);
-    x.stroke(g.land);
+      // Clip landmass grain, coastal stipple, territories, dunes, and climate to g.land
+      runStep('land-interior', () => {
+        x.clip(g.land);
 
-    // Internal seas with world-anchored gradient, waves, and inner coastal bathymetry
-    const internalSeaGrad = x.createLinearGradient(0, 0, 0, MAP_H);
-    internalSeaGrad.addColorStop(0, P.seaTop);
-    internalSeaGrad.addColorStop(0.5, P.seaMid);
-    internalSeaGrad.addColorStop(1, P.seaBot);
-    for (const q of g.seas) {
-      if (!boundsIntersect(viewBounds, q.bounds)) continue;
-      x.save();
-      x.clip(q.path);
-      x.fillStyle = internalSeaGrad;
-      x.fill(q.path);
+        if (pats.noise) {
+          runStep('land-noise', () => {
+            const pt = pats.noise!;
+            if (typeof DOMMatrix !== 'undefined' && typeof pt.setTransform === 'function') {
+              pt.setTransform(new DOMMatrix([ratio * 0.9, 0, 0, ratio * 0.9, ox * ratio, oy * ratio]));
+            }
+            x.setTransform(1, 0, 0, 1, 0, 0);
+            x.globalAlpha = E.theme === 'dark' ? 0.56 : 0.82;
+            x.fillStyle = pt;
+            x.fillRect(0, 0, pxW, pxH);
+          });
+        }
 
-      if (wavePat) {
-        x.setTransform(1, 0, 0, 1, 0, 0);
-        x.globalAlpha = E.theme === 'dark' ? 0.34 : 0.42;
-        x.fillStyle = wavePat;
-        x.fillRect(0, 0, w * ratio, h * ratio);
-        x.globalAlpha = 1;
-        x.setTransform(k, 0, 0, k, ox * ratio, oy * ratio);
-      }
-
-      // Inner sea coastal bathymetry & shoreline ripples
-      x.strokeStyle = P.bathy1;
-      x.lineWidth = px(28);
-      x.stroke(q.path);
-      x.strokeStyle = P.bathy2;
-      x.lineWidth = px(16);
-      x.stroke(q.path);
-      x.strokeStyle = P.bathy3;
-      x.lineWidth = px(8);
-      x.stroke(q.path);
-      if (!isMini) {
-        x.strokeStyle = P.ripple;
-        x.lineWidth = px(4.8);
-        x.setLineDash([px(9), px(4.5)]);
-        x.stroke(q.path);
-        x.setLineDash([]);
-      }
-      x.restore();
-
-      // Delicate land-side coastal stippling around internal sea edges
-      if (!isMini) {
-        x.save();
-        x.strokeStyle = P.coastStipple;
-        x.lineWidth = px(3.4);
-        x.globalAlpha = 0.45;
-        x.setLineDash([px(0.9), px(2.5)]);
-        x.stroke(q.path);
-        x.setLineDash([]);
-        x.restore();
-      }
-
-      x.strokeStyle = P.coast;
-      x.lineWidth = px(1.55);
-      x.stroke(q.path);
-    }
-
-    // Islands
-    const drawIsl = (path: Path2D, bounds: Bounds, st: string) => {
-      if (!boundsIntersect(viewBounds, bounds)) return;
-      x.fillStyle = lg;
-      x.fill(path);
-      if (!geoM) {
-        x.globalAlpha = opFor(st);
-        x.fillStyle = fillFor(st);
-        x.fill(path);
+        // Delicate inner coastline stippling/hatching along land edge
         if (!isMini) {
-          x.save();
-          x.clip(path);
-          x.strokeStyle = fillFor(st);
-          x.globalAlpha = 0.25;
-          x.lineWidth = px(6);
+          runStep('coast-stipple', () => {
+            x.strokeStyle = P.coastStipple;
+            x.lineWidth = px(6.5);
+            x.globalAlpha = 0.28;
+            x.stroke(g.land);
+            x.lineWidth = px(3.8);
+            x.globalAlpha = 0.62;
+            x.setLineDash([px(0.9), px(2.6)]);
+            x.stroke(g.land);
+          });
+        }
+
+        // Political territories & zoom-aware historical atlas borders
+        if (!geoM) {
+          runStep('territories-fill', () => {
+            for (let i = 0; i < TERR.length; i++) {
+              const t = TERR[i];
+              if (t.isl) continue;
+              const tp = g.terrPoly[i];
+              if (!boundsIntersect(viewBounds, tp.bounds)) continue;
+              const col = fillFor(t.st);
+              x.globalAlpha = opFor(t.st);
+              x.fillStyle = col;
+              x.fill(tp.path);
+
+              // Soft inner territory tint band (hand-tinted historical atlas edge)
+              if (!isMini) {
+                x.save();
+                try {
+                  x.clip(tp.path);
+                  x.strokeStyle = col;
+                  x.globalAlpha = tax || dng ? 0.34 : 0.24;
+                  x.lineWidth = px(s > 0.35 ? 10.5 : 7.5);
+                  x.stroke(tp.path);
+                } finally {
+                  x.restore();
+                }
+              }
+            }
+          });
+
+          runStep('territories-border', () => {
+            if (!isMini) {
+              x.strokeStyle = P.borderOuter;
+              x.lineWidth = px(s > 0.35 ? 2.5 : 1.9);
+              for (let i = 0; i < TERR.length; i++) {
+                const t = TERR[i];
+                if (t.isl) continue;
+                const tp = g.terrPoly[i];
+                if (!boundsIntersect(viewBounds, tp.bounds)) continue;
+                x.stroke(tp.path);
+              }
+            }
+            x.strokeStyle = P.border;
+            x.lineWidth = px(s > 0.35 ? 1.35 : 1.05);
+            x.setLineDash(s > 0.35 ? [px(9), px(3), px(1.6), px(3)] : [px(6), px(2.6), px(1.2), px(2.6)]);
+            for (let i = 0; i < TERR.length; i++) {
+              const t = TERR[i];
+              if (t.isl) continue;
+              const tp = g.terrPoly[i];
+              if (!boundsIntersect(viewBounds, tp.bounds)) continue;
+              x.stroke(tp.path);
+            }
+          });
+        }
+
+        // World-locked geographic latitude/longitude graticule across land
+        if (!isMini) {
+          runStep('graticule', () => {
+            const grat = computeGraticuleTicks(viewBounds, s > 0.4 ? 5 : 10);
+            x.strokeStyle = E.theme === 'dark' ? 'rgba(225,205,160,.10)' : 'rgba(92,64,34,.11)';
+            x.lineWidth = px(0.75);
+            x.setLineDash([px(3), px(5)]);
+            for (const ln of grat.lons) {
+              x.beginPath();
+              x.moveTo(ln.x, frameY);
+              x.lineTo(ln.x, frameY + frameH);
+              x.stroke();
+            }
+            for (const lt of grat.lats) {
+              x.beginPath();
+              x.moveTo(frameX, lt.y);
+              x.lineTo(frameX + frameW, lt.y);
+              x.stroke();
+            }
+          });
+        }
+
+        // Wind-swept desert dunes & stipple patterns
+        if (!isMini && s > 0.13) {
+          runStep('dunes', () => {
+            for (const dn of g.dunes) {
+              const [dx, dy] = dn.p;
+              const sc = dn.sc;
+              if (
+                dx < viewBounds[0] - 24 ||
+                dx > viewBounds[2] + 24 ||
+                dy < viewBounds[1] - 16 ||
+                dy > viewBounds[3] + 16
+              ) {
+                continue;
+              }
+              x.strokeStyle = P.dune;
+              x.lineWidth = px(1.05);
+              x.beginPath();
+              x.moveTo(dx - 13 * sc, dy);
+              x.quadraticCurveTo(dx - 4 * sc, dy - 4.8 * sc, dx + 5 * sc, dy);
+              x.quadraticCurveTo(dx + 11 * sc, dy + 4.2 * sc, dx + 17 * sc, dy - 0.5 * sc);
+              x.stroke();
+
+              x.strokeStyle = P.duneShade;
+              x.lineWidth = px(0.8);
+              x.beginPath();
+              x.moveTo(dx - 7 * sc, dy + 4.5 * sc);
+              x.quadraticCurveTo(dx + 1 * sc, dy + 1.5 * sc, dx + 9 * sc, dy + 4.8 * sc);
+              x.stroke();
+
+              if (s > 0.22) {
+                x.fillStyle = P.duneShade;
+                const dotR = px(0.75);
+                for (let kDot = 0; kDot < 4; kDot++) {
+                  const sx = dx - 6 * sc + kDot * 5.2 * sc;
+                  const sy = dy + (kDot % 2 ? 7.2 : -3.2) * sc;
+                  x.beginPath();
+                  x.arc(sx, sy, dotR, 0, TAU);
+                  x.fill();
+                }
+              }
+            }
+          });
+        }
+
+        // Climate mode overlay
+        if (mg === -7) {
+          runStep('climate', () => {
+            const wi = deps.ssnIdx();
+            for (const z of TZ) {
+              const [x0, y0] = XYp(z[1], z[3]);
+              const [x1, y1] = XYp(z[2], z[4]);
+              const cx = (x0 + x1) / 2;
+              const cy = (y0 + y1) / 2;
+              const rx = Math.abs(x1 - x0) / 2;
+              const ry = Math.abs(y1 - y0) / 2;
+              if (rx < 1 || ry < 1) continue;
+              const col =
+                z[7] === 'mtn'
+                  ? wi === 3
+                    ? '236,240,246'
+                    : '120,128,150'
+                  : z[7] === 'des'
+                    ? wi === 1
+                      ? '226,150,40'
+                      : '214,170,70'
+                    : z[7] === 'plain'
+                      ? '96,152,92'
+                      : '176,158,96';
+              const al = z[7] === 'mtn' && wi === 3 ? 0.62 : z[7] === 'des' && wi === 1 ? 0.52 : 0.4;
+              x.save();
+              try {
+                x.translate(cx, cy);
+                x.scale(1, ry / rx);
+                const gr = x.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx);
+                gr.addColorStop(0, `rgba(${col},${al})`);
+                gr.addColorStop(1, `rgba(${col},0)`);
+                x.fillStyle = gr;
+                x.beginPath();
+                x.arc(0, 0, rx, 0, TAU);
+                x.fill();
+              } finally {
+                x.restore();
+              }
+            }
+          });
+        }
+      }); // end land clip
+
+      // Primary coastline ink line
+      runStep('coastline', () => {
+        x.strokeStyle = P.coast;
+        x.lineWidth = px(1.75);
+        x.stroke(g.land);
+      });
+
+      // Internal seas with world-anchored gradient, waves, and inner coastal bathymetry
+      runStep('internal-seas', () => {
+        const internalSeaGrad = x.createLinearGradient(0, 0, 0, MAP_H);
+        internalSeaGrad.addColorStop(0, P.seaTop);
+        internalSeaGrad.addColorStop(0.5, P.seaMid);
+        internalSeaGrad.addColorStop(1, P.seaBot);
+        for (const q of g.seas) {
+          if (!boundsIntersect(viewBounds, q.bounds)) continue;
+          runStep('internal-sea', () => {
+            x.save();
+            try {
+              x.clip(q.path);
+              x.fillStyle = internalSeaGrad;
+              x.fill(q.path);
+
+              if (wavePat) {
+                x.save();
+                try {
+                  x.setTransform(1, 0, 0, 1, 0, 0);
+                  x.globalAlpha = E.theme === 'dark' ? 0.34 : 0.42;
+                  x.fillStyle = wavePat;
+                  x.fillRect(0, 0, pxW, pxH);
+                } finally {
+                  x.restore();
+                }
+              }
+
+              // Inner sea coastal bathymetry & shoreline ripples
+              x.strokeStyle = P.bathy1;
+              x.lineWidth = px(28);
+              x.stroke(q.path);
+              x.strokeStyle = P.bathy2;
+              x.lineWidth = px(16);
+              x.stroke(q.path);
+              x.strokeStyle = P.bathy3;
+              x.lineWidth = px(8);
+              x.stroke(q.path);
+              if (!isMini) {
+                x.strokeStyle = P.ripple;
+                x.lineWidth = px(4.8);
+                x.setLineDash([px(9), px(4.5)]);
+                x.stroke(q.path);
+                x.setLineDash([]);
+              }
+            } finally {
+              x.restore();
+            }
+
+            if (!isMini) {
+              x.save();
+              try {
+                x.strokeStyle = P.coastStipple;
+                x.lineWidth = px(3.4);
+                x.globalAlpha = 0.45;
+                x.setLineDash([px(0.9), px(2.5)]);
+                x.stroke(q.path);
+              } finally {
+                x.restore();
+              }
+            }
+
+            x.strokeStyle = P.coast;
+            x.lineWidth = px(1.55);
+            x.stroke(q.path);
+          });
+        }
+      });
+
+      // Islands
+      runStep('islands', () => {
+        const drawIsl = (path: Path2D, bounds: Bounds, st: string) => {
+          if (!boundsIntersect(viewBounds, bounds)) return;
+          x.fillStyle = lg;
+          x.fill(path);
+          if (!geoM) {
+            x.globalAlpha = opFor(st);
+            x.fillStyle = fillFor(st);
+            x.fill(path);
+            if (!isMini) {
+              x.save();
+              try {
+                x.clip(path);
+                x.strokeStyle = fillFor(st);
+                x.globalAlpha = 0.25;
+                x.lineWidth = px(6);
+                x.stroke(path);
+              } finally {
+                x.restore();
+              }
+            }
+            x.globalAlpha = 1;
+          }
+          x.strokeStyle = P.coast;
+          x.lineWidth = px(1.4);
           x.stroke(path);
-          x.restore();
+        };
+        drawIsl(g.cyprus.path, g.cyprus.bounds, 'cyprus');
+        for (let i = 0; i < TERR.length; i++) {
+          const t = TERR[i];
+          if (t.isl) drawIsl(g.terrPoly[i].path, g.terrPoly[i].bounds, t.st);
         }
-        x.globalAlpha = 1;
-      }
-      x.strokeStyle = P.coast;
-      x.lineWidth = px(1.4);
-      x.stroke(path);
-    };
-    drawIsl(g.cyprus.path, g.cyprus.bounds, 'cyprus');
-    for (let i = 0; i < TERR.length; i++) {
-      const t = TERR[i];
-      if (t.isl) drawIsl(g.terrPoly[i].path, g.terrPoly[i].bounds, t.st);
-    }
-    for (const q of g.aegean) {
-      if (!boundsIntersect(viewBounds, q.bounds)) continue;
-      x.fillStyle = lg;
-      x.fill(q.path);
-      x.strokeStyle = P.coast;
-      x.lineWidth = px(1.1);
-      x.stroke(q.path);
-    }
-
-    // Tapered rivers & lakes
-    x.lineCap = 'round';
-    x.lineJoin = 'round';
-    const glowW = geoM ? [2.9, 4.1, 5.3] : [2.1, 3.1, 4.1];
-    const inkW = geoM ? [1.25, 2.0, 2.85] : [0.95, 1.5, 2.2];
-    for (const r of g.rivers) {
-      if (!boundsIntersect(viewBounds, r.bounds)) continue;
-      const segs = r.segs;
-      for (let si = 0; si < 3; si++) {
-        if (!segs[si]) continue;
-        x.strokeStyle = P.riverGlow;
-        x.lineWidth = px(glowW[si]);
-        x.stroke(segs[si]);
-      }
-      for (let si = 0; si < 3; si++) {
-        if (!segs[si]) continue;
-        x.strokeStyle = P.river;
-        x.lineWidth = px(inkW[si]);
-        x.stroke(segs[si]);
-      }
-    }
-    for (const l of g.lakes) {
-      if (!boundsIntersect(viewBounds, l.bounds)) continue;
-      x.fillStyle = P.lake;
-      x.fill(l.path);
-      if (!isMini) {
-        x.save();
-        x.clip(l.path);
-        x.strokeStyle = P.ripple;
-        x.lineWidth = px(3.2);
-        x.stroke(l.path);
-        x.restore();
-      }
-      x.strokeStyle = P.lakeLine;
-      x.lineWidth = px(1.15);
-      x.stroke(l.path);
-    }
-
-    // Silk Road double-braided golden-ochre imperial spine
-    if (!dng && g.silkPath) {
-      x.strokeStyle = P.silkAura;
-      x.lineWidth = px(6.2);
-      x.stroke(g.silkPath);
-      x.strokeStyle = P.silkCase;
-      x.lineWidth = px(3.4);
-      x.stroke(g.silkPath);
-      x.strokeStyle = P.silkGold;
-      x.lineWidth = px(2.1);
-      x.stroke(g.silkPath);
-      x.strokeStyle = P.silkBraid;
-      x.lineWidth = px(1.25);
-      x.setLineDash([px(3.5), px(3.5)]);
-      x.stroke(g.silkPath);
-      x.setLineDash([]);
-    }
-
-    // Trade roads (standard land roads & nautical sea lanes)
-    if (!geoM) paintRoads(x, px, P, viewBounds);
-
-    // Seljuk Caravanserai corridor monuments (HAN_SPOTS)
-    if (!geoM && !isMini && s > 0.14 && g.hanSpots) {
-      const hs = clamp(s * 4.4, 0.55, 0.95);
-      for (const hSpot of g.hanSpots) {
-        const { mx, my, ang } = hSpot;
-        if (mx < viewBounds[0] - 20 || mx > viewBounds[2] + 20 || my < viewBounds[1] - 20 || my > viewBounds[3] + 20) {
-          continue;
+        for (const q of g.aegean) {
+          if (!boundsIntersect(viewBounds, q.bounds)) continue;
+          x.fillStyle = lg;
+          x.fill(q.path);
+          x.strokeStyle = P.coast;
+          x.lineWidth = px(1.1);
+          x.stroke(q.path);
         }
-        const u = hs / s;
-        x.save();
-        x.translate(mx, my);
-        x.rotate(ang);
-        x.scale(u, u);
-        // Subtle Seljuk stone-portal diamond emblem
-        x.fillStyle = dk ? '#261f14' : '#f9efd4';
-        x.strokeStyle = P.silkGold;
-        x.lineWidth = px(1.2) / u;
-        x.beginPath();
-        x.moveTo(0, -4.6);
-        x.lineTo(4.6, 0);
-        x.lineTo(0, 4.6);
-        x.lineTo(-4.6, 0);
-        x.closePath();
-        x.fill();
-        x.stroke();
-        // Inner arch pip
-        x.fillStyle = dk ? '#e5b858' : '#8a5216';
-        x.beginPath();
-        x.arc(0, 0, 1.5, 0, TAU);
-        x.fill();
-        x.restore();
-      }
-    }
+      });
 
-    // Layered historical hachured mountains
-    if (!isMini && s > 0.075) {
-      const ms = clamp(s * 5.2, 0.52, 0.96) * (geoM ? 1.32 : 1);
-      for (const m of g.mtn) {
-        const [mx, my] = m.p;
-        if (mx < viewBounds[0] - 32 || mx > viewBounds[2] + 32 || my < viewBounds[1] - 32 || my > viewBounds[3] + 32) {
-          continue;
+      // Tapered rivers & lakes
+      runStep('rivers-lakes', () => {
+        x.lineCap = 'round';
+        x.lineJoin = 'round';
+        const glowW = geoM ? [2.9, 4.1, 5.3] : [2.1, 3.1, 4.1];
+        const inkW = geoM ? [1.25, 2.0, 2.85] : [0.95, 1.5, 2.2];
+        for (const r of g.rivers) {
+          if (!boundsIntersect(viewBounds, r.bounds)) continue;
+          const segs = r.segs;
+          for (let si = 0; si < 3; si++) {
+            if (!segs[si]) continue;
+            x.strokeStyle = P.riverGlow;
+            x.lineWidth = px(glowW[si]);
+            x.stroke(segs[si]);
+          }
+          for (let si = 0; si < 3; si++) {
+            if (!segs[si]) continue;
+            x.strokeStyle = P.river;
+            x.lineWidth = px(inkW[si]);
+            x.stroke(segs[si]);
+          }
         }
-        const u = (m.sc * ms) / s;
-        x.save();
-        x.translate(mx, my);
-        x.scale(u, u);
-        // Base relief shadow
-        x.fillStyle = P.mtnShadow;
-        x.beginPath();
-        x.ellipse(1.2, 5.4, 9.6, 2.2, 0, 0, TAU);
-        x.fill();
+        for (const l of g.lakes) {
+          if (!boundsIntersect(viewBounds, l.bounds)) continue;
+          x.fillStyle = P.lake;
+          x.fill(l.path);
+          if (!isMini) {
+            x.save();
+            try {
+              x.clip(l.path);
+              x.strokeStyle = P.ripple;
+              x.lineWidth = px(3.2);
+              x.stroke(l.path);
+            } finally {
+              x.restore();
+            }
+          }
+          x.strokeStyle = P.lakeLine;
+          x.lineWidth = px(1.15);
+          x.stroke(l.path);
+        }
+      });
 
-        // Sunlit western slope
-        x.globalAlpha = 0.85;
-        x.fillStyle = P.mtnA;
-        x.beginPath();
-        x.moveTo(-9.5, 5);
-        x.lineTo(0, -7.6);
-        x.lineTo(1.2, 5);
-        x.closePath();
-        x.fill();
-
-        // Shaded eastern slope
-        x.fillStyle = P.mtnB;
-        x.globalAlpha = 0.72;
-        x.beginPath();
-        x.moveTo(0, -7.6);
-        x.lineTo(9.5, 5);
-        x.lineTo(1.0, 5);
-        x.closePath();
-        x.fill();
-
-        // Diagonal engraving hachures along shaded eastern slope
-        x.globalAlpha = 0.85;
-        x.strokeStyle = P.mtnHachure;
-        x.lineWidth = px(0.85) / u;
-        x.beginPath();
-        x.moveTo(0.8, -4.5);
-        x.lineTo(3.6, 4.6);
-        x.moveTo(2.4, -1.6);
-        x.lineTo(5.6, 4.6);
-        x.moveTo(4.2, 1.0);
-        x.lineTo(7.4, 4.6);
-        x.stroke();
-
-        // Crisp mountain ridge contour & spine
-        x.globalAlpha = 0.9;
-        x.strokeStyle = P.mtnLine;
-        x.lineWidth = px(1.1) / u;
-        x.beginPath();
-        x.moveTo(-9.5, 5);
-        x.lineTo(0, -7.6);
-        x.lineTo(9.5, 5);
-        x.moveTo(0, -7.6);
-        x.lineTo(1.0, 5);
-        x.stroke();
-        x.restore();
+      // Silk Road double-braided golden-ochre imperial spine
+      if (!dng && g.silkPath) {
+        runStep('silk-road', () => {
+          x.lineCap = 'round';
+          x.lineJoin = 'round';
+          x.strokeStyle = P.silkAura;
+          x.lineWidth = px(6.2);
+          x.stroke(g.silkPath);
+          x.strokeStyle = P.silkCase;
+          x.lineWidth = px(3.4);
+          x.stroke(g.silkPath);
+          x.strokeStyle = P.silkGold;
+          x.lineWidth = px(2.1);
+          x.stroke(g.silkPath);
+          x.strokeStyle = P.silkBraid;
+          x.lineWidth = px(1.25);
+          x.setLineDash([px(3.5), px(3.5)]);
+          x.stroke(g.silkPath);
+        });
       }
-    }
 
-    x.restore(); // end map frame clip
+      // Trade roads (standard land roads & nautical sea lanes)
+      if (!geoM) {
+        runStep('trade-roads', () => {
+          paintRoads(x, px, P, viewBounds);
+        });
+      }
+
+      // Seljuk Caravanserai corridor monuments (HAN_SPOTS)
+      if (!geoM && !isMini && s > 0.14 && g.hanSpots) {
+        runStep('han-spots', () => {
+          const hs = clamp(s * 4.4, 0.55, 0.95);
+          for (const hSpot of g.hanSpots) {
+            const { mx, my, ang } = hSpot;
+            if (
+              mx < viewBounds[0] - 20 ||
+              mx > viewBounds[2] + 20 ||
+              my < viewBounds[1] - 20 ||
+              my > viewBounds[3] + 20
+            ) {
+              continue;
+            }
+            const u = hs / s;
+            x.save();
+            try {
+              x.translate(mx, my);
+              x.rotate(ang);
+              x.scale(u, u);
+              x.fillStyle = dk ? '#261f14' : '#f9efd4';
+              x.strokeStyle = P.silkGold;
+              x.lineWidth = px(1.2) / u;
+              x.beginPath();
+              x.moveTo(0, -4.6);
+              x.lineTo(4.6, 0);
+              x.lineTo(0, 4.6);
+              x.lineTo(-4.6, 0);
+              x.closePath();
+              x.fill();
+              x.stroke();
+              x.fillStyle = dk ? '#e5b858' : '#8a5216';
+              x.beginPath();
+              x.arc(0, 0, 1.5, 0, TAU);
+              x.fill();
+            } finally {
+              x.restore();
+            }
+          }
+        });
+      }
+
+      // Layered historical hachured mountains
+      if (!isMini && s > 0.075) {
+        runStep('mountains', () => {
+          const ms = clamp(s * 5.2, 0.52, 0.96) * (geoM ? 1.32 : 1);
+          for (const m of g.mtn) {
+            const [mx, my] = m.p;
+            if (
+              mx < viewBounds[0] - 32 ||
+              mx > viewBounds[2] + 32 ||
+              my < viewBounds[1] - 32 ||
+              my > viewBounds[3] + 32
+            ) {
+              continue;
+            }
+            const u = (m.sc * ms) / s;
+            x.save();
+            try {
+              x.translate(mx, my);
+              x.scale(u, u);
+              x.fillStyle = P.mtnShadow;
+              x.beginPath();
+              x.ellipse(1.2, 5.4, 9.6, 2.2, 0, 0, TAU);
+              x.fill();
+
+              x.globalAlpha = 0.85;
+              x.fillStyle = P.mtnA;
+              x.beginPath();
+              x.moveTo(-9.5, 5);
+              x.lineTo(0, -7.6);
+              x.lineTo(1.2, 5);
+              x.closePath();
+              x.fill();
+
+              x.fillStyle = P.mtnB;
+              x.globalAlpha = 0.72;
+              x.beginPath();
+              x.moveTo(0, -7.6);
+              x.lineTo(9.5, 5);
+              x.lineTo(1.0, 5);
+              x.closePath();
+              x.fill();
+
+              x.globalAlpha = 0.85;
+              x.strokeStyle = P.mtnHachure;
+              x.lineWidth = px(0.85) / u;
+              x.beginPath();
+              x.moveTo(0.8, -4.5);
+              x.lineTo(3.6, 4.6);
+              x.moveTo(2.4, -1.6);
+              x.lineTo(5.6, 4.6);
+              x.moveTo(4.2, 1.0);
+              x.lineTo(7.4, 4.6);
+              x.stroke();
+
+              x.globalAlpha = 0.9;
+              x.strokeStyle = P.mtnLine;
+              x.lineWidth = px(1.1) / u;
+              x.beginPath();
+              x.moveTo(-9.5, 5);
+              x.lineTo(0, -7.6);
+              x.lineTo(9.5, 5);
+              x.moveTo(0, -7.6);
+              x.lineTo(1.0, 5);
+              x.stroke();
+            } finally {
+              x.restore();
+            }
+          }
+        });
+      }
+    } catch (err) {
+      reportMapError('frame-clip', err);
+    } finally {
+      x.restore(); // end map frame clip
+    }
 
     // Soft outer border shadow & ornate 1229 graduated atlas neatline frame
-    x.save();
-    x.fillStyle = P.outerTint;
-    x.beginPath();
-    x.rect(-2000, -2000, MAP_W + 4000, MAP_H + 4000);
-    x.rect(frameX, frameY, frameW, frameH);
-    x.fill('evenodd');
+    runStep('neatline-frame', () => {
+      x.fillStyle = P.outerTint;
+      x.fillRect(-2000, -2000, MAP_W + 4000, frameY + 2000);
+      x.fillRect(-2000, frameY + frameH, MAP_W + 4000, MAP_H + 2000 - (frameY + frameH));
+      x.fillRect(-2000, frameY, frameX + 2000, frameH);
+      x.fillRect(frameX + frameW, frameY, MAP_W + 2000 - (frameX + frameW), frameH);
 
-    if (!isMini) {
-      const band = px(5.2);
-      const gratFrame = computeGraticuleTicks(mapBounds, 5);
-      // Alternating brass & dark ink neatline segments along top/bottom & left/right borders
-      x.lineWidth = band;
-      for (let i = 0; i < gratFrame.lons.length - 1; i++) {
-        const x0 = clamp(gratFrame.lons[i].x, frameX, frameX + frameW);
-        const x1 = clamp(gratFrame.lons[i + 1].x, frameX, frameX + frameW);
-        if (x1 <= x0) continue;
-        x.strokeStyle = i % 2 === 0 ? P.frameGold : P.frameInk;
-        x.beginPath();
-        x.moveTo(x0, frameY - band * 0.5);
-        x.lineTo(x1, frameY - band * 0.5);
-        x.moveTo(x0, frameY + frameH + band * 0.5);
-        x.lineTo(x1, frameY + frameH + band * 0.5);
-        x.stroke();
-      }
-      for (let i = 0; i < gratFrame.lats.length - 1; i++) {
-        const y0 = clamp(gratFrame.lats[i].y, frameY, frameY + frameH);
-        const y1 = clamp(gratFrame.lats[i + 1].y, frameY, frameY + frameH);
-        if (y1 <= y0) continue;
-        x.strokeStyle = i % 2 === 0 ? P.frameGold : P.frameInk;
-        x.beginPath();
-        x.moveTo(frameX - band * 0.5, y0);
-        x.lineTo(frameX - band * 0.5, y1);
-        x.moveTo(frameX + frameW + band * 0.5, y0);
-        x.lineTo(frameX + frameW + band * 0.5, y1);
-        x.stroke();
-      }
-
-      // Degree tick labels on the neatline when visible inside viewport
-      const showStep = s > 0.42 ? 5 : 10;
-      x.font = `600 ${px(9.5)}px "Fira Sans",system-ui,sans-serif`;
-      x.fillStyle = P.frameGold;
-      x.textAlign = 'center';
-      x.textBaseline = 'bottom';
-      for (const ln of gratFrame.lons) {
-        if (ln.deg % showStep !== 0 || ln.x < viewBounds[0] || ln.x > viewBounds[2]) continue;
-        if (frameY >= viewBounds[1] && frameY <= viewBounds[3]) {
-          x.fillText(ln.label, ln.x, frameY - band - px(2));
+      if (!isMini) {
+        const band = px(5.2);
+        const gratFrame = computeGraticuleTicks(mapBounds, 5);
+        x.lineWidth = band;
+        for (let i = 0; i < gratFrame.lons.length - 1; i++) {
+          const x0 = clamp(gratFrame.lons[i].x, frameX, frameX + frameW);
+          const x1 = clamp(gratFrame.lons[i + 1].x, frameX, frameX + frameW);
+          if (x1 <= x0) continue;
+          x.strokeStyle = i % 2 === 0 ? P.frameGold : P.frameInk;
+          x.beginPath();
+          x.moveTo(x0, frameY - band * 0.5);
+          x.lineTo(x1, frameY - band * 0.5);
+          x.moveTo(x0, frameY + frameH + band * 0.5);
+          x.lineTo(x1, frameY + frameH + band * 0.5);
+          x.stroke();
         }
-      }
-      x.textAlign = 'right';
-      x.textBaseline = 'middle';
-      for (const lt of gratFrame.lats) {
-        if (lt.deg % showStep !== 0 || lt.y < viewBounds[1] || lt.y > viewBounds[3]) continue;
-        if (frameX >= viewBounds[0] && frameX <= viewBounds[2]) {
-          x.fillText(lt.label, frameX - band - px(3), lt.y);
+        for (let i = 0; i < gratFrame.lats.length - 1; i++) {
+          const y0 = clamp(gratFrame.lats[i].y, frameY, frameY + frameH);
+          const y1 = clamp(gratFrame.lats[i + 1].y, frameY, frameY + frameH);
+          if (y1 <= y0) continue;
+          x.strokeStyle = i % 2 === 0 ? P.frameGold : P.frameInk;
+          x.beginPath();
+          x.moveTo(frameX - band * 0.5, y0);
+          x.lineTo(frameX - band * 0.5, y1);
+          x.moveTo(frameX + frameW + band * 0.5, y0);
+          x.lineTo(frameX + frameW + band * 0.5, y1);
+          x.stroke();
         }
-      }
 
-      x.strokeStyle = P.frameGold;
-      x.lineWidth = px(1.6);
-      x.strokeRect(frameX, frameY, frameW, frameH);
-      x.strokeStyle = P.frameGold;
-      x.lineWidth = px(1.2);
-      x.strokeRect(frameX - band, frameY - band, frameW + band * 2, frameH + band * 2);
-    } else {
-      x.strokeStyle = P.frameGold;
-      x.lineWidth = px(1.4);
-      x.strokeRect(frameX, frameY, frameW, frameH);
-    }
-    x.restore();
+        const showStep = s > 0.42 ? 5 : 10;
+        x.font = `600 ${px(9.5)}px "Fira Sans",system-ui,sans-serif`;
+        x.fillStyle = P.frameGold;
+        x.textAlign = 'center';
+        x.textBaseline = 'bottom';
+        for (const ln of gratFrame.lons) {
+          if (ln.deg % showStep !== 0 || ln.x < viewBounds[0] || ln.x > viewBounds[2]) continue;
+          if (frameY >= viewBounds[1] && frameY <= viewBounds[3]) {
+            x.fillText(ln.label, ln.x, frameY - band - px(2));
+          }
+        }
+        x.textAlign = 'right';
+        x.textBaseline = 'middle';
+        for (const lt of gratFrame.lats) {
+          if (lt.deg % showStep !== 0 || lt.y < viewBounds[1] || lt.y > viewBounds[3]) continue;
+          if (frameX >= viewBounds[0] && frameX <= viewBounds[2]) {
+            x.fillText(lt.label, frameX - band - px(3), lt.y);
+          }
+        }
+
+        x.strokeStyle = P.frameGold;
+        x.lineWidth = px(1.6);
+        x.strokeRect(frameX, frameY, frameW, frameH);
+        x.strokeStyle = P.frameGold;
+        x.lineWidth = px(1.2);
+        x.strokeRect(frameX - band, frameY - band, frameW + band * 2, frameH + band * 2);
+      } else {
+        x.strokeStyle = P.frameGold;
+        x.lineWidth = px(1.4);
+        x.strokeRect(frameX, frameY, frameW, frameH);
+      }
+    });
 
     x.setTransform(1, 0, 0, 1, 0, 0);
+    x.globalAlpha = 1;
   }
 
   function paintRoads(
@@ -3264,10 +3415,22 @@ export function createMapEngine(deps: MapRuntimeDeps) {
 
   function drawFrame(now: number) {
     const ctx = E.ctx;
-    if (!ctx || !E.W || !E.H) return;
+    if (!ctx || !E.cv || !E.W || !E.H || E.cv.width <= 0 || E.cv.height <= 0) return;
     const W = E.W;
     const H = E.H;
     const ratio = E.dpr;
+    const dstW = Math.floor(E.cv.width);
+    const dstH = Math.floor(E.cv.height);
+    if (dstW <= 0 || dstH <= 0) return;
+
+    // Always reset transform, clear, and base-fill main canvas so previous frames / tints never smear
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, dstW, dstH);
+    ctx.fillStyle = pal().seaMid;
+    ctx.fillRect(0, 0, dstW, dstH);
+
     const s = scale();
     const mc = deps.getMapCenter();
     const ox = -mc[0] * s + W / 2;
@@ -3275,78 +3438,145 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     const vx = (wx: number) => wx * s + ox;
     const vy = (wy: number) => wy * s + oy;
 
+    // Integer-clamped slice helper so fractional DPR never throws IndexSizeError in Safari/WebKit
+    const drawBaseSlice = (sxF: number, syF: number, swF: number, shF: number): boolean => {
+      const bmp = E.baseBmp;
+      if (!bmp) return false;
+      const bmpW = Math.floor(bmp.width);
+      const bmpH = Math.floor(bmp.height);
+      if (bmpW <= 0 || bmpH <= 0 || dstW <= 0 || dstH <= 0) return false;
+      let sx = Math.round(sxF) || 0;
+      let sy = Math.round(syF) || 0;
+      let sw = Math.round(swF) || 0;
+      let sh = Math.round(shF) || 0;
+      if (sx < 0) {
+        sw += sx;
+        sx = 0;
+      }
+      if (sy < 0) {
+        sh += sy;
+        sy = 0;
+      }
+      if (sx >= bmpW || sy >= bmpH || sw <= 0 || sh <= 0) return false;
+      if (sx + sw > bmpW) sw = bmpW - sx;
+      if (sy + sh > bmpH) sh = bmpH - sy;
+      if (sw < 1 || sh < 1) return false;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, dstW, dstH);
+      return true;
+    };
+
     // Overscanned world-anchored base cache: 60fps zero-raster pan & inertia, smooth zoom scale-blit
     const styleKey = [baseKeyNow(), terrStates()].join('|');
     const isZooming = !!(E.pinch || E.pz || E.fly);
     const bc = E.baseCache;
     let drawnFromCache = false;
 
-    if (E.baseBmp && bc && bc.key === styleKey && bc.dpr === ratio) {
-      if (Math.abs(bc.s - s) < 1e-6) {
-        const srcX = bc.ox - ox;
-        const srcY = bc.oy - oy;
-        if (srcX >= 0 && srcY >= 0 && srcX + W <= bc.w && srcY + H <= bc.h) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.drawImage(
-            E.baseBmp,
-            srcX * ratio,
-            srcY * ratio,
-            W * ratio,
-            H * ratio,
-            0,
-            0,
-            W * ratio,
-            H * ratio,
-          );
-          drawnFromCache = true;
+    if (!E.disableBaseCache) {
+      try {
+        if (E.baseBmp && E.baseBmp.width > 0 && E.baseBmp.height > 0 && bc && bc.key === styleKey && bc.dpr === ratio) {
+          if (Math.abs(bc.s - s) < 1e-6) {
+            const srcX = bc.ox - ox;
+            const srcY = bc.oy - oy;
+            if (srcX >= -0.5 && srcY >= -0.5 && srcX + W <= bc.w + 0.5 && srcY + H <= bc.h + 0.5) {
+              drawnFromCache = drawBaseSlice(srcX * ratio, srcY * ratio, W * ratio, H * ratio);
+            }
+          } else if (isZooming && s / bc.s >= 0.65 && s / bc.s <= 1.55) {
+            const bx0 = (-ox / s) * bc.s + bc.ox;
+            const by0 = (-oy / s) * bc.s + bc.oy;
+            const bwSrc = (W / s) * bc.s;
+            const bhSrc = (H / s) * bc.s;
+            if (bx0 >= -0.5 && by0 >= -0.5 && bx0 + bwSrc <= bc.w + 0.5 && by0 + bhSrc <= bc.h + 0.5) {
+              drawnFromCache = drawBaseSlice(bx0 * ratio, by0 * ratio, bwSrc * ratio, bhSrc * ratio);
+            }
+          }
         }
-      } else if (isZooming && s / bc.s >= 0.65 && s / bc.s <= 1.55) {
-        const bx0 = (-ox / s) * bc.s + bc.ox;
-        const by0 = (-oy / s) * bc.s + bc.oy;
-        const bwSrc = (W / s) * bc.s;
-        const bhSrc = (H / s) * bc.s;
-        if (bx0 >= 0 && by0 >= 0 && bx0 + bwSrc <= bc.w && by0 + bhSrc <= bc.h) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.drawImage(
-            E.baseBmp,
-            bx0 * ratio,
-            by0 * ratio,
-            bwSrc * ratio,
-            bhSrc * ratio,
-            0,
-            0,
-            W * ratio,
-            H * ratio,
-          );
-          drawnFromCache = true;
+
+        if (!drawnFromCache) {
+          if (!E.baseBmp) E.baseBmp = document.createElement('canvas');
+          const coarseOrTouch =
+            typeof window !== 'undefined' &&
+            ((navigator.maxTouchPoints || 0) > 0 || !!window.matchMedia?.('(pointer:coarse)').matches);
+          const maxCachePx = coarseOrTouch ? 2048 : 3200;
+          const maxDim = Math.floor(maxCachePx / Math.max(1, ratio));
+          const largeViewport = W * ratio > 1400 || H * ratio > 1400;
+          const wantPadX = largeViewport ? clamp(W * 0.25, 80, 200) : clamp(W * 0.42, 140, 360);
+          const wantPadY = largeViewport ? clamp(H * 0.25, 80, 180) : clamp(H * 0.42, 140, 320);
+          const padX = Math.max(0, Math.min(Math.round(wantPadX), Math.floor((maxDim - W) * 0.5)));
+          const padY = Math.max(0, Math.min(Math.round(wantPadY), Math.floor((maxDim - H) * 0.5)));
+          const cacheW = W + padX * 2;
+          const cacheH = H + padY * 2;
+          const bw = Math.round(cacheW * ratio);
+          const bh = Math.round(cacheH * ratio);
+          if (bw > 0 && bh > 0) {
+            if (E.baseBmp.width !== bw || E.baseBmp.height !== bh) {
+              E.baseBmp.width = bw;
+              E.baseBmp.height = bh;
+            }
+            let bctx = E.baseBmp.getContext('2d', E.baseBmpSoftware ? { willReadFrequently: true } : undefined);
+            if (bctx && E.baseBmp.width > 0 && E.baseBmp.height > 0) {
+              const oxCache = ox + padX;
+              const oyCache = oy + padY;
+              paintBase(bctx, s, oxCache, oyCache, cacheW, cacheH, ratio, false);
+              // Verify once per session that offscreen backing store rendered opaque pixels;
+              // if hardware offscreen fails, retry once on a software-backed canvas before falling back to direct paint.
+              if (!E.baseBmpVerified) {
+                let pxCheck = bctx.getImageData(0, 0, 1, 1).data;
+                if (pxCheck[3] === 0 && !E.baseBmpSoftware) {
+                  E.baseBmpSoftware = true;
+                  const swCanvas = document.createElement('canvas');
+                  swCanvas.width = bw;
+                  swCanvas.height = bh;
+                  const swCtx = swCanvas.getContext('2d', { willReadFrequently: true });
+                  if (swCtx && swCanvas.width > 0 && swCanvas.height > 0) {
+                    paintBase(swCtx, s, oxCache, oyCache, cacheW, cacheH, ratio, false);
+                    pxCheck = swCtx.getImageData(0, 0, 1, 1).data;
+                    if (pxCheck[3] > 0) {
+                      E.baseBmp = swCanvas;
+                      bctx = swCtx;
+                    }
+                  }
+                }
+                if (pxCheck[3] === 0) {
+                  E.disableBaseCache = true;
+                  warnMapFallback('baseBmp', 'Offscreen base cache rendered transparent; using direct paint');
+                } else {
+                  E.baseBmpVerified = true;
+                }
+              }
+              if (!E.disableBaseCache) {
+                E.baseCache = { key: styleKey, s, ox: oxCache, oy: oyCache, w: cacheW, h: cacheH, dpr: ratio };
+                E.baseKey = styleKey;
+                drawnFromCache = drawBaseSlice(padX * ratio, padY * ratio, W * ratio, H * ratio);
+              }
+            }
+          }
         }
+      } catch (err) {
+        reportMapError('baseCache', err);
+        drawnFromCache = false;
       }
     }
 
     if (!drawnFromCache) {
-      if (!E.baseBmp) E.baseBmp = document.createElement('canvas');
-      const maxDim = Math.floor(3400 / Math.max(1, ratio));
-      const padX = Math.max(0, Math.min(Math.round(clamp(W * 0.45, 180, 440)), Math.floor((maxDim - W) * 0.5)));
-      const padY = Math.max(0, Math.min(Math.round(clamp(H * 0.45, 180, 380)), Math.floor((maxDim - H) * 0.5)));
-      const cacheW = W + padX * 2;
-      const cacheH = H + padY * 2;
-      const bw = Math.round(cacheW * ratio);
-      const bh = Math.round(cacheH * ratio);
-      if (E.baseBmp.width !== bw || E.baseBmp.height !== bh) {
-        E.baseBmp.width = bw;
-        E.baseBmp.height = bh;
-      }
-      const oxCache = ox + padX;
-      const oyCache = oy + padY;
-      const bctx = E.baseBmp.getContext('2d')!;
-      paintBase(bctx, s, oxCache, oyCache, cacheW, cacheH, ratio, false);
-      E.baseCache = { key: styleKey, s, ox: oxCache, oy: oyCache, w: cacheW, h: cacheH, dpr: ratio };
-      E.baseKey = styleKey;
+      E.baseCache = null;
+      E.baseKey = '';
+      E.baseBmp = null;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(E.baseBmp, padX * ratio, padY * ratio, W * ratio, H * ratio, 0, 0, W * ratio, H * ratio);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      try {
+        paintBase(ctx, s, ox, oy, W, H, ratio, false);
+      } catch (err) {
+        reportMapError('paintBase-direct', err);
+      }
     }
 
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     drawSeasonTint(ctx, W, H);
     drawWorldLabels(ctx, s, vx, vy, W, H);
     drawShips(ctx, s, vx, vy, W, H, now);
@@ -3356,10 +3586,15 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     drawWeather(ctx, W, H, now);
     drawCompassAndScale(ctx, s, W, H);
     drawHoverTooltip(ctx, W, H);
+    drawErrorBadge(ctx, W);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     // Minimap renders synchronously in the exact same frame as main canvas
-    updateMini();
+    try {
+      updateMini();
+    } catch (err) {
+      reportMapError('minimap', err);
+    }
   }
 
   const isMoving = () =>
@@ -3443,21 +3678,29 @@ export function createMapEngine(deps: MapRuntimeDeps) {
   function loop(ts: number) {
     E.raf = 0;
     if (!E.cv || document.hidden) return;
-    const now = Date.now();
-    const th = themeNow();
-    if (th !== E.theme) {
-      E.theme = th;
-      E.miniKey = '';
-      E.baseKey = '';
-      E.baseCache = null;
+    try {
+      const now = Date.now();
+      const th = themeNow();
+      if (th !== E.theme) {
+        E.theme = th;
+        E.miniKey = '';
+        E.baseKey = '';
+        E.baseCache = null;
+      }
+      stepAnims(ts);
+      const movingNow = isMoving();
+      const cacheWarm = !!(E.baseBmp && E.baseCache);
+      if (!movingNow || cacheWarm || E.dpr < 1.75 || ts - E.lastDrawTs >= 32) {
+        drawFrame(now);
+        E.lastDrawTs = ts;
+      }
+      if (typeof deps.hudTick === 'function') deps.hudTick(ts);
+    } catch (err) {
+      if (typeof console !== 'undefined' && console.error) {
+        console.error('[MapEngine] render loop error:', err);
+      }
     }
-    stepAnims(ts);
     const moving = isMoving();
-    const cacheWarm = !!(E.baseBmp && E.baseCache);
-    if (!moving || cacheWarm || E.dpr < 1.75 || ts - E.lastDrawTs >= 32) {
-      drawFrame(now);
-      E.lastDrawTs = ts;
-    }
     const S = deps.getState();
     if (moving) {
       E.raf = requestAnimationFrame(loop);
@@ -3468,13 +3711,25 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         request();
       }, S.trip || E.trackUnit || E.pinnedUnit ? 75 : S.fx === 1 ? 110 : 220);
     }
-    if (typeof deps.hudTick === 'function') deps.hudTick(ts);
   }
 
   // ---------- Kurulum ----------
   function resize(force?: boolean) {
     if (!E.cv || !E.wrap) return;
     const r = E.wrap.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) {
+      E.W = 0;
+      E.H = 0;
+      E.baseCache = null;
+      E.baseKey = '';
+      if (!E.resizeRaf) {
+        E.resizeRaf = requestAnimationFrame(() => {
+          E.resizeRaf = 0;
+          resize(true);
+        });
+      }
+      return;
+    }
     const W = Math.max(120, Math.round(r.width));
     const H = Math.max(120, Math.round(r.height));
     const dpr = Math.min(window.devicePixelRatio || 1, E.dprCap);
@@ -3483,10 +3738,10 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     E.H = H;
     E.dpr = dpr;
     E.lastDrawTs = 0;
-    E.cv.width = Math.round(W * dpr);
-    E.cv.height = Math.round(H * dpr);
-    E.cv.style.width = W + 'px';
-    E.cv.style.height = H + 'px';
+    E.cv.width = Math.max(1, Math.round(W * dpr));
+    E.cv.height = Math.max(1, Math.round(H * dpr));
+    E.cv.style.width = '100%';
+    E.cv.style.height = '100%';
     if (deps.getMapZoom() < zMin()) deps.setMapZoom(zMin());
     clampViewCenter();
     onViewChange();
@@ -3520,6 +3775,11 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     }
     syncState();
     resize(true);
+    if (E.resizeRaf) cancelAnimationFrame(E.resizeRaf);
+    E.resizeRaf = requestAnimationFrame(() => {
+      E.resizeRaf = 0;
+      if (E.cv && E.wrap && E.cv.isConnected) resize(true);
+    });
   }
 
   function unmount() {
@@ -3535,6 +3795,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     }
     cancelAnimationFrame(E.raf);
     E.raf = 0;
+    cancelAnimationFrame(E.resizeRaf);
+    E.resizeRaf = 0;
     clearTimeout(E.tmr);
     E.tmr = 0;
     E.cv = null;
@@ -4051,25 +4313,78 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     if (cv.style.display === 'none') return;
     const w = cv.clientWidth;
     const h = cv.clientHeight;
-    if (!w || !h) return;
+    if (!w || !h || w <= 0 || h <= 0) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-      cv.width = Math.round(w * dpr);
-      cv.height = Math.round(h * dpr);
+    const mw = Math.round(w * dpr);
+    const mh = Math.round(h * dpr);
+    if (mw <= 0 || mh <= 0) return;
+    if (cv.width !== mw || cv.height !== mh) {
+      cv.width = mw;
+      cv.height = mh;
       E.miniKey = '';
     }
+    if (cv.width <= 0 || cv.height <= 0) return;
     const key = baseKeyNow() + '|' + terrStates() + '|' + w + 'x' + h;
-    if (E.miniKey !== key || !E.miniBmp) {
-      const t = document.createElement('canvas');
-      t.width = cv.width;
-      t.height = cv.height;
-      paintBase(t.getContext('2d')!, w / MAP_W, 0, 0, w, h, dpr, true);
-      E.miniBmp = t;
-      E.miniKey = key;
-    }
-
     x.setTransform(1, 0, 0, 1, 0, 0);
-    x.drawImage(E.miniBmp, 0, 0, cv.width, cv.height);
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = 'source-over';
+    x.clearRect(0, 0, cv.width, cv.height);
+    x.fillStyle = pal().seaMid;
+    x.fillRect(0, 0, cv.width, cv.height);
+
+    let miniPainted = false;
+    if (!E.disableMiniCache) {
+      try {
+        if (E.miniKey !== key || !E.miniBmp || E.miniBmp.width !== cv.width || E.miniBmp.height !== cv.height) {
+          let t = document.createElement('canvas');
+          t.width = cv.width;
+          t.height = cv.height;
+          let mctx = t.getContext('2d', E.miniBmpSoftware ? { willReadFrequently: true } : undefined);
+          if (mctx && t.width > 0 && t.height > 0) {
+            paintBase(mctx, w / MAP_W, 0, 0, w, h, dpr, true);
+            if (!E.miniBmpVerified) {
+              let pxCheck = mctx.getImageData(0, 0, 1, 1).data;
+              if (pxCheck[3] === 0 && !E.miniBmpSoftware) {
+                E.miniBmpSoftware = true;
+                const swMini = document.createElement('canvas');
+                swMini.width = cv.width;
+                swMini.height = cv.height;
+                const swCtx = swMini.getContext('2d', { willReadFrequently: true });
+                if (swCtx && swMini.width > 0 && swMini.height > 0) {
+                  paintBase(swCtx, w / MAP_W, 0, 0, w, h, dpr, true);
+                  pxCheck = swCtx.getImageData(0, 0, 1, 1).data;
+                  if (pxCheck[3] > 0) {
+                    t = swMini;
+                    mctx = swCtx;
+                  }
+                }
+              }
+              if (pxCheck[3] === 0) {
+                E.disableMiniCache = true;
+                warnMapFallback('miniBmp', 'Offscreen minimap rendered transparent; using direct paint');
+              } else {
+                E.miniBmpVerified = true;
+              }
+            }
+            if (!E.disableMiniCache) {
+              E.miniBmp = t;
+              E.miniKey = key;
+            }
+          }
+        }
+        if (!E.disableMiniCache && E.miniBmp && E.miniBmp.width > 0 && E.miniBmp.height > 0) {
+          x.drawImage(E.miniBmp, 0, 0, cv.width, cv.height);
+          miniPainted = true;
+        }
+      } catch (err) {
+        reportMapError('miniCache', err);
+        E.miniBmp = null;
+        E.miniKey = '';
+      }
+    }
+    if (!miniPainted) {
+      paintBase(x, w / MAP_W, 0, 0, w, h, dpr, true);
+    }
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const sx = w / MAP_W;

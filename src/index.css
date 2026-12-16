@@ -123,8 +123,8 @@ small{font-size:.84em}
 .buff.gold{background:var(--gold2);color:#231803}
 
 /* ---------- Gövde ---------- */
-#app{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:26px;scroll-behavior:auto}
-#app.map-mode{overflow:hidden;padding:0;display:flex;flex-direction:column}
+#app{flex:1 1 0%;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:26px;scroll-behavior:auto}
+#app.map-mode{overflow:hidden;padding:0;display:flex;flex-direction:column;min-height:180px}
 h3,.sec{
   margin:18px 14px 8px;font:700 11.5px/1.2 var(--font-ui);text-transform:uppercase;letter-spacing:.13em;
   color:var(--gold);display:flex;align-items:center;gap:10px;
@@ -670,9 +670,9 @@ body.map-fs #toasts{bottom:calc(env(safe-area-inset-bottom,0) + 120px)}
 
 
 /* ---------- Harita ---------- */
-.mapx{position:relative;flex:1;min-height:0;display:flex;background:var(--map-bg);width:100%;overflow:hidden}
-.mapx.fs{position:fixed;inset:0;z-index:100;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
-.mx-stage{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden;touch-action:none;background:var(--sea-bg)}
+.mapx{position:relative;flex:1 1 0%;min-height:180px;display:flex;background:var(--map-bg);width:100%;overflow:hidden}
+.mapx.fs{position:fixed;inset:0;width:100%;height:100%;height:100dvh;z-index:100;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+.mx-stage{position:relative;flex:1 1 0%;min-width:0;min-height:180px;align-self:stretch;overflow:hidden;touch-action:none;background:var(--sea-bg)}
 #mapc{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none;z-index:1}
 .mx-vig{position:absolute;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at center,rgba(40,26,10,0) 62%,rgba(40,26,10,.22) 100%)}
 #mapc:active{cursor:grabbing}
@@ -776,15 +776,16 @@ body.map-fs #toasts{bottom:calc(env(safe-area-inset-bottom,0) + 120px)}
   .hud-load{flex-direction:row;align-items:center;gap:6px;font-size:11.5px;min-width:0}.meter{width:54px}
   .top-r{order:2;gap:6px;font-size:12px}
   #setBtn,#pauseBtn{min-height:30px;width:32px}
-  #app{grid-column:2;grid-row:2;padding-bottom:8px}
-  #app.map-mode{padding:0}
+  #app{grid-column:2;grid-row:2;padding-bottom:8px;min-height:0}
+  #app.map-mode{padding:0;height:100%;min-height:180px}
   #tabs{grid-column:1;grid-row:2;flex-direction:column;border-top:0;border-right:1px solid var(--line);padding:4px 3px;gap:2px;box-shadow:4px 0 14px rgba(20,14,4,.08);overflow:hidden}
   #tabs button{flex:1;min-height:0;padding:2px 0;font-size:9px;border-radius:11px}
   #tabs button .ic{width:20px;height:20px}
   .dot-badge,#tabs button.live::after{right:10px;top:4px}
   #toasts{bottom:10px}
   .toast{font-size:12.5px;padding:7px 11px;max-width:min(56vw,340px)}
-  .mapx .mx-stage{flex:1 1 100%;min-width:0}
+  .mapx{height:100%;min-height:180px}
+  .mapx .mx-stage{flex:1 1 100%;min-width:0;height:100%;min-height:180px}
   .mapx .mx-sheet{position:absolute;top:0;right:0;bottom:0;left:auto;height:auto;flex:none;width:min(248px,34%);z-index:6;background:var(--card);border-radius:0;box-shadow:-6px 0 18px rgba(10,18,30,.25);padding:10px 12px 12px;overflow-y:auto;border-left:1px solid var(--line)}
   .mapx .mx-sheet:empty{display:none}
   .mapx:has(.mx-sheet.open) .mx-ctrl{right:calc(min(248px,34%) + 6px)}
