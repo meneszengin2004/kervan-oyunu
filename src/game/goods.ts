@@ -81,7 +81,7 @@ export function isAlcohol(index: number): boolean {
 }
 
 export function isMuslimCity(cityIndex: number): boolean {
-  const city = C[cityIndex] as City | undefined;
+  const city: City | undefined = C[cityIndex];
   return !!city && MUSLIM_ST.has(city.st ?? "");
 }
 

@@ -1,11 +1,98 @@
+import type { CityEconProfile } from "./economy.ts";
+import type { CityArbitrageReport, SeenEntry } from "./mechanics.ts";
+import type { City, GameState, Good, RoutePlan, StateInfo, TaxInfo, WorldEconomyEvent } from "./types.ts";
+import type { MountainPass, TerrainZone, TraitDef, WarDef, WorkshopDef } from "./worldData.ts";
+
+export interface MapViewEngine {
+  resize(force?: boolean): void;
+  mount(cv: HTMLCanvasElement, wrap: HTMLElement): void;
+  mountMini(cv: HTMLCanvasElement | null): void;
+  unmount(): void;
+  sync(): void;
+  flyTo(wx: number, wy: number, z: number, dur?: number): void;
+}
+
+export interface MapViewDependencies {
+  S: GameState;
+  C: City[];
+  G: Good[];
+  STATES: Record<string, StateInfo>;
+  CAPS: ReadonlySet<string>;
+  ADJ: Array<Array<{ to: number }>>;
+  WS: WorkshopDef[];
+  HISTORICAL_POP: Record<string, { pop: number; spec: string; note: string }>;
+  cityProfile: (ci: number) => CityEconProfile;
+  edgeRisk: (a: number, b: number) => number;
+  worldEvFor: (ci: number) => WorldEconomyEvent[];
+  mapGood: number;
+  mapFull: boolean;
+  showMinimap: boolean;
+  mapLegend: boolean;
+  mapToolsOpen: boolean;
+  mapPillsOpen: boolean;
+  mapZoom: number;
+  mapInited: boolean;
+  defaultZoomForViewport: (w: number, h: number, saved?: number) => number;
+  XY: (ci: number) => [number, number];
+  MapEng: MapViewEngine;
+  activeWars: () => WarDef[];
+  ssn: () => { n: string; e: string };
+  yr: () => number;
+  day: () => number;
+  cityDisplayName: (name: string) => string;
+  sel: number | null;
+  selRoad: [number, number] | null;
+  isSeaEdge: (a: number, b: number) => boolean;
+  terrainOf: (a: number, b: number) => { z: TerrainZone | null; pass: MountainPass | null };
+  km: (a: number, b: number) => number;
+  edgeSecs: (a: number, b: number, overland?: boolean) => number;
+  SILK: string[];
+  tax: (c?: number, g?: number) => number;
+  TAXS: Record<string, TaxInfo>;
+  ssnIdx: () => number;
+  go: (to: number, mode?: string) => void;
+  ic: (name: string) => string;
+  ctT: (c: number) => TraitDef[];
+  seenFreshnessInfo: (ci: number) => { known: boolean; ageDays: number; label: string; cls: string };
+  stateBadgeHtml: (st: string) => string;
+  lv: (ci: number) => number;
+  tab: string;
+  setFull: (value: boolean) => void;
+  render: () => void;
+  findPath: (from: number, to: number, allowSea: boolean, mode?: string) => RoutePlan;
+  routeMode: string;
+  ensureStock: () => void;
+  evaluateCityArbitrage: (params: {
+    fromCityIdx: number;
+    targetCityIdx: number;
+    inv: number[];
+    avg: number[];
+    gold: number;
+    freeCap: number;
+    fromBuyPrices: number[];
+    fromStock: number[];
+    seen: Record<string, SeenEntry | 1 | undefined>;
+  }) => CityArbitrageReport;
+  totalCap: () => number;
+  L: () => number;
+  pr: (city: number, good: number) => number;
+  isAlcohol: (good: number) => boolean;
+  isMuslimCity: (city: number) => boolean;
+  countCorridorEdges: (path: number[], hanLevels: number[]) => number;
+  fmt: (n: number) => string;
+  setMapZoom: (v: number) => void;
+  setMapCenter: (v: [number, number]) => void;
+  setMapInited: (v: boolean) => void;
+}
+
 /** Map shell, city cards and route details. State stays owned by runtime. */
-export function createMapUI(readDeps) {
+export function createMapUI(readDeps: () => MapViewDependencies) {
   const MAP_MODES=[
     {v:-1,l:"Siyasi",i:"flag"},{v:-5,l:"Coğrafi",i:"layers"},{v:-3,l:"Ticari",i:"trend"},{v:-4,l:"Tehlike",i:"skull"},{v:-2,l:"Vergi",i:"tax"},{v:-6,l:"Ekonomi",i:"coin"},{v:-7,l:"İklim",i:"sun"},{v:-8,l:"Mülklerim",i:"invest"}
   ];
-  function cityEcon(i) {
+  function cityEcon(i: number) {
     const { cityProfile,G,ADJ,edgeRisk,S,WS,worldEvFor,HISTORICAL_POP,C } = readDeps();
-const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
+const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
   const ad=ADJ[i]||[],avg=ad.length?ad.reduce((s,e)=>s+edgeRisk(i,e.to),0)/ad.length:.2;
   const sec=Math.max(0,Math.min(100,Math.round(100-avg*220))),vol=Math.round((S.vol||{})[i]||0);
   const wsList=prof.workshopAffinities.map(k=>WS[k]?.e+WS[k]?.n.split(" ")[0]).join(", ");
@@ -65,7 +152,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   },
 
   /* render() çağırır: kabuk yoksa kurar, varsa yalnızca eşitler */
-  show(app){
+  show(app: HTMLElement){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
       activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
@@ -95,7 +182,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
 
     const cv=document.getElementById("mapc"),wrap=document.getElementById("mapWrap");
-    if(!cv||!wrap)return;
+    if(!(cv instanceof HTMLCanvasElement)||!wrap)return;
     const rect=wrap.getBoundingClientRect();
     const hasSize=rect.width>=1&&rect.height>=1;
     if(hasSize&&!mapInited){
@@ -103,7 +190,9 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       setMapZoom(defaultZoomForViewport(W,H,S.defZoom));setMapCenter(XY(S.trip?S.trip.from:S.at));setMapInited(true);
     }
     MapEng.mount(cv,wrap);
-    const mini=document.getElementById("mapmini");MapEng.mountMini(mini);
+    const miniEl=document.getElementById("mapmini");
+    const mini=miniEl instanceof HTMLCanvasElement?miniEl:null;
+    MapEng.mountMini(mini);
     if(mini)mini.style.display=showMinimap?"":"none";
     this.syncHud();
     requestAnimationFrame(()=>{
@@ -148,10 +237,11 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
     // üst bilgi hapları
     const wars=activeWars();
     const activeWorldEvs=(S.worldEv||[]).filter(e=>e.untilDay>=day()).slice(0,2);
-    const hasFair=!!(S.fair&&S.fair.until>=day());
+    const fair=S.fair;
+    const hasFair=!!(fair&&fair.until>=day());
     const pills=mapFull?[`<span class="mx-pill">${ssn().e} ${ssn().n} • ${yr()}</span>`]:[];
     if(wars.length)pills.push(`<span class="mx-pill war">${ic("swords")} ${wars.length} savaş</span>`);
-    if(hasFair)pills.push(`<span class="mx-pill gold">✦ ${cityDisplayName(C[S.fair.c].n)} panayırı</span>`);
+    if(fair&&fair.until>=day())pills.push(`<span class="mx-pill gold">✦ ${cityDisplayName(C[fair.c].n)} panayırı</span>`);
     activeWorldEvs.forEach(e=>{const rem=Math.max(1,e.untilDay-day()+1);pills.push(`<span class="mx-pill${e.kind==="revival"||e.kind==="privilege"?" gold":" war"}" title="${String(e.desc||"").replace(/"/g,"&quot;")}">🌍 ${e.title} (${rem}g)</span>`);});
     const sumParts:string[]=[];
     if(wars.length)sumParts.push(`${ic("swords")} ${wars.length}`);
@@ -239,6 +329,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
 
+    if(!selRoad)return "";
     const [a,b]=selRoad,sea=isSeaEdge(a,b),t=terrainOf(a,b);
     const k=Math.round(km(a,b)),secs=edgeSecs(a,b,true),rk=Math.round(edgeRisk(a,b)*100),rkc=rk>=28?"bad":rk>=16?"mid":"good";
     const han=(S.ks[a]||0)+(S.ks[b]||0);
@@ -253,7 +344,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       <div class="sh-act"><button class="btn pri" onclick="go(${b})">${ic("route")} Sefer: ${C[b].n}</button><button class="btn" onclick="go(${a})" aria-label="Ters yön: ${C[a].n}" title="Ters yön: ${C[a].n}">⇄</button></div></div>`;
   },
 
-  cityCard(i,noTravel){
+  cityCard(i: number, noTravel: boolean){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
       activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
@@ -293,7 +384,8 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
       const q=S.inv[gi]||0;
       if(q<=0)return null;
       if(isAlcohol(gi)&&isMuslimCity(i))return `${g[0]} (🔒 Yasak)`;
-      const sn=(S.seen||{})[`${i}-${gi}`];
+      const snRaw=(S.seen||{})[`${i}-${gi}`];
+      const sn=typeof snRaw==="object"&&snRaw!==null?snRaw:null;
       if(!sn)return null;
       const diff=Math.round(sn.p-(S.avg[gi]||0));
       return diff<0?`${g[0]} (${diff} 🪙)`:null;

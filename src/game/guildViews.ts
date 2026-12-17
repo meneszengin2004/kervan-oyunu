@@ -1,4 +1,4 @@
-import type { GuildViewDependencies } from "./types.ts";
+import type { GuildViewDependencies, QuestListState } from "./types.ts";
 
 /** Guild contracts and daily/weekly quest screen templates. */
 export function createGuildViews(readDeps: () => GuildViewDependencies) {
@@ -33,8 +33,10 @@ export function createGuildViews(readDeps: () => GuildViewDependencies) {
       const { S,qCheck,qProg } = readDeps();
 
   if(!S.dq||!S.wq)qCheck();
-  const sec=(t,Q,w,nt)=>`<h3>${t}</h3><p class="key">${nt}</p><div class="desk-grid">`+Q.l.map((q,i)=>{const p=qProg(q),ok=p>=q.n,f=v=>v.toLocaleString("tr-TR");return `<div class="row ach${q.c?" lock":""}"><div class="nm"><b>${q.x.replace("{n}",f(q.n))}</b><small>${f(p)}/${f(q.n)} · Ödül ${q.r} altın</small></div>${q.c?`<span class="tag good">✓ Alındı</span>`:ok?`<button class="btn sm gold" onclick="qClaim(${w},${i})">Ödülü Al</button>`:`<span class="px tabnum">%${Math.round(p/q.n*100)}</span>`}</div>`}).join("")+`</div>`;
-  return sec("Günlük Görevler",S.dq,0,"Her gün yenilenir. Üçünü de bitirirsen +300 altın bonus.")+sec("Haftalık Görevler",S.wq,1,"Her hafta (Pazartesi) yenilenir. Üçünü de bitirirsen +1500 altın bonus.");
+  const dq=S.dq,wq=S.wq;
+  if(!dq||!wq)return "";
+  const sec=(t: string,Q: QuestListState,w: number,nt: string)=>`<h3>${t}</h3><p class="key">${nt}</p><div class="desk-grid">`+Q.l.map((q,i)=>{const p=qProg(q),ok=p>=q.n,f=(v: number)=>v.toLocaleString("tr-TR");return `<div class="row ach${q.c?" lock":""}"><div class="nm"><b>${q.x.replace("{n}",f(q.n))}</b><small>${f(p)}/${f(q.n)} · Ödül ${q.r} altın</small></div>${q.c?`<span class="tag good">✓ Alındı</span>`:ok?`<button class="btn sm gold" onclick="qClaim(${w},${i})">Ödülü Al</button>`:`<span class="px tabnum">%${Math.round(p/q.n*100)}</span>`}</div>`}).join("")+`</div>`;
+  return sec("Günlük Görevler",dq,0,"Her gün yenilenir. Üçünü de bitirirsen +300 altın bonus.")+sec("Haftalık Görevler",wq,1,"Her hafta (Pazartesi) yenilenir. Üçünü de bitirirsen +1500 altın bonus.");
     },
   };
 }

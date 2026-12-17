@@ -1,5 +1,43 @@
+import type { City, GameState, Good, StateInfo, TaxInfo } from "./types.ts";
+import type { EmpireTier } from "./economy.ts";
+import type { RivalDef, TraitDef } from "./worldData.ts";
+
+export interface EncyclopediaItem {
+  id: string;
+  c: number;
+  n: string;
+  e: string;
+  t: string;
+  h: string;
+}
+
+export interface ContextViewsDependencies {
+  S: GameState;
+  day: () => number;
+  RIV: RivalDef[];
+  curEmpireTier: () => EmpireTier;
+  nw: () => number;
+  ENCL: EncyclopediaItem[];
+  encTab: number;
+  render: () => void;
+  C: City[];
+  STATES: Record<string, StateInfo>;
+  ctT: (city: number) => TraitDef[];
+  CNOTE: Record<string, string>;
+  G: Good[];
+  CAPS: ReadonlySet<string>;
+  TAXS: Record<string, TaxInfo>;
+  tax: (city?: number, good?: number) => number;
+  loanType: (city: number) => "mud" | "faiz";
+  yr: () => number;
+  EV: Array<{ y: number; t: string; m: string }>;
+  syncTaxYear: () => void;
+  stateAnnualCustoms: (stateKey: string) => number;
+  taxSt: (stateKey: string, good?: number) => number;
+}
+
 /** Context, historical, rival, encyclopedia and tax view templates. */
-export function createContextViews(readDeps) {
+export function createContextViews(readDeps: () => ContextViewsDependencies) {
   return {
     worldEventsStripHtml() {
       const { S,day } = readDeps();
@@ -21,22 +59,28 @@ export function createContextViews(readDeps) {
       const { S,RIV,curEmpireTier,nw } = readDeps();
 
   S.riv=S.riv||[];
-  const L=RIV.map((r,i)=>{const rv=S.riv[i]||{w:0,ws:0,cv:1,bankrupt:0};const st=rv.bankrupt?"İflas":(rv.lastGain>80?"Büyüyor":(rv.lastGain<0?"Daralıyor":"Dengeli"));return{n:r.n,e:r.e,c:r.c,d:`${r.tr} · ${rv.cv||0} kervan · ${rv.ws||0} atölye (${st})`,w:rv.w||0};}).concat([{n:"Sen",e:"⭐",c:"#e0a928",d:`${curEmpireTier().title} · ${S.cv.length} kervan · ${S.ws.length} atölye`,w:nw(),me:1}]).sort((a,b)=>b.w-a.w);
+  const rows: Array<{ n: string; e: string; c: string; d: string; w: number; me?: number }> = RIV.map((r,i)=>{
+    const rv=S.riv![i]||{w:0,ws:0,cv:1,bankrupt:0,lastGain:0};
+    const st=rv.bankrupt?"İflas":(rv.lastGain>80?"Büyüyor":(rv.lastGain<0?"Daralıyor":"Dengeli"));
+    return{n:r.n,e:r.e,c:r.c,d:`${r.tr} · ${rv.cv||0} kervan · ${rv.ws||0} atölye (${st})`,w:rv.w||0};
+  });
+  const L=rows.concat([{n:"Sen",e:"⭐",c:"#e0a928",d:`${curEmpireTier().title} · ${S.cv.length} kervan · ${S.ws.length} atölye`,w:nw(),me:1}]).sort((a,b)=>b.w-a.w);
   return `<h3>Rakip Tüccarlar ve Ticaret Hanedanları</h3><p class="key">Rakipler gerçek pazar stoğundan alıp satar, kervan ve atölye kurar, kâr edemezse iflas edebilir. Yılbaşında ilk 3 sıra ödül alır.</p><div class="desk-grid">`+L.map((x,i)=>`<div class="row ach"><div class="nm"><i class="st-dot" style="background:${x.c}"></i> <span class="riv-rank">${["🥇","🥈","🥉"][i]||(i+1)+"."}</span> ${x.e} <b>${x.n}</b>${x.me?` <span class="tag good">Sen</span>`:""}<small>${x.d}</small></div><div class="px tabnum">${x.w.toLocaleString("tr-TR")} 🪙<small>servet</small></div></div>`).join("")+`</div>`;
     },
     encHtml() {
-      const { S,ENCL,encTab,render } = readDeps();
+      const { S,ENCL,encTab } = readDeps();
 
   S.ency=S.ency||[];
   let h=`<h3>Ansiklopedi (${S.ency.length}/${ENCL.length})</h3><p class="key">Malları ticaret ettikçe ve devletleri ziyaret ettikçe maddeler açılır; her madde +20 altın verir.</p><div class="filter-bar"><button class="${encTab===0?"on":""}" onclick="encTab=encTab===0?-1:0;render()">📦 Mallar</button><button class="${encTab===1?"on":""}" onclick="encTab=encTab===1?-1:1;render()">🏛️ Devletler</button></div>`;
   if(encTab>=0)h+=`<div class="desk-grid">`+ENCL.filter(e=>e.c===encTab).map(e=>{const ok=S.ency.includes(e.id);return `<div class="row ach${ok?"":" lock"}"><div class="nm">${ok?e.e+" <b>"+e.n+"</b>":"🔒 <b>???</b>"}<small>${ok?e.t:e.h}</small></div></div>`}).join("")+`</div>`;
   return h;
     },
-    cityInfoHtml(i) {
+    cityInfoHtml(i: number) {
       const { C,STATES,ctT,CNOTE,G,S,CAPS,TAXS,tax,loanType } = readDeps();
 
   const c=C[i],st=STATES[c.st],T=ctT(i),n=CNOTE[c.n];
-  const ord=G.map((g,k)=>[k,c.m[k]*(S.dr[i]?S.dr[i][k]:1)]).sort((a,b)=>a[1]-b[1]),gn=x=>G[x[0]][1]+" "+G[x[0]][0];
+  const ord: Array<[number, number]>=G.map((_,k): [number, number]=>[k,c.m[k]*(S.dr[i]?S.dr[i][k]:1)]).sort((a,b)=>a[1]-b[1]);
+  const gn=(x: [number, number])=>G[x[0]][1]+" "+G[x[0]][0];
   return `<div class="card cityinfo"><h4><span>${c.n}</span><small>${st.sn}${CAPS.has(c.n)?" · başkent":""}${st.r?` · 👑 ${st.r}`:""}</small></h4>${n?`<div class="qdesc">${n}</div>`:""}<div class="qdesc">${T.length?T.map(t=>`<span class="tag">${t.e} ${t.n}</span>`).join(" ")+"<br><small>"+T.map(t=>t.d).join(" · ")+"</small>":"Özel bir özelliği yok."}</div><div class="qdesc"><b>Ucuz:</b> ${ord.slice(0,3).map(gn).join(", ")}<br><b>Pahalı:</b> ${ord.slice(-3).reverse().map(gn).join(", ")}<br><b>Gümrük:</b> ${(TAXS[c.st]||{}).n||""} %${Math.round(tax(i)*100)} · ${loanType(i)==="mud"?"Ortaklık sarrafı":"Faizli banker"}</div></div>`;
     },
     histHtml() {

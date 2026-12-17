@@ -1,4 +1,4 @@
-import type { FleetSimulationDependencies, GameState } from "./types.ts";
+import type { FleetShip, FleetSimulationDependencies, GameState } from "./types.ts";
 import { findShortestRoute } from "./routing.ts";
 import { escapeHtml } from "./html.ts";
 import { shipBuildCost, shipRepairCost } from "./mechanics.ts";
@@ -19,7 +19,7 @@ export function createFleetSimulation(deps: FleetSimulationDependencies) {
     render, beep, save, fleetDayUpkeep, MapEng, XY, setSel, setSelRoad, setTab, getMapZoom,
   } = deps;
 
-function findSeaPath(a,b){
+function findSeaPath(a: number, b: number){
   const route=findShortestRoute({
     nodeCount:C.length,
     from:a,
@@ -34,7 +34,7 @@ function findSeaPath(a,b){
   for(let i=0;i<path.length-1;i++)rSum+=edgeRisk(path[i],path[i+1]);
   return{path,secs:route.seconds,risk:Math.min(.55,rSum/Math.max(1,path.length-1))};
 }
-function shipPlan(sh,t){
+function shipPlan(sh: FleetShip, t: number){
   if(sh.mode==="flagship")return;
   if(!PORTS_SET.has(sh.a))sh.a=PORTS[0];
   if(!PORTS_SET.has(sh.b)||sh.b===sh.a)sh.b=PORTS.find(p=>p!==sh.a&&findSeaPath(sh.a,p))||PORTS[1];
@@ -68,7 +68,7 @@ function shipPlan(sh,t){
   const spM=computeShipSpeedMult(sh.y,sh.hull,hasAnyTersane());
   sh.to=y;sh.start=t;sh.end=t+Math.max(8,rt.secs)*spM*1000;
 }
-function shipArrive(sh){
+function shipArrive(sh: FleetShip){
   if(sh.paused||sh.mode==="flagship")return;
   const y=PORTS_SET.has(sh.to)?sh.to:sh.at,rt=findSeaPath(sh.at,y);
   const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0];
@@ -103,7 +103,7 @@ function shipStep(){
   return k;
 }
 
-function buyShip(y){
+function buyShip(y: number){
   S.fleet=S.fleet||[];
   if(!PORTS_SET.has(S.at)){setLog("Gemi yalnızca bir liman şehrinde satın alınabilir.","warn");render();return}
   if(S.fleet.length>=FLEET_MAX){setLog("Filoda en fazla "+FLEET_MAX+" gemin olabilir.","warn");render();return}
@@ -123,7 +123,7 @@ function buyShip(y){
   setLog(T.emoji+" "+T.name+" "+C[S.at].n+" tersanesinden denize indirildi ("+(mode==="flagship"?"Bayrak Gemin":"Ticaret Gemisi")+").","good");
   save();render();
 }
-function setFlagship(i){
+function setFlagship(i: number){
   const sh=(S.fleet||[])[i];if(!sh)return;
   if(sh.mode==="flagship"){
     if(!PORTS_SET.has(sh.a)||!PORTS_SET.has(sh.b)||sh.a===sh.b||!findSeaPath(sh.a,sh.b)){
@@ -140,7 +140,7 @@ function setFlagship(i){
   }
   save();render();
 }
-function repairShip(i){
+function repairShip(i: number){
   const sh=(S.fleet||[])[i];if(!sh)return;
   const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0];
   const portLv=PORTS_SET.has(S.at)?((S.ports&&S.ports[S.at])||0):0;
@@ -152,31 +152,31 @@ function repairShip(i){
   setLog("🔧 "+(sh.name||T.name)+" onarıldı ("+cost+" 🪙).","good");
   save();render();
 }
-function shipToggle(i){
+function shipToggle(i: number){
   const sh=(S.fleet||[])[i];if(!sh||sh.mode==="flagship")return;
   sh.paused=sh.paused?0:1;
   if(!sh.paused)shipPlan(sh,Date.now());
   setLog(sh.paused?"Ticaret gemisi limana bağlandı.":"Ticaret gemisi tekrar yelken açtı.","info");
   save();render();
 }
-function shipStrat(i){
+function shipStrat(i: number){
   const sh=(S.fleet||[])[i];if(!sh)return;
   sh.strat=((sh.strat||0)+1)%2;
   setLog("Gemi rotası stratejisi: "+(sh.strat?"Nadir/Yüksek Kâr":"Dengeli"),"info");
   save();render();
 }
-function shipName(i,v){
+function shipName(i: number, v: string){
   const sh=(S.fleet||[])[i];if(!sh)return;
   v=String(v||"").trim().slice(0,22);
   if(v)sh.name=v;else delete sh.name;
   ui.shipRen=-1;save();render();
 }
-function shipShow(i){
+function shipShow(i: number){
   const sh=(S.fleet||[])[i];if(!sh)return;
   setSel(null);setSelRoad(null);setTab("t");render();
   try{MapEng.flyTo(...XY(sh.mode==="flagship"?S.at:sh.at),Math.max(getMapZoom(),3.2),420)}catch(e){}
 }
-function sellShip(i){
+function sellShip(i: number){
   const sh=(S.fleet||[])[i];if(!sh)return;
   const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0];
   const ref=Math.round(T.price*0.5*(0.5+0.5*((sh.hull??T.maxHull)/T.maxHull)));
@@ -184,7 +184,7 @@ function sellShip(i){
   setLog(T.name+" "+ref+" altına satıldı.","info");
   save();render();
 }
-function shipLaunchTrade(i){
+function shipLaunchTrade(i: number){
   const sh=(S.fleet||[])[i];if(!sh)return;
   if(ui.shipA===ui.shipB){setLog("Başlangıç ve varış limanı farklı olmalı.","warn");render();return}
   const rt=findSeaPath(ui.shipA,ui.shipB);
@@ -197,7 +197,7 @@ function shipLaunchTrade(i){
 function fleetTab(){
   S.fleet=S.fleet||[];
   const herePort=PORTS_SET.has(S.at),portLv=herePort?((S.ports&&S.ports[S.at])||0):0;
-  const optsP=s=>PORTS.map(i=>`<option value="${i}"${i===s?" selected":""}>${C[i].n}</option>`).join("");
+  const optsP=(s: number)=>PORTS.map(i=>`<option value="${i}"${i===s?" selected":""}>${C[i].n}</option>`).join("");
   let h=`<p class="key">Liman şehirlerinde gemi inşa et. <b>Bayrak Gemin</b> liman ticaretinde yük kapasiteni artırır ve deniz seferlerini hızlandırır; diğer gemiler ise limanlar arası otonom deniz ticareti yapar. Günlük filo gideri: <b>-${fleetDayUpkeep()} 🪙/gün</b>.</p>`;
   S.fleet.forEach((sh,i)=>{
     const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0],isFlag=sh.mode==="flagship";

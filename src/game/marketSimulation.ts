@@ -13,7 +13,7 @@ export function createMarketSimulation(deps: MarketSimulationDependencies) {
     cityProdCap,cityProfile,pr,sp,L,totalCap,day,rnd,recAt,setLog,warAt,
   } = deps;
 
-function initCityStock(ci,gi){
+function initCityStock(ci: number, gi: number){
   if(isAlcohol(gi)&&isMuslimCity(ci))return 0;
   if(gi===20){
     const st=C[ci].st;
@@ -47,7 +47,7 @@ function ensureStock(){
     }
   }
 }
-function cityMaxStock(ci,gi){
+function cityMaxStock(ci: number, gi: number){
   if(isAlcohol(gi)&&isMuslimCity(ci))return 0;
   if(gi===20)return initCityStock(ci,20);
   const m=C[ci].m[gi]||1,cap=cityProdCap(ci),spec=m<=0.85?1.40:(m>=1.15?0.75:1);

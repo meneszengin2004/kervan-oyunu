@@ -1,7 +1,7 @@
 export const MAP_W = 8240;
 export const MAP_H = 3330;
 
-export type LonLat = [number, number];
+export type LonLat = readonly number[];
 export type WorldPoint = [number, number];
 export type Bounds = [number, number, number, number]; // [minX, minY, maxX, maxY]
 

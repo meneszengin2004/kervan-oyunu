@@ -266,9 +266,9 @@ export function buildGeo(deps: MapRuntimeDeps): BuiltGeometryResult {
     rot: 0,
   }));
   const riverLbl = RIVER_LABELS.map(([t, lo, la, rot]) => ({
-    t,
-    p: XYp(lo, la),
-    rot,
+    t: String(t),
+    p: XYp(Number(lo), Number(la)),
+    rot: Number(rot),
   }));
   const ships = SHIPS.map(([lo, la], k) => ({
     p: XYp(lo, la),

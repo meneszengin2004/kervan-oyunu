@@ -1,5 +1,49 @@
+import type { City, GameState, Good } from "./types.ts";
+import type { EmpireTier } from "./economy.ts";
+import type { DynastyGrade } from "./mechanics.ts";
+
+export type SeljukStarFn = (color?: string) => string;
+
+export interface AchievementDef {
+  id: string;
+  e: string;
+  n: string;
+  d: string;
+  v: () => number;
+  g: number;
+  r: number;
+}
+
+export interface ProfileViewsDependencies {
+  curEmpireTier: () => EmpireTier;
+  EMPIRE_TIERS: EmpireTier[];
+  S: GameState;
+  nw: () => number;
+  seenCities: () => number;
+  computeDynastyGrade: (params: {
+    netWorth: number;
+    profit: number;
+    trips: number;
+    seenCities: number;
+    legacyPoints: number;
+    waqfCount: number;
+  }) => DynastyGrade;
+  C: City[];
+  fmt: (n: number) => string;
+  yr: () => number;
+  era: () => number;
+  escapeHtml: (value: unknown) => string;
+  gain: () => number;
+  volRow: (k: "sv" | "mv", l: string) => string;
+  hapOn: () => boolean;
+  day: () => number;
+  G: Good[];
+  rs: number;
+  ACH: AchievementDef[];
+}
+
 /** Dynasty, settings and achievement view templates. */
-export function createProfileViews(readDeps) {
+export function createProfileViews(readDeps: () => ProfileViewsDependencies) {
   return {
     dynHtml() {
       const { curEmpireTier,EMPIRE_TIERS,S,nw,seenCities,computeDynastyGrade,C,fmt,yr,era,escapeHtml,gain } = readDeps();
@@ -39,7 +83,8 @@ export function createProfileViews(readDeps) {
     settingsTab() {
       const { S,volRow,hapOn,day,C,G,nw,rs } = readDeps();
 
-  const thL={auto:"Sistem",light:"Açık",dark:"Koyu"}[S.theme||"auto"];
+  const thMap: Record<string, string> = { auto: "Sistem", light: "Açık", dark: "Koyu" };
+  const thL=thMap[S.theme||"auto"]||"Sistem";
   const dz=S.defZoom||2.65;
   const res=S.cvRes||0;
   return `

@@ -322,7 +322,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       let pill: { t: string; c: string } | null = null;
       if (mg >= 0) {
         const sn = (S.seen || {})[i + '-' + mg];
-        const val = i === S.at ? deps.sp(i, mg) : sn ? sn.p : null;
+        const val = i === S.at ? deps.sp(i, mg) : typeof sn === 'object' && sn ? sn.p : null;
         if (val !== null) {
           const diff = S.inv[mg] > 0 ? Math.round(val - S.avg[mg]) : 0;
           const hi = S.inv[mg] > 0 ? diff > 0 : val > G[mg][2];
@@ -371,7 +371,8 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         const icList: string[] = [];
         if (S.iqta && S.iqta[i] > 0) icList.push('📜');
         if (S.ports && S.ports[i] > 0) icList.push('⚓');
-        if (S.wh && S.wh[i] && S.wh[i].lv > 0) icList.push('📦');
+        const wh = S.wh && S.wh[i];
+        if (wh && wh.lv > 0) icList.push('📦');
         if (Array.isArray(S.props) && S.props.some((p) => p && p.c === i)) icList.push('🏪');
         if (Array.isArray(S.ws) && S.ws.some((w) => w && w.c === i)) icList.push('🏭');
         if (Array.isArray(S.agents) && S.agents.some((ag) => ag && ag.c === i)) icList.push('🤖');
@@ -510,7 +511,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         textWidthPx: textCache.measure(ctx, pri <= 1 ? LBL_FONT_B : LBL_FONT, txt),
         pillText: pill ? pill.t : null,
         pillWidthPx: pill ? textCache.measure(ctx, PILL_FONT, pill.t) : 0,
-        lbHint: c.lb || [12, 4, 'start'],
+        lbHint: c.lb && c.lb.length >= 3 ? [Number(c.lb[0]), Number(c.lb[1]), String(c.lb[2])] : [12, 4, 'start'],
         isMajor: isMajorCityPure({
           cityIdx: i,
           stateAt: S.at,

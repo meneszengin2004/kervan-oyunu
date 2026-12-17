@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { bootKervanGame } from "./game/runtime.ts";
+import { actions, bootKervanGame } from "./game/runtime.ts";
 import { C, G, STATES } from "./game/geoData.ts";
 import { HISTORICAL_POP } from "./game/economy.ts";
 import { CNOTE, ENS } from "./game/loreData.ts";
@@ -157,8 +157,8 @@ export default function App() {
           </div>
           <div className="top-r">
             <span id="ssnLbl"></span>
-            <button id="pauseBtn" onClick={() => (window as any).togglePause?.()} aria-label="Duraklat" title="Duraklat (Esc)"><svg className="ic" aria-hidden="true"><use href="#i-pause" /></svg></button>
-            <button id="setBtn" onClick={() => (window as any).openSettings?.()} aria-label="Ayarlar" title="Ayarlar"><svg className="ic" aria-hidden="true"><use href="#i-settings" /></svg></button>
+            <button id="pauseBtn" onClick={() => actions.togglePause()} aria-label="Duraklat" title="Duraklat (Esc)"><svg className="ic" aria-hidden="true"><use href="#i-pause" /></svg></button>
+            <button id="setBtn" onClick={() => actions.openSettings()} aria-label="Ayarlar" title="Ayarlar"><svg className="ic" aria-hidden="true"><use href="#i-settings" /></svg></button>
           </div>
         </div>
         <div id="st" aria-live="off"></div>
@@ -421,7 +421,7 @@ export default function App() {
                 <p className="city-preview-note">{preview.note}</p>
               </section>
 
-              <button id="tutOkBtn" data-start="true" className="btn pri block tb-cta" onClick={() => (window as any).tutOk?.()}>
+              <button id="tutOkBtn" data-start="true" className="btn pri block tb-cta" onClick={() => actions.tutOk()}>
                 <svg className="ic" aria-hidden="true"><use href="#i-play" /></svg>
                 <span>Kervanı Yola Çıkar</span>
               </button>

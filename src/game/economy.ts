@@ -77,8 +77,8 @@ const _profileCache: Map<string, CityEconProfile> = new Map();
 
 export function computeCityProdCap(
   ci: number,
-  capsSet: Set<string>,
-  portsSet: Set<number>,
+  capsSet: ReadonlySet<string>,
+  portsSet: ReadonlySet<number>,
   ctrMap: Record<string, string[]>
 ): number {
   const c = C[ci];
@@ -98,10 +98,10 @@ export function computeCityProdCap(
 
 export function getCityEconProfile(
   ci: number,
-  capsSet: Set<string>,
-  portsSet: Set<number>,
+  capsSet: ReadonlySet<string>,
+  portsSet: ReadonlySet<number>,
   ctrMap: Record<string, string[]>,
-  workshopDefs: Array<{ g: number; in?: number[] }>
+  workshopDefs: ReadonlyArray<{ g: number; in?: readonly number[] }>
 ): CityEconProfile {
   const c = C[ci];
   if (!c) {
@@ -350,7 +350,7 @@ export interface NetworkStepParams {
   dr: number[][];
   maxStockFn: (ci: number, gi: number) => number;
   activeEvents: WorldEconEvent[];
-  portsSet: Set<number>;
+  portsSet: ReadonlySet<number>;
   cursor: number;
   batchSize?: number;
 }

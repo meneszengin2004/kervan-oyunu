@@ -182,7 +182,7 @@ export interface MapCity {
   st: string;
   p?: LonLat;
   m?: number[];
-  lb?: [number, number, string];
+  lb?: readonly (string | number)[];
 }
 
 export type MapGoodTuple = readonly [string, string, number, number];
@@ -307,17 +307,17 @@ export interface MapGameState {
   inv: number[];
   avg: number[];
   ks?: Record<number, number>;
-  seen?: Record<string, { p: number; d?: number }>;
+  seen?: Record<string, { p: number; d?: number } | 1 | undefined>;
   vol?: Record<number, number>;
   iqta?: Record<number, number>;
   ports?: Record<number, number>;
-  wh?: Record<number, MapWarehouseItem>;
+  wh?: Record<number, MapWarehouseItem | undefined>;
   props?: MapPropertyItem[];
   ws?: MapWorkshopItem[];
   agents?: MapAgentItem[];
   ev?: MapEventItem[];
   worldEv?: MapWorldEventItem[];
-  wk?: { done?: boolean; c: number } | null;
+  wk?: { done?: boolean | number; c: number } | null;
   fair?: { c: number; until: number } | null;
   trip?: MapTripState | null;
   npc?: MapNpcUnit[];
@@ -343,16 +343,16 @@ export interface MapRuntimeDeps {
   ADJ: Record<number, MapAdjEdge[]> | MapAdjEdge[][];
   PORTS: number[];
   RIV: MapRivalInfo[];
-  CAPS: Set<string>;
-  MAJOR_HUBS: Set<string>;
+  CAPS: ReadonlySet<string>;
+  MAJOR_HUBS: ReadonlySet<string>;
   SILK: string[];
   SILK_CHAINS?: string[][];
-  HAN_SPOTS?: [number, number][];
-  SHIPS: [number, number][];
-  DESERT_DUNES: [number, number][];
-  RIVER_LABELS: [string, number, number, number][];
-  LAND_E: [number, number][];
-  SEA_E: [number, number][];
+  HAN_SPOTS?: readonly LonLat[];
+  SHIPS: readonly LonLat[];
+  DESERT_DUNES: readonly LonLat[];
+  RIVER_LABELS: readonly (readonly (string | number)[])[];
+  LAND_E: readonly LonLat[];
+  SEA_E: readonly LonLat[];
   BLACK_SEA: LonLat[];
   CASPIAN_SEA: LonLat[];
   MARMARA_SEA: LonLat[];
@@ -363,7 +363,7 @@ export interface MapRuntimeDeps {
   TERR: MapTerritory[];
   RIVERS: LonLat[][];
   lakes: LonLat[][];
-  MTN: [number, number][];
+  MTN: readonly LonLat[];
   ORIG: { st: Record<string, { sn: string }> };
   REALMS?: RealmLabelInput[];
   SEA_LABELS?: SeaLabelInput[];

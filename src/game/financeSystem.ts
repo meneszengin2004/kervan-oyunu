@@ -9,23 +9,23 @@ export function createFinanceSystem(deps: FinanceDependencies) {
     set: (_target, key, value) => Reflect.set(getState(), key, value),
   });
   const { C, G, STATES, TAXS, ctDg, taxSt, rl, beep, save, render, setLog, day, nw, TY, rnd } = deps;
-const dipV=k=>Math.floor((S.dip||{})[k]||0);
-const dipTier=k=>{const v=dipV(k);return v>=90?3:v>=60?2:v>=30?1:0};
+const dipV=(k: string)=>Math.floor((S.dip||{})[k]||0);
+const dipTier=(k: string)=>{const v=dipV(k);return v>=90?3:v>=60?2:v>=30?1:0};
 const DIPN=["Tanıdık","Dost","Müttefik","Kardeş Devlet"];
-const dipCost=k=>Math.round((120+8*dipV(k))*(1-ctDg(S.at)));
-const taxHeat=k=>`hsl(${Math.round(130-130*Math.min(1,Math.max(0,(taxSt(k)-.04)/.09)))},65%,45%)`;
-const smugRisk=c=>{const k=C[c].st;return Math.max(.03,(.18+(TAXS[k].r-.07)*2-.03*dipTier(k)-.02*rl())*(S.smugNet?.6:1))};
-function dipGift(k){
+const dipCost=(k: string)=>Math.round((120+8*dipV(k))*(1-ctDg(S.at)));
+const taxHeat=(k: string)=>`hsl(${Math.round(130-130*Math.min(1,Math.max(0,(taxSt(k)-.04)/.09)))},65%,45%)`;
+const smugRisk=(c: number)=>{const k=C[c].st;return Math.max(.03,(.18+(TAXS[k].r-.07)*2-.03*dipTier(k)-.02*rl())*(S.smugNet?.6:1))};
+function dipGift(k: string){
   const c=dipCost(k);
   if(S.gold<c)setLog("Hediye için "+c+" altın gerekiyor.","warn");
   else{S.gold-=c;S.dip[k]=Math.min(100,(S.dip[k]||0)+12);S.xp=(S.xp||0)+8;S.nGift=(S.nGift||0)+1;setLog(STATES[k].n+" sarayına elçi gönderildi: ilişki "+dipV(k)+"/100, "+DIPN[dipTier(k)]+".","good");beep(560,.12)}
   save();render();
 }
 const MUSL=[...MUSLIM_ST];
-const loanType=c=>MUSL.includes(C[c].st)?"mud":"faiz";
-const loanRate=c=>Math.max(.004,(C[c].st==="latin"?.014:C[c].st==="cyprus"?.010:.012)-.001*dipTier(C[c].st));
+const loanType=(c: number): "mud" | "faiz" => MUSL.includes(C[c].st)?"mud":"faiz";
+const loanRate=(c: number)=>Math.max(.004,(C[c].st==="latin"?.014:C[c].st==="cyprus"?.010:.012)-.001*dipTier(C[c].st));
 const loanLimit=()=>Math.max(300,Math.round(.5*Math.max(0,nw())+400*rl()+300));
-function loanTake(x){
+function loanTake(x: number){
   if(S.trip)return;
   const t=loanType(S.at),L0=S.loan,room=Math.max(0,loanLimit()-(L0?L0.a:0)),n=Math.min(x<0?room:x,room);
   if((S.noLoan||0)>day())setLog("Sarraflar haciz yüzünden sana "+(S.noLoan-day())+" gün kredi vermiyor.","warn");
@@ -38,7 +38,7 @@ function loanTake(x){
   }
   save();render();
 }
-function loanPay(x){
+function loanPay(x: number){
   const L0=S.loan;if(!L0)return;
   const n=Math.min(x<0?L0.a:x,S.gold,L0.a);
   if(n<=0)setLog("Ödeyecek altının yok.","warn");
@@ -71,8 +71,8 @@ const VK=[
   {n:"Hamam",n2:"Hamam",e:"🛁",c:1800,p:2,d:5,r:4},
   {n:"Medrese",n2:"Hastane",e:"🕌",e2:"🏥",c:3000,p:3,d:8,r:6}
 ];
-const vkN=(t,c)=>MUSL.includes(C[c].st)?VK[t].n:VK[t].n2,vkE=(t,c)=>MUSL.includes(C[c].st)?VK[t].e:(VK[t].e2||VK[t].e);
-function vkBuild(t){
+const vkN=(t: number,c: number)=>MUSL.includes(C[c].st)?VK[t].n:VK[t].n2,vkE=(t: number,c: number)=>MUSL.includes(C[c].st)?VK[t].e:(VK[t].e2||VK[t].e);
+function vkBuild(t: number){
   const T=VK[t];if(S.trip)return;S.vk=S.vk||[];
   if(S.vk.some(v=>v.t===t&&v.c===S.at))setLog("Bu şehirde zaten bir "+vkN(t,S.at)+" yaptırdın.","warn");
   else if(S.vk.length>=15)setLog("En fazla 15 vakıf eseri yaptırabilirsin.","warn");
@@ -82,7 +82,7 @@ function vkBuild(t){
 }
 
 const tefLimit=()=>Math.min(8000,Math.max(1500,Math.round(.7*Math.max(0,nw())+1500)));
-function tefTake(x){
+function tefTake(x: number){
   if(S.trip)return;
   const T0=S.tef, lim=tefLimit(), room=Math.max(0,lim-(T0?T0.a:0)), n=Math.min(x,room);
   if(n<=0){setLog("Tefeci sana daha fazla borç vermiyor (tavan "+lim+" altın).","warn");save();render();return}
@@ -93,7 +93,7 @@ function tefTake(x){
   setLog("🩸 Tefeciden "+n+" altın aldın (borç +"+debtAdd+" yazıldı, günlük %4 faiz, 10 gün vade).","warn");
   beep(400,.14);save();render();
 }
-function tefPay(x){
+function tefPay(x: number){
   const T0=S.tef;if(!T0)return;
   const n=Math.min(x<0?T0.a:x,S.gold,T0.a);
   if(n<=0){setLog("Ödeyecek altının yok.","warn");save();render();return}
@@ -133,7 +133,7 @@ function tefDay(){
     }
   });
 }
-function tefLend(amt){
+function tefLend(amt: number){
   if(S.trip)return;
   S.tefOut=S.tefOut||[];
   if(S.tefOut.length>=3){setLog("Aynı anda en fazla 3 kişiye tefe verebilirsin.","warn");save();render();return}
@@ -146,7 +146,7 @@ function tefLend(amt){
   setLog("🩸 "+amt+" altın tefe verdin (6 gün sonra ~"+ret+" altın, %20 batma riski, -4 Ahi itibarı).","warn");
   beep(480,.1);save();render();
 }
-function tefCollect(i){
+function tefCollect(i: number){
   const o=(S.tefOut||[])[i];if(!o||!o.done)return;
   S.tefOut.splice(i,1);
   if(o.busted){setLog("Batık tefe kaydı silindi.","info")}

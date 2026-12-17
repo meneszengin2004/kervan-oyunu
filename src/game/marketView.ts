@@ -1,5 +1,93 @@
+import type { CityEconProfile } from "./economy.ts";
+import type { CargoManifestEntry, QuickDispatchTarget, SeenEntry, SmartCargoPlan } from "./mechanics.ts";
+import type { GoodRouteOpportunity } from "./tradeAnalysis.ts";
+import type { City, GameState, Good, StateInfo, TaxInfo } from "./types.ts";
+import type { WarDef, WorkshopDef } from "./worldData.ts";
+
+export type GoodCategoryDef = { id: string; n: string; e: string; g: ReadonlySet<number> | null };
+
+export interface MarketViewDependencies {
+  S: GameState;
+  C: City[];
+  G: Good[];
+  effectiveCap: () => number;
+  simpleUI: () => boolean;
+  warAt: (city: number) => WarDef | undefined;
+  calcMarketProfits: () => { totalQty: number; totalGain: number };
+  ensureStock: () => void;
+  logHtml: () => string;
+  worldEventsStripHtml: () => string;
+  ic: (name: string) => string;
+  goalCardHtml: () => string;
+  hanCardHtml: () => string;
+  day: () => number;
+  fmt: (n: number) => string;
+  tellalBest: () =>
+    | { kind: "sell"; to: number; g: number; gain: number; txt: string }
+    | { kind: "buy"; to: number; g: number; qty: number; gain: number; txt: string }
+    | null;
+  L: () => number;
+  sp: (c: number, g: number) => number;
+  totalWeight: () => number;
+  maxWeight: () => number;
+  getSmartPlan: () => SmartCargoPlan | null;
+  isAlcohol: (g: number) => boolean;
+  isMuslimCity: (ci: number) => boolean;
+  pr: (c: number, g: number) => number;
+  cityProfile: (ci: number) => CityEconProfile;
+  WS: WorkshopDef[];
+  cityProdCap: (ci: number) => number;
+  mktQuery: string;
+  mktSort: string;
+  mktFilter: string;
+  mktInStock: boolean;
+  mktCat: string;
+  G_CATS: ReadonlyArray<GoodCategoryDef>;
+  render: () => void;
+  stockPressure: (ci: number, gi: number) => number;
+  evm: (c: number, g: number) => number;
+  ssnMult: (g: number) => number;
+  routeAnalyzeForGood: (gi: number) => GoodRouteOpportunity | null;
+  gCatObj: (i: number) => GoodCategoryDef | undefined;
+  demandLabel: (r: number) => string;
+  goodWeight: (i: number) => number;
+  isPerishable: (i: number) => boolean;
+  sparkSvg: (c: number, g: number, w?: number, h?: number, x?: number, y?: number) => string;
+  buy: (g: number, n: number) => void;
+  sell: (g: number, n: number) => void;
+  openQty: (i: number, maxBuy?: number) => void;
+  buildCargoManifest: (params: {
+    at: number;
+    inv: number[];
+    avg: number[];
+    localSellPrices: number[];
+    cityCount: number;
+    seen: Record<string, SeenEntry | 1 | undefined>;
+    alc?: boolean[];
+    mus?: boolean[];
+  }) => CargoManifestEntry[];
+  cityDisplayName: (name: string) => string;
+  kcOpen: number;
+  kcHtml: () => string;
+  STATES: Record<string, StateInfo>;
+  TAXS: Record<string, TaxInfo>;
+  lv: (ci: number) => number;
+  tax: (c?: number, g?: number) => number;
+  news: () => string;
+  cityTraitLine: (i: number) => string;
+  smugHtml: () => string;
+  showBoard: boolean;
+  boardHtml: () => string;
+  mktInfoOpen: boolean;
+  mktStripOpen: boolean;
+  mktAssist: boolean;
+  getQuickDispatchTargets: (maxTargets?: number) => QuickDispatchTarget[];
+  toggleBoard?: () => void;
+  save?: () => void;
+}
+
 /** Renders the market workspace from the current game snapshot and UI helpers. */
-export function createMarketView(readDeps) {
+export function createMarketView(readDeps: () => MarketViewDependencies) {
   return function marketHtml() {
     const {
       S,C,G,effectiveCap,simpleUI,warAt,calcMarketProfits,ensureStock,logHtml,
@@ -41,8 +129,8 @@ export function createMarketView(readDeps) {
       ?`<div class="card gold-b alert"><div><b>📜 Tedarik İhalesi (${rem} gün)</b><small>${td.qty} ${G[td.good][1]} ${G[td.good][0]} teslim et → <b>+${fmt(td.reward)} 🪙</b> &amp; +${td.rep} itibar</small></div><button class="btn gold"${hasQty?"":` disabled title="Kervanda ${td.qty} adet olmalı"`} onclick="deliverTender(${td.id})">Teslim Et</button></div>`
       :`<p class="key news">📜 <b>İhale (${rem} gün):</b> ${C[td.city].n} → ${td.qty} ${G[td.good][0]} için <b>+${fmt(td.reward)} 🪙</b> <a href="#" onclick="tellalGo(${td.city});return false">Haritada gör</a></p>`;
   });
-  if(hasAnyDeal){
-    const dl=S.deal;
+  const dl=S.deal;
+  if(dl&&!dl.done&&dl.d===day()&&dl.c!=null&&dl.g!=null&&dl.qty!=null&&dl.price!=null){
     stripBody+=dl.c===S.at
       ?`<div class="card gold-b alert"><div><b>🏺 Nadir Fırsatçı</b><small>${G[dl.g][1]} ${G[dl.g][0]} • ${dl.qty} adet, tanesi ${dl.price} 🪙 (%32 indirim, toplam ${dl.qty*dl.price} 🪙)</small></div><button class="btn gold" onclick="buyDeal()">Satın Al</button></div>`
       :`<p class="key news">🏺 Fırsat: Bugün ${C[dl.c].n} pazarında %32 indirimli ${dl.qty} ${G[dl.g][0]} teklifi var.</p>`;
@@ -173,14 +261,14 @@ export function createMarketView(readDeps) {
   let side=`<div class="card"><h4><span>📦 Kargo Manifestosu</span><small class="tabnum">${L()}/${cap} yük</small></h4>`+
     (manifest.length
       ?manifest.slice(0,6).map(m=>{
-        const isHereBest=m.bestCityIdx===null;
-        const dest=isHereBest?cityDisplayName(curCity.n):cityDisplayName(C[m.bestCityIdx].n);
+        const bestCi=m.bestCityIdx;
+        const dest=bestCi===null?cityDisplayName(curCity.n):cityDisplayName(C[bestCi].n);
         const gain=m.bestUnitGain*m.qty;
         const alcBanHere=isAlcohol(m.goodIdx)&&isMuslimCity(S.at);
-        const hereBadge=isHereBest
+        const hereBadge=bestCi===null
           ?(m.localDiff>0?`<span class="tag good">Burada Sat</span>`:(m.localDiff<0?`<span class="tag bad">Zararlı</span>`:`<span class="tag muted">Başabaş</span>`))
           :`<span class="tag">${dest}</span>`;
-        return `<div class="manifest-row"><div><b>${G[m.goodIdx][1]} ${G[m.goodIdx][0]} ×${m.qty}</b> ${hereBadge}<small>Ort. ${m.avgCost} 🪙 • Yerel ${m.localSell} 🪙${!isHereBest?` • En iyi ${m.bestSell} 🪙`:""}</small></div><div class="manifest-act"><span class="${gain>=0?"pos":"neg"}">${gain>=0?"+":""}${fmt(gain)}</span>${isHereBest?(!alcBanHere?`<button class="btn sm pri" onclick="sell(${m.goodIdx},-1)">Sat</button>`:""):`<button class="btn sm ghost" onclick="tellalGo(${m.bestCityIdx})" aria-label="Haritada gör" title="${dest} haritada gör">${ic("map")}</button>`}</div></div>`;
+        return `<div class="manifest-row"><div><b>${G[m.goodIdx][1]} ${G[m.goodIdx][0]} ×${m.qty}</b> ${hereBadge}<small>Ort. ${m.avgCost} 🪙 • Yerel ${m.localSell} 🪙${bestCi!==null?` • En iyi ${m.bestSell} 🪙`:""}</small></div><div class="manifest-act"><span class="${gain>=0?"pos":"neg"}">${gain>=0?"+":""}${fmt(gain)}</span>${bestCi===null?(!alcBanHere?`<button class="btn sm pri" onclick="sell(${m.goodIdx},-1)">Sat</button>`:""):`<button class="btn sm ghost" onclick="tellalGo(${bestCi})" aria-label="Haritada gör" title="${dest} haritada gör">${ic("map")}</button>`}</div></div>`;
       }).join("")
       :`<div class="manifest-empty">Kervan ambarı boş. Pazardan kârlı yük alarak başlayabilirsin.</div>`)+`</div>`;
 

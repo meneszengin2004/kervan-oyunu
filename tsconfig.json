@@ -22,7 +22,7 @@
       ]
     },
     "allowImportingTsExtensions": true,
-    "noImplicitAny": false,
+    "noImplicitAny": true,
     "noUncheckedIndexedAccess": false,
     "noEmit": true
   },

@@ -16,7 +16,7 @@ export function createTradeActions(deps: TradeActionDependencies) {
     if(playSfx)playSfx(kind);else beep(f,d);
   };
 
-function buy(g,n){
+function buy(g: number, n: number){
   if(S.trip)return;
   if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap ticareti yasaktır.","bad");sfx("warn",260,.15);return}
   if(n<0)n=999;
@@ -27,7 +27,7 @@ function buy(g,n){
   else{(S.tg=S.tg||{})[g]=1;(S.src=S.src||{})[g]=S.at;S.nBuy=(S.nBuy||0)+1;S.avg[g]=(S.avg[g]*(S.inv[g]-k)+c)/S.inv[g];sfx("buy",440,.08);setLog(k+" "+G[g][0]+" aldın, ortalama "+Math.round(c/k)+" altın.","good")}
   save();render();
 }
-function sell(g,n){
+function sell(g: number, n: number){
   if(S.trip)return;
   if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap satışı yasaktır.","bad");sfx("warn",260,.15);return}
   if(n<0)n=S.inv[g];
@@ -52,7 +52,7 @@ function sell(g,n){
   }
   save();render();
 }
-function go(to,mode){
+function go(to: number, mode?: string){
   if(S.trip||to===S.at||to<0||to>=C.length)return;
   setFull(false);fpClear();
   const rt=findPath(S.at,to,true,mode||getRouteMode());

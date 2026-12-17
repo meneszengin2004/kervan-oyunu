@@ -1,5 +1,36 @@
+import type { City, GameState, Good, StateInfo } from "./types.ts";
+import type { CityEconProfile } from "./economy.ts";
+import type { SeljukStarFn } from "./profileViews.ts";
+
+export interface AnalyticsViewsDependencies {
+  ensureStock: () => void;
+  C: City[];
+  cityProfile: (city: number) => CityEconProfile;
+  S: GameState;
+  cityMaxStock: (city: number, good: number) => number;
+  G: Good[];
+  isAlcohol: (good: number) => boolean;
+  isMuslimCity: (city: number) => boolean;
+  sp: (city: number, good: number) => number;
+  day: () => number;
+  STATES: Record<string, StateInfo>;
+  seljukStarSvg: SeljukStarFn;
+  nw: () => number;
+  RN: readonly string[];
+  rl: () => number;
+  IQTA_MAX: number;
+  ecoReportHtml: () => string;
+  dynHtml: () => string;
+  skHtml: () => string;
+  rivHtml: () => string;
+  taxHtml: () => string;
+  histHtml: () => string;
+  achHtml: () => string;
+  encHtml: () => string;
+}
+
 /** Economy report and player statistics screen templates. */
-export function createAnalyticsViews(readDeps) {
+export function createAnalyticsViews(readDeps: () => AnalyticsViewsDependencies) {
   return {
     ecoReportHtml() {
       const { ensureStock,C,cityProfile,S,cityMaxStock,G,isAlcohol,isMuslimCity,sp,day } = readDeps();
@@ -89,7 +120,7 @@ export function createAnalyticsViews(readDeps) {
     <div class="card"><small class="mut">Toplam Kâr</small><b class="eco-kpi-val" style="color:var(--tq)">${(S.profit||0).toLocaleString("tr-TR")} 🪙</b><small class="mut">Rekor satış: ${(S.best||0).toLocaleString("tr-TR")} 🪙</small></div>
     <div class="card"><small class="mut">Keşif &amp; İstihbarat</small><b class="eco-kpi-val">${seenCities}/${C.length} Şehir (%${cityPct})</b><div class="pb sm"><i style="width:${cityPct}%"></i></div><small class="mut">${visStates}/${totalStates} Devlet ziyaret edildi</small></div>
     <div class="card"><small class="mut">Ticaret Hacmi</small><b class="eco-kpi-val">${S.trips||0} Sefer</b><small class="mut">${S.nBuy||0} alış · ${S.nSell||0} satış · ${RN[rl()]}</small></div>
-  </div>`+(topVol.length?`<div class="card"><h4><span>📦 En Çok İşlem Gören Mallar</span></h4><div style="display:flex;flex-wrap:wrap;gap:6px">${topVol.map(([gi,q])=>G[gi]?`<span class="tag">${G[gi][1]} ${G[gi][0]}: <b>${q}</b></span>`:"").join("")}</div></div>`:"");
+  </div>`+(topVol.length?`<div class="card"><h4><span>📦 En Çok İşlem Gören Mallar</span></h4><div style="display:flex;flex-wrap:wrap;gap:6px">${topVol.map(([gi,q])=>G[+gi]?`<span class="tag">${G[+gi][1]} ${G[+gi][0]}: <b>${q}</b></span>`:"").join("")}</div></div>`:"");
   const R=[["Gün",day()],["İtibar",RN[rl()]+" ("+Math.floor(S.rep||0)+")"],["Kervan sayısı",S.cv.length],["İkta sayısı",Object.keys(S.iqta||{}).length+" / "+IQTA_MAX],["Ödenen zekât",(S.zakatTot||0).toLocaleString("tr-TR")+" 🪙"]];
   return kpiHtml+ecoReportHtml()+dynHtml()+skHtml()+`<h3>Detaylı Kayıtlar</h3><div class="desk-grid">`+R.map(r=>`<div class="row"><div class="nm">${r[0]}</div><div class="px tabnum">${r[1]}</div></div>`).join("")+`</div>`+rivHtml()+taxHtml()+histHtml()+achHtml()+encHtml();
     },

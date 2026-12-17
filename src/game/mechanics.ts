@@ -1,7 +1,7 @@
 export interface SeenEntry {
   p: number;
-  b: number;
-  t: number;
+  b?: number;
+  t?: number;
 }
 
 export interface SmartCargoPlan {
@@ -23,7 +23,7 @@ export interface SmartCargoParams {
   goodCount: number;
   buyPrices: number[];
   stock: number[];
-  seen: Record<string, SeenEntry | undefined>;
+  seen: Record<string, SeenEntry | 1 | undefined>;
   baseMults: number[][];
   basePrices: number[];
   taxEstimate?: number;
@@ -62,7 +62,8 @@ export function computeSmartCargoPlan(params: SmartCargoParams): SmartCargoPlan 
 
     for (let ci = 0; ci < cityCount; ci++) {
       if (ci === at || (alcArr && alcArr[gi] && musArr && musArr[ci])) continue;
-      const sn = seen[`${ci}-${gi}`];
+      const snRaw = seen[`${ci}-${gi}`];
+      const sn = typeof snRaw === 'object' && snRaw !== null ? snRaw : undefined;
       let unitSell = sn ? sn.p : 0;
       let usedEstimate = false;
 
@@ -130,7 +131,7 @@ export function evaluateCityArbitrage(params: {
   freeCap: number;
   fromBuyPrices: number[];
   fromStock: number[];
-  seen: Record<string, SeenEntry | undefined>;
+  seen: Record<string, SeenEntry | 1 | undefined>;
 }): CityArbitrageReport {
   const {
     fromCityIdx,
@@ -154,7 +155,8 @@ export function evaluateCityArbitrage(params: {
   for (let gi = 0; gi < inv.length; gi++) {
     const q = inv[gi] || 0;
     if (q <= 0) continue;
-    const sn = seen[`${targetCityIdx}-${gi}`];
+    const snRaw = seen[`${targetCityIdx}-${gi}`];
+    const sn = typeof snRaw === 'object' && snRaw !== null ? snRaw : undefined;
     if (!sn) continue;
     const unitProfit = Math.round(sn.p - (avg[gi] || 0));
     if (unitProfit > 0) {
@@ -180,7 +182,8 @@ export function evaluateCityArbitrage(params: {
       if (unitBuy <= 0 || stk <= 0) continue;
       const qty = Math.min(freeCap, stk, Math.floor(gold / unitBuy));
       if (qty <= 0) continue;
-      const sn = seen[`${targetCityIdx}-${gi}`];
+      const snRaw = seen[`${targetCityIdx}-${gi}`];
+      const sn = typeof snRaw === 'object' && snRaw !== null ? snRaw : undefined;
       if (!sn) continue;
       const unitProfit = Math.round(sn.p - unitBuy);
       if (unitProfit <= 0) continue;
@@ -222,7 +225,7 @@ export function buildCargoManifest(params: {
   avg: number[];
   localSellPrices: number[];
   cityCount: number;
-  seen: Record<string, SeenEntry | undefined>;
+  seen: Record<string, SeenEntry | 1 | undefined>;
   alc?: boolean[];
   mus?: boolean[];
 }): CargoManifestEntry[] {
@@ -240,7 +243,8 @@ export function buildCargoManifest(params: {
     let bestSell = localSell;
     for (let ci = 0; ci < cityCount; ci++) {
       if (ci === at || (alcArr && alcArr[gi] && musArr && musArr[ci])) continue;
-      const sn = seen[`${ci}-${gi}`];
+      const snRaw = seen[`${ci}-${gi}`];
+      const sn = typeof snRaw === 'object' && snRaw !== null ? snRaw : undefined;
       if (sn && sn.p > bestSell) {
         bestSell = sn.p;
         bestCityIdx = ci;
@@ -392,16 +396,17 @@ export function shipRepairCost(shipTypeIdx: number, hull: number, maxHull: numbe
   return Math.max(10, Math.round(raw * (1 - portRepairDiscount(portLv))));
 }
 
-export function computeShipEffectiveCap(shipTypeIdx: number, hull: number): number {
+export function computeShipEffectiveCap(shipTypeIdx: number, hull = 100): number {
   const t = SHIP_TYPES[shipTypeIdx] || SHIP_TYPES[0];
   if (hull <= 0) return Math.round(t.cap * 0.5);
   if (hull < 40) return Math.round(t.cap * 0.8);
   return t.cap;
 }
 
-export function computeShipSpeedMult(shipTypeIdx: number, hull: number, hasAnyTersane: boolean): number {
+export function computeShipSpeedMult(shipTypeIdx: number, hull: number | undefined, hasAnyTersane: boolean): number {
   const t = SHIP_TYPES[shipTypeIdx] || SHIP_TYPES[0];
-  const hullPen = hull <= 0 ? 1.35 : hull < 40 ? 1.15 : 1;
+  const h = hull ?? 100;
+  const hullPen = h <= 0 ? 1.35 : h < 40 ? 1.15 : 1;
   const tersaneBoost = hasAnyTersane ? 0.9 : 1;
   return Number((t.speedMult * hullPen * tersaneBoost).toFixed(3));
 }
@@ -571,7 +576,7 @@ export function rankQuickDispatchTargets(params: {
   avg: number[];
   basePrices: number[];
   baseMults: number[][];
-  seen: Record<string, SeenEntry | undefined>;
+  seen: Record<string, SeenEntry | 1 | undefined>;
   alc?: boolean[];
   mus?: boolean[];
   findRoute: (from: number, to: number) => { path: number[]; secs: number; risk: number; hasSea: boolean };
@@ -615,7 +620,8 @@ export function rankQuickDispatchTargets(params: {
     for (const gi of heldGoods) {
       if (alc && alc[gi] && mus && mus[ci]) continue;
       sellableCount++;
-      const sn = seen[`${ci}-${gi}`];
+      const snRaw = seen[`${ci}-${gi}`];
+      const sn = typeof snRaw === 'object' && snRaw !== null ? snRaw : undefined;
       let unitSell: number;
       if (sn && Number.isFinite(sn.p)) {
         unitSell = sn.p;

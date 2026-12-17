@@ -1,5 +1,5 @@
 export const IQTA_MAX = 5;
-import type { GameState, InvestmentDependencies } from "./types.ts";
+import type { GameState, InvestmentDependencies, PropertyState } from "./types.ts";
 import {
   PORT_CONCESSION_NAMES,
   PORT_MAX,
@@ -27,8 +27,8 @@ export function createInvestmentSystem(deps: InvestmentDependencies) {
   const ui: InvestmentUiState = deps.ui;
   const { getState } = deps;
   const S = new Proxy({} as GameState, {
-    get: (_target, key) => getState()?.[key],
-    set: (_target, key, value) => { getState()[key] = value; return true; },
+    get: (_target, key) => Reflect.get(getState(), key),
+    set: (_target, key, value) => Reflect.set(getState(), key, value),
   });
   const {
     C, G, CAPS, PORTS, PORTS_SET, SILK, MAJOR_HUBS, SHIP_TYPES,
@@ -39,11 +39,11 @@ export function createInvestmentSystem(deps: InvestmentDependencies) {
   } = deps;
 
 const IQTA_NAMES=["","Nahiye İktası","Sancak İktası","Has İktası"];
-function iqtaCost(ci,lv){
+function iqtaCost(ci: number, lv: number){
   const hub=CAPS.has(C[ci].n)?150000:(PORTS.includes(ci)||SILK.includes(C[ci].n))?125000:100000;
   return lv===0?hub:lv===1?Math.round(hub*1.8):Math.round(hub*3.0);
 }
-function iqtaDaily(ci,lv){
+function iqtaDaily(ci: number, lv: number){
   if(!lv)return 0;
   const b=(CAPS.has(C[ci].n)||PORTS.includes(ci)||SILK.includes(C[ci].n))?1:0;
   return lv===1?(1500+b*350):lv===2?(3400+b*750):(6500+b*1500);
@@ -60,7 +60,7 @@ function iqtaTotalValue(){
   });
   return Math.round(sum);
 }
-function buyIqta(ci){
+function buyIqta(ci: number){
   S.iqta=S.iqta||{};
   const lv=S.iqta[ci]||0;
   if(lv>=3){setLog(C[ci].n+" iktası zaten en yüksek seviyede.","info");render();return}
@@ -97,7 +97,7 @@ function iqtaHtml(){
 
 // ---- Liman İmtiyazları, Tersane ve Deniz Filosu ----
 let shipA=PORTS[0],shipB=PORTS[3],shipRen=-1;
-function isPortHub(ci){return CAPS.has(C[ci].n)||SILK.includes(C[ci].n)||MAJOR_HUBS.has(C[ci].n)}
+function isPortHub(ci: number){return CAPS.has(C[ci].n)||SILK.includes(C[ci].n)||MAJOR_HUBS.has(C[ci].n)}
 function portDayIncome(){
   let sum=0;
   Object.entries((S&&S.ports)||{}).forEach(([ci,lv])=>{if(PORTS_SET.has(+ci)&&lv>0)sum+=portConcessionDaily(isPortHub(+ci),lv)});
@@ -116,7 +116,7 @@ function fleetTotalValue(){
 function fleetDayUpkeep(){
   return (S&&Array.isArray(S.fleet)?S.fleet:[]).reduce((a,s)=>a+(s.paused?Math.round(((SHIP_TYPES[s.y]||SHIP_TYPES[0]).upkeep)*0.3):((SHIP_TYPES[s.y]||SHIP_TYPES[0]).upkeep)),0);
 }
-function buyPortConcession(ci){
+function buyPortConcession(ci: number){
   if(!PORTS_SET.has(ci)){setLog("Yalnızca liman şehirlerinde iskele ve tersane imtiyazı alınabilir.","warn");render();return}
   S.ports=S.ports||{};
   const lv=S.ports[ci]||0;
@@ -157,12 +157,12 @@ function portsHtml(){
 }
 
 // ---- Şehir Ambarı (Depo) ve Ticari Mülkler ----
-function getWh(ci){return (S&&S.wh&&S.wh[ci])||null}
-function whUsed(ci){
+function getWh(ci: number){return (S&&S.wh&&S.wh[ci])||null}
+function whUsed(ci: number){
   const w=getWh(ci);if(!w||!w.inv)return 0;
   return Object.values(w.inv).reduce((a,n)=>a+(+n||0),0);
 }
-function whFree(ci){
+function whFree(ci: number){
   const w=getWh(ci);if(!w||!w.lv)return 0;
   return Math.max(0,warehouseCap(w.lv)-whUsed(ci));
 }
@@ -182,7 +182,7 @@ function whTotalValue(){
   });
   return Math.round(sum);
 }
-function buyWarehouse(ci){
+function buyWarehouse(ci: number){
   S.wh=S.wh||{};
   const w=S.wh[ci]||{lv:0,inv:{},avg:{}};
   if(w.lv>=3){setLog(C[ci].n+" ambarı zaten Büyük Antrepo seviyesinde.","info");render();return}
@@ -194,7 +194,7 @@ function buyWarehouse(ci){
   setLog("📦 "+C[ci].n+" şehrinde "+WAREHOUSE_NAMES[w.lv]+" açıldı ("+warehouseCap(w.lv)+" yük).","good");
   save();render();
 }
-function whDeposit(gi,qty){
+function whDeposit(gi: number, qty: number){
   if(S.trip)return;
   const w=getWh(S.at);if(!w||!w.lv){setLog("Bu şehirde ambarın yok.","warn");render();return}
   const avail=S.inv[gi]||0,free=whFree(S.at);
@@ -208,7 +208,7 @@ function whDeposit(gi,qty){
   beep(480,.08);setLog("📦 "+n+" "+G[gi][0]+" "+C[S.at].n+" ambarına konuldu.","good");
   save();render();
 }
-function whWithdraw(gi,qty){
+function whWithdraw(gi: number, qty: number){
   if(S.trip)return;
   const w=getWh(S.at);if(!w||!w.lv||!w.inv||!(w.inv[gi]>0)){setLog("Ambarda bu maldan yok.","warn");render();return}
   const freeCar=Math.max(0,effectiveCap()-L());
@@ -259,7 +259,7 @@ function whHtml(){
   return h;
 }
 
-function propRentInfo(pr){
+function propRentInfo(pr: PropertyState){
   const evs=worldEvFor(pr.c);
   const hasGood=evs.some(e=>e.kind==="revival"||e.kind==="privilege")||isFair(pr.c);
   const hasBad=evs.some(e=>e.kind==="siege"||e.kind==="blockade"||e.kind==="insecurity");
@@ -280,7 +280,7 @@ function propsDayIncome(){
 function propsTotalValue(){
   return (S&&Array.isArray(S.props)?S.props:[]).reduce((a,p)=>a+Math.round((PROPERTY_TYPES[p.k]||PROPERTY_TYPES[0]).price*0.65),0);
 }
-function buyProperty(k){
+function buyProperty(k: number){
   S.props=S.props||[];
   if(S.props.length>=PROP_MAX){setLog("En fazla "+PROP_MAX+" ticari mülkün olabilir.","warn");render();return}
   const T=PROPERTY_TYPES[k];if(!T)return;
@@ -291,7 +291,7 @@ function buyProperty(k){
   setLog(T.emoji+" "+C[S.at].n+" şehrinde "+T.name+" satın alındı!","good");
   save();render();
 }
-function sellProperty(i){
+function sellProperty(i: number){
   const p=(S.props||[])[i];if(!p)return;
   const T=PROPERTY_TYPES[p.k]||PROPERTY_TYPES[0];
   const ref=Math.round(T.price*0.6);

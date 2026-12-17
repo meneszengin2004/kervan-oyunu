@@ -5,6 +5,9 @@ export interface City {
   n: string;
   st: string;
   m: number[];
+  p?: readonly number[];
+  lb?: readonly (string | number)[];
+  cap?: number;
 }
 
 export interface StateInfo { n: string; sn: string; r?: string; c?: string }
@@ -16,7 +19,7 @@ export interface WorldEconomyEvent {
   city?: number; state?: string; taxMod: number; riskMod: number; capMod: number; portMod: number;
 }
 export interface MarketEvent { c: number; g: number; m: number; until: number }
-export interface PriceMemory { p: number; d?: number }
+export interface PriceMemory { p: number; d?: number; b?: number; t?: number; hist?: Array<{ d: number; p: number }> }
 export interface TripChronicleEntry {
   t: number;
   txt: string;
@@ -29,6 +32,7 @@ export interface TripState {
   riskPct?: number; chronicle?: TripChronicleEntry[];
 }
 export interface FleetShip {
+  id?: number;
   y: number; a: number; b: number; at: number; to: number; start: number; end: number;
   path?: number[]; paused: number; mode?: string; cargo: [goodIndex: number, quantity: number];
   cost: number; earned: number; runs: number; strat?: number; hull?: number;
@@ -37,7 +41,7 @@ export interface FleetShip {
 export interface WarehouseState { lv: number; inv: Record<number, number>; avg: Record<number, number> }
 export interface PropertyState { c: number; k: number; earned: number }
 export interface TradeAgentState { c: number; auto: number; bought?: number; earned?: number; since?: number }
-export interface WorkshopState { c: number; k: number; s: number; w: number; in?: number; u?: number }
+export interface WorkshopState { c: number; k: number; s: number; w: number; in?: number; u?: number; at?: number; ia?: number; opexAcc?: number; opex?: number }
 export interface TenderState { id: number; city: number; good: number; qty: number; reward: number; rep: number; untilDay: number }
 export interface LoanState { a: number; t: "mud" | "faiz"; r: number; d0: number; due: number }
 export interface InformalLoanState { a: number; due: number; d0?: number }
@@ -45,14 +49,17 @@ export interface OutgoingLoanState { a: number; ret: number; due: number; to: st
 export interface QuestItemState { t: string; x: string; n: number; r: number; b: number; c: number }
 export interface QuestListState { k: string | number; l: QuestItemState[]; all: number }
 export interface FairState { c: number; until: number }
-export interface DealState { d: number; [key: string]: string | number | boolean | undefined }
-export interface EncounterState { type: number; sea: boolean }
+export interface DealState { c?: number; g?: number; qty?: number; price?: number; done?: number; d: number; [key: string]: string | number | boolean | undefined }
+export interface EncounterState { type: number; sea: boolean | number; at?: number }
 export interface CourierState { t: number; c: number; k?: number }
 export interface InvestmentUiState { iqtaSel: number; portSel: number; whSel: number }
 export interface CaravanState {
-  y: number; a: number; b: number; at: number; to: number; end: number; cargo: [number, number];
-  paused: number; earned: number; runs: number; strat?: number; name?: string; upCap?: number; upEsc?: number;
+  y: number; a: number; b: number; at: number; to: number; start?: number; end: number; path?: number[];
+  cargo: [number, number]; cost?: number; paused: number; earned: number; runs: number;
+  strat?: number; name?: string; upCap?: number; upEsc?: number;
 }
+export interface RivalEntityState { w: number; ws: number; cv: number; bankrupt: number; lastGain: number }
+export interface NpcUnitState { i: number; a: number; b: number; g: number; path?: number[]; start: number; end: number }
 export interface ShipType { id: string; name: string; emoji: string; price: number; upkeep: number; cap: number; riskMult: number; maxHull: number; speedMult: number; desc: string }
 export interface CaravanType { n: string; e: string; cap: number; sp: number; pr: number }
 export interface CityEconomyProfile { primaryGoods: number[]; prodCap: number; popDemandFactor: number }
@@ -82,13 +89,13 @@ export interface DayProgressionDependencies {
 }
 
 export interface MarketSimulationDependencies {
-  getState: () => GameState; C: City[]; G: Good[]; PORTS: number[]; PORTS_SET: Set<number>;
+  getState: () => GameState; C: City[]; G: Good[]; PORTS: number[]; PORTS_SET: ReadonlySet<number>;
   ADJ: Array<Array<{ to: number }>>; isAlcohol: (good: number) => boolean;
   isMuslimCity: (city: number) => boolean; ALCOHOL_SET: ReadonlySet<number>;
   cityProdCap: (city: number) => number; cityProfile: (city: number) => CityEconomyProfile;
   pr: (city: number, good: number) => number; sp: (city: number, good: number) => number;
   L: () => number; totalCap: () => number; day: () => number; rnd: (max: number) => number;
-  recAt: (city: number) => void; setLog: SetLog; warAt: (city: number) => boolean;
+  recAt: (city: number) => void; setLog: SetLog; warAt: (city: number) => unknown;
 }
 
 export type SfxKind = "coin" | "buy" | "depart" | "arrive" | "alert" | "warn" | "milestone" | "rest";
@@ -103,7 +110,7 @@ export interface TradeActionDependencies {
   pr: (city: number, good: number) => number; cityMaxStock: (city: number, good: number) => number;
   sp: (city: number, good: number) => number; tax: (city: number, good: number) => number;
   ssnIdx: () => number; ctXp: (city: number) => number; syncTaxYear: () => void;
-  smugRisk: (city: number) => number; findPath: (from: number, to: number, allowSea: boolean, mode: string) => RoutePlan;
+  smugRisk: (city: number) => number; findPath: (from: number, to: number, allowSea: boolean, mode?: string) => RoutePlan;
   getRouteMode: () => string; setFull: (value: boolean) => void; fpClear: () => void;
   edgeSecs: (from: number, to: number, overland: boolean) => number; totalCap: () => number;
   setSel: (city: number | null) => void; setSelRoad: (road: [number, number] | null) => void;
@@ -153,7 +160,7 @@ export interface GameState {
   worldEv?: WorldEconomyEvent[];
   seen?: Record<string, PriceMemory | 1 | undefined>;
   vol: Record<number, number>;
-  ks?: number[];
+  ks: number[];
   vk: CourierState[];
   cv: CaravanState[];
   loan?: LoanState | null;
@@ -164,7 +171,7 @@ export interface GameState {
   dq?: QuestListState;
   wq?: QuestListState;
   od?: { d: number; l: Array<{ g: number; n: number; r: number; done: number }> };
-  wk?: { d: number; c: number; g: number; n: number; r: number; done: number };
+  wk?: { d: number; c: number; g: number; n: number; r: number; done: number } | null;
   dip: Record<string, number>;
   stTaxYr: Record<string, number>;
   stTaxTot?: Record<string, number>;
@@ -177,8 +184,8 @@ export interface GameState {
   gqClaimed?: string[];
   vs?: Record<string, number>;
   enc?: EncounterState | null;
-  ency?: string[];
-  ach?: string[];
+  ency: string[];
+  ach: string[];
   log?: string;
   playerName?: string;
   theme?: string;
@@ -201,7 +208,7 @@ export interface GameState {
   econDay?: number;
   noLoan: number;
   loanPaid?: number;
-  gd?: number;
+  gd: number;
   ins?: number;
   smug?: number;
   smugNet?: number;
@@ -214,12 +221,38 @@ export interface GameState {
   hap?: number;
   wx?: { m: number; until: number };
   mg?: number;
-  sk?: number[];
-  npc?: unknown[];
+  sk: number[];
+  npc?: NpcUnitState[];
   haggleAt?: number;
   haggleDay?: number;
   haggleWin?: number;
   day1Done?: number;
+  v?: number;
+  schemaVersion?: number;
+  gz?: number;
+  cap?: number;
+  t0: number;
+  ld: number;
+  mt?: number;
+  y0?: number;
+  tut?: number;
+  sv?: number;
+  mv?: number;
+  fm?: number;
+  tr: number[];
+  lodgeKey?: string;
+  sofra?: { c: number; until: number } | null;
+  rm?: { c: number; g: number; up: boolean; d: number } | null;
+  lg?: string;
+  stk?: number;
+  riv?: RivalEntityState[];
+  rkY?: number;
+  chief?: number;
+  chainN?: number;
+  hist: string[];
+  taxYrKey?: number;
+  stTaxPrev?: Record<string, number>;
+  goal?: number;
 }
 
 export type SetLog = (message: string, tone?: string) => void;
@@ -232,7 +265,7 @@ export interface CaravanViewDependencies {
   ren: number; escapeHtml: (value: unknown) => string; C: City[]; G: Good[];
   render: RenderAction; opts: (city: number) => string; hA: number; hB: number;
 }
-export interface GuildQuest { id: string; goal: number; t: string; d: string; rGold: number; rRep: number; perk: string }
+export interface GuildQuest { id: string; goal: number; stat?: string; t: string; d: string; rGold: number; rRep: number; perk: string }
 export interface GuildViewDependencies {
   S: GameState; qHtml: () => string; GUILD_Q: GuildQuest[]; hasPerk: (id: string) => boolean;
   gqVal: (quest: GuildQuest) => number; C: City[]; G: Good[]; day: () => number;
