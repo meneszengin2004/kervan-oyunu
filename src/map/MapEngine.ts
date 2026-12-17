@@ -1,3 +1,4 @@
+import { logError, logWarn } from '../game/logger.ts';
 import { BitmapCache, PathCache, PatternCache, TextWidthCache } from './cache.ts';
 import {
   computeLabelLayout,
@@ -183,9 +184,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
   function warnMapFallback(scope: string, msg: string): void {
     if (!E.warnedFallbacks.has(scope)) {
       E.warnedFallbacks.add(scope);
-      if (typeof console !== 'undefined' && console.warn) {
-        console.warn(`[MapEngine:${scope}] ${msg}`);
-      }
+      logWarn(`[MapEngine:${scope}] ${msg}`);
     }
   }
 
@@ -194,9 +193,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     const key = `${scope}:${msg}`;
     if (!E.loggedErrs.has(key)) {
       E.loggedErrs.add(key);
-      if (typeof console !== 'undefined' && console.error) {
-        console.error(`[MapEngine:${scope}]`, err);
-      }
+      logError(`[MapEngine:${scope}]`, err);
       E.lastErr = `${scope}: ${msg}`;
       E.errUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 9000;
     }
@@ -853,9 +850,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       }
       if (typeof deps.hudTick === 'function') deps.hudTick(ts);
     } catch (err) {
-      if (typeof console !== 'undefined' && console.error) {
-        console.error('[MapEngine] render loop error:', err);
-      }
+      logError('[MapEngine] render loop error:', err);
     }
     const moving = ctrl.isMoving();
     const S = deps.getState();

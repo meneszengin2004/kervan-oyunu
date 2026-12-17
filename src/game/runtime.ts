@@ -47,6 +47,7 @@ import {
   XYp,
 } from "../map/projection.ts";
 import { escapeHtml } from "./html.ts";
+import { logError } from "./logger.ts";
 import { isSaveEnvelope, migrateSaveSchema, sanitizeSeenPrices, SAVE_SCHEMA_VERSION } from "./saveValidation.ts";
 import { createSaveScheduler } from "./saveScheduler.ts";
 import { analyzeGoodRoute } from "./tradeAnalysis.ts";
@@ -1492,7 +1493,7 @@ function load(){
         return s;
       }
     }
-  }catch(e){console.error(e)}
+  }catch(e){logError(e)}
   keepBroken();
   return def();
 }
@@ -2538,7 +2539,7 @@ function claimDay1Milestone(){
 /* ---------- Hata günlüğü (artık sessizce yutulmaz) ---------- */
 function reportError(e,where){
   try{
-    console.error("[kervan:"+where+"]",e);
+    logError("[kervan:"+where+"]",e);
     const log=JSON.parse(localStorage.getItem("kervan_errlog")||"[]");
     log.push({t:Date.now(),w:where,m:String(e&&e.message||e),s:String(e&&e.stack||"").split("\n").slice(0,4).join(" | ")});
     while(log.length>25)log.shift();
