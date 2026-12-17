@@ -451,17 +451,19 @@ function markerBody(
 
   const rimStroke = mode === 2 ? '#8a3b2b' : cap ? (isRoot ? gold : ink) : ink;
 
-  if (isPort && rr >= 3.4) {
+  const strokeScale = rr < 3.4 ? 0.78 : rr < 4.8 ? 0.9 : 1.0;
+
+  if (isPort && rr >= 3.6) {
     ctx.save();
     ctx.strokeStyle = dk ? '#62bac4' : '#1b7a85';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = rr < 4.4 ? 1.05 : 1.3;
     ctx.beginPath();
-    ctx.arc(X, Y, rr + 2.1, Math.PI * 0.18, Math.PI * 0.82);
+    ctx.arc(X, Y, rr + (rr < 4.4 ? 1.6 : 2.0), Math.PI * 0.18, Math.PI * 0.82);
     ctx.stroke();
     ctx.restore();
   }
 
-  ctx.lineWidth = cap ? 1.85 : hub ? 1.65 : 1.3;
+  ctx.lineWidth = (cap ? 1.55 : hub ? 1.35 : 1.05) * strokeScale;
   ctx.fillStyle = fill;
   ctx.strokeStyle = rimStroke;
 
@@ -474,25 +476,25 @@ function markerBody(
       ctx,
       X,
       Y,
-      rr * 0.68,
+      rr * 0.66,
       mode === 1 ? '#3a2a18' : isRoot ? '#b8861c' : muteColor(stc, dk),
     );
     ctx.fillStyle = isRoot ? '#fbf2d4' : mode === 1 ? '#e2b546' : paper;
     ctx.beginPath();
-    ctx.arc(X, Y, Math.max(1.2, rr * 0.25), 0, TAU);
+    ctx.arc(X, Y, Math.max(1.15, rr * 0.24), 0, TAU);
     ctx.fill();
   } else if (hub) {
-    polygonPath(ctx, X, Y, rr + 0.3, 8, Math.PI / 8);
+    polygonPath(ctx, X, Y, rr + 0.2, 8, Math.PI / 8);
     ctx.fill();
     ctx.stroke();
     ctx.strokeStyle = gold;
-    ctx.lineWidth = 0.85;
+    ctx.lineWidth = rr < 4.5 ? 0.68 : 0.82;
     ctx.beginPath();
-    ctx.arc(X, Y, Math.max(1.5, rr * 0.62), 0, TAU);
+    ctx.arc(X, Y, Math.max(1.4, rr * 0.6), 0, TAU);
     ctx.stroke();
     ctx.fillStyle = muteColor(stc, dk);
     ctx.beginPath();
-    ctx.arc(X, Y, Math.max(1.3, rr * 0.38), 0, TAU);
+    ctx.arc(X, Y, Math.max(1.2, rr * 0.36), 0, TAU);
     ctx.fill();
   } else {
     ctx.beginPath();
@@ -501,26 +503,27 @@ function markerBody(
     ctx.stroke();
     ctx.fillStyle = muteColor(stc, dk);
     ctx.beginPath();
-    ctx.arc(X, Y, Math.max(1.1, rr * 0.42), 0, TAU);
+    ctx.arc(X, Y, Math.max(1.0, rr * 0.4), 0, TAU);
     ctx.fill();
   }
 
-  if (hanLv > 0 && rr >= 3.2) {
+  if (hanLv > 0 && rr >= 3.6) {
     ctx.save();
     const spread = 0.42;
     const startA = -Math.PI / 2 - ((hanLv - 1) * spread) / 2;
+    const dHalf = rr < 4.5 ? 1.4 : 1.7;
     for (let h = 0; h < hanLv; h++) {
       const a = startA + h * spread;
-      const hx = X + Math.cos(a) * (rr + 2.5);
-      const hy = Y + Math.sin(a) * (rr + 2.5);
+      const hx = X + Math.cos(a) * (rr + 2.1);
+      const hy = Y + Math.sin(a) * (rr + 2.1);
       ctx.fillStyle = '#e5b84b';
       ctx.strokeStyle = dk ? '#1d1810' : '#4a3216';
-      ctx.lineWidth = 0.7;
+      ctx.lineWidth = 0.65;
       ctx.beginPath();
-      ctx.moveTo(hx, hy - 1.8);
-      ctx.lineTo(hx + 1.8, hy);
-      ctx.lineTo(hx, hy + 1.8);
-      ctx.lineTo(hx - 1.8, hy);
+      ctx.moveTo(hx, hy - dHalf);
+      ctx.lineTo(hx + dHalf, hy);
+      ctx.lineTo(hx, hy + dHalf);
+      ctx.lineTo(hx - dHalf, hy);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -843,13 +846,18 @@ export function drawCitiesAndLabels(
     const c = C[i];
     const stc = (STATES[c.st] || { c: '#777' }).c;
     const rr = m.r;
+    const compactRing = rr < 4.2;
+    const ringOff = compactRing ? 2.7 : 4.2;
+    const ringLw = compactRing ? 1.0 : 1.3;
+    const isMajorOrFocus = E.pri[i] <= 1 || i === E.a || i === E.dest || i === sel;
+    const showMinorRings = isMajorOrFocus || (s >= 0.30 && rr >= 2.75);
     const pl = E.pill[i];
     if (pl && mg === MG.RADAR && pl.c === C_GOOD) {
-      ctx.fillStyle = 'rgba(74,122,92,.22)';
+      ctx.fillStyle = 'rgba(74,122,92,.20)';
       ctx.strokeStyle = '#4a7a5c';
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = ringLw;
       ctx.beginPath();
-      ctx.arc(m.sx, m.sy, rr + 5.5, 0, TAU);
+      ctx.arc(m.sx, m.sy, rr + ringOff + 0.6, 0, TAU);
       ctx.fill();
       ctx.stroke();
     }
@@ -857,28 +865,28 @@ export function drawCitiesAndLabels(
     if (mg === MG.DANGER && isWarCity) {
       ctx.fillStyle = 'rgba(168,64,42,.20)';
       ctx.strokeStyle = '#a8402a';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = ringLw + 0.1;
       ctx.setLineDash([4, 2]);
       ctx.beginPath();
-      ctx.arc(m.sx, m.sy, rr + 5.5, 0, TAU);
+      ctx.arc(m.sx, m.sy, rr + ringOff + 0.6, 0, TAU);
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
-    } else if (!geoMode && mg !== MG.DANGER && isWarCity) {
-      ctx.strokeStyle = 'rgba(168,64,42,.74)';
-      ctx.lineWidth = 1.35;
+    } else if (!geoMode && mg !== MG.DANGER && isWarCity && showMinorRings) {
+      ctx.strokeStyle = 'rgba(168,64,42,.72)';
+      ctx.lineWidth = compactRing ? 0.95 : 1.25;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.arc(m.sx, m.sy, rr + 4.4 + pulse * 1.4, 0, TAU);
+      ctx.arc(m.sx, m.sy, rr + ringOff + pulse * (compactRing ? 0.9 : 1.3), 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
     }
     if (mg === MG.INVENTORY && pl) {
       ctx.fillStyle = 'rgba(212,162,44,.22)';
       ctx.strokeStyle = '#d4a22c';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = compactRing ? 1.15 : 1.45;
       ctx.beginPath();
-      ctx.arc(m.sx, m.sy, rr + 5.5, 0, TAU);
+      ctx.arc(m.sx, m.sy, rr + ringOff + 0.6, 0, TAU);
       ctx.fill();
       ctx.stroke();
     }
@@ -886,18 +894,18 @@ export function drawCitiesAndLabels(
       const L = deps.lv(i);
       const vol = (S.vol && S.vol[i]) || 0;
       if (L > 0 || vol >= 15) {
-        const haloR = rr + 4 + L * 2.5 + Math.min(7, vol / 45);
-        const grad = ctx.createRadialGradient(m.sx, m.sy, rr * 0.4, m.sx, m.sy, haloR + 5);
+        const haloR = rr + (compactRing ? 2.8 : 4) + L * (compactRing ? 1.8 : 2.5) + Math.min(6, vol / 45);
+        const grad = ctx.createRadialGradient(m.sx, m.sy, rr * 0.4, m.sx, m.sy, haloR + 4);
         const haloRgb = L >= 3 ? '74,142,102' : '202,148,40';
         grad.addColorStop(0, `rgba(${haloRgb},${(0.24 + L * 0.06).toFixed(2)})`);
         grad.addColorStop(1, `rgba(${haloRgb},0)`);
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(m.sx, m.sy, haloR + 5, 0, TAU);
+        ctx.arc(m.sx, m.sy, haloR + 4, 0, TAU);
         ctx.fill();
 
         ctx.strokeStyle = L >= 3 ? '#4a8e66' : '#c89228';
-        ctx.lineWidth = L >= 2 ? 1.5 : 1.1;
+        ctx.lineWidth = L >= 2 ? 1.3 : 1.0;
         ctx.beginPath();
         ctx.arc(m.sx, m.sy, haloR, 0, TAU);
         ctx.stroke();
@@ -906,52 +914,52 @@ export function drawCitiesAndLabels(
     if (!geoMode) {
       if (deps.isFair(i)) {
         ctx.strokeStyle = `rgba(229,184,75,${(0.45 + pulse * 0.45).toFixed(2)})`;
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = compactRing ? 1.25 : 1.65;
         ctx.beginPath();
-        ctx.arc(m.sx, m.sy, rr + 5 + pulse * 4.5, 0, TAU);
+        ctx.arc(m.sx, m.sy, rr + ringOff + 0.6 + pulse * (compactRing ? 2.6 : 4.0), 0, TAU);
         ctx.stroke();
       }
       const cev = evByCity.get(i);
-      if (cev) {
+      if (cev && showMinorRings) {
         const isShort = cev.m > 1;
         ctx.strokeStyle = isShort
           ? `rgba(212,112,38,${(0.42 + pulse * 0.4).toFixed(2)})`
           : `rgba(54,146,112,${(0.42 + pulse * 0.4).toFixed(2)})`;
-        ctx.lineWidth = 1.45;
+        ctx.lineWidth = compactRing ? 1.0 : 1.35;
         ctx.beginPath();
-        ctx.arc(m.sx, m.sy, rr + 3.6 + pulse * 3.2, 0, TAU);
+        ctx.arc(m.sx, m.sy, rr + (compactRing ? 2.2 : 3.4) + pulse * (compactRing ? 2.0 : 3.0), 0, TAU);
         ctx.stroke();
       }
       const we = worldEvByCity.get(i);
       if (we) {
         const goodEv = we.kind === 'revival' || we.kind === 'privilege';
         ctx.strokeStyle = goodEv ? '#3e9c74' : '#b83c2a';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = compactRing ? 1.1 : 1.4;
         ctx.setLineDash([5, 3]);
         ctx.beginPath();
-        ctx.arc(m.sx, m.sy, rr + 6.2, 0, TAU);
+        ctx.arc(m.sx, m.sy, rr + ringOff + 1.1, 0, TAU);
         ctx.stroke();
         ctx.setLineDash([]);
       }
     }
     markerBody(ctx, E, deps, i, m.sx, m.sy, rr, stc, 0, portsSet);
-    if (!geoMode && rr >= 3.2) {
+    if (!geoMode && rr >= 3.7) {
       const cev = evByCity.get(i);
       if (cev) {
         const bx = m.sx + rr * 0.85;
         const by = m.sy - rr * 0.85;
         ctx.fillStyle = cev.m > 1 ? '#d47026' : '#2e8b6a';
         ctx.strokeStyle = '#fbf2d4';
-        ctx.lineWidth = 0.8;
+        ctx.lineWidth = 0.75;
         ctx.beginPath();
         if (cev.m > 1) {
-          ctx.moveTo(bx, by - 2.8);
-          ctx.lineTo(bx + 2.5, by + 1.8);
-          ctx.lineTo(bx - 2.5, by + 1.8);
+          ctx.moveTo(bx, by - 2.6);
+          ctx.lineTo(bx + 2.3, by + 1.7);
+          ctx.lineTo(bx - 2.3, by + 1.7);
         } else {
-          ctx.moveTo(bx, by + 2.8);
-          ctx.lineTo(bx + 2.5, by - 1.8);
-          ctx.lineTo(bx - 2.5, by - 1.8);
+          ctx.moveTo(bx, by + 2.6);
+          ctx.lineTo(bx + 2.3, by - 1.7);
+          ctx.lineTo(bx - 2.3, by - 1.7);
         }
         ctx.closePath();
         ctx.fill();
@@ -961,14 +969,14 @@ export function drawCitiesAndLabels(
   }
 
   if (E.nbrs && E.nbrs.size) {
-    ctx.strokeStyle = 'rgba(150,104,30,.75)';
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = 'rgba(150,104,30,.72)';
     for (const i of E.nbrs) {
       if (i === E.dest) continue;
       const m = screenM[i];
       if (!m || m.sx < -30 || m.sx > W + 30 || m.sy < -30 || m.sy > H + 30) continue;
+      ctx.lineWidth = m.r < 4.2 ? 0.95 : 1.25;
       ctx.beginPath();
-      ctx.arc(m.sx, m.sy, m.r + 3.8, 0, TAU);
+      ctx.arc(m.sx, m.sy, m.r + (m.r < 4.2 ? 2.5 : 3.5), 0, TAU);
       ctx.stroke();
     }
   }
@@ -983,24 +991,24 @@ export function drawCitiesAndLabels(
     const onWay = E.pathSet.has(i);
     if (cur_) {
       ctx.strokeStyle = 'rgba(196,140,28,' + (0.85 - pulse * 0.5) + ')';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = rr < 4.2 ? 1.5 : 1.85;
       ctx.beginPath();
-      ctx.arc(m.sx, m.sy, rr + 4 + pulse * 6, 0, TAU);
+      ctx.arc(m.sx, m.sy, rr + (rr < 4.2 ? 3.2 : 4) + pulse * 5, 0, TAU);
       ctx.stroke();
       ctx.setLineDash([5, 4]);
       ctx.strokeStyle = '#b8861c';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = rr < 4.2 ? 1.15 : 1.35;
       ctx.beginPath();
-      ctx.arc(m.sx, m.sy, rr + 5, 0, TAU);
+      ctx.arc(m.sx, m.sy, rr + (rr < 4.2 ? 3.6 : 4.6), 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
     }
     if (isDest || (i === sel && !T)) {
       ctx.setLineDash([6, 3]);
       ctx.strokeStyle = '#8a3b2b';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = rr < 4.2 ? 1.4 : 1.65;
       ctx.beginPath();
-      ctx.arc(m.sx, m.sy, rr + 6, 0, TAU);
+      ctx.arc(m.sx, m.sy, rr + (rr < 4.2 ? 4.2 : 5.4), 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -1011,7 +1019,7 @@ export function drawCitiesAndLabels(
       i,
       m.sx,
       m.sy,
-      rr + 0.4,
+      rr + 0.3,
       stc,
       cur_ ? 1 : isDest || (i === sel && !T) ? 2 : onWay ? 3 : 0,
       portsSet,

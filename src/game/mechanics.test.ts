@@ -22,6 +22,7 @@ import {
   isCaravanseraiCorridorEdge,
   countCorridorEdges,
   computeGameDate,
+  isInvestmentUnlocked,
   rankQuickDispatchTargets,
 } from './mechanics.ts';
 
@@ -469,3 +470,16 @@ test('rankQuickDispatchTargets prioritizes reachable profitable cities and respe
   assert.ok(city3);
   assert.ok(city3.estProfit < 0);
 });
+
+test('isInvestmentUnlocked enforces level milestones while preserving existing saves with owned assets', () => {
+  assert.equal(isInvestmentUnlocked(1, 1, 0), true);
+  assert.equal(isInvestmentUnlocked(3, 1, 0), false);
+  assert.equal(isInvestmentUnlocked(3, 2, 0), false);
+  assert.equal(isInvestmentUnlocked(3, 3, 0), true);
+  assert.equal(isInvestmentUnlocked(5, 4, 0), false);
+  assert.equal(isInvestmentUnlocked(5, 5, 0), true);
+  // Existing saves that already own items remain accessible even at lower levels
+  assert.equal(isInvestmentUnlocked(5, 1, 1), true);
+  assert.equal(isInvestmentUnlocked(3, 2, 2), true);
+});
+

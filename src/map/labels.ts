@@ -51,9 +51,15 @@ export function markerRadiusForScale(
   s: number,
   isHub = false,
 ): number {
-  const base = isRoot ? 9.2 : isCap ? 7.5 : isHub ? 6.1 : 4.8;
-  const mult = clamp(0.46 + s * 1.35, 0.46, 1.04);
-  return Math.max(2.3, base * mult);
+  const base = isRoot ? 8.8 : isCap ? 7.0 : isHub ? 5.5 : 4.1;
+  const mult =
+    isRoot || isCap
+      ? clamp(0.46 + s * 1.25, 0.46, 1.02)
+      : isHub
+        ? clamp(0.42 + s * 1.18, 0.42, 0.98)
+        : clamp(0.38 + s * 1.05, 0.38, 0.95);
+  const minR = isRoot ? 3.8 : isCap ? 3.1 : isHub ? 2.5 : 2.0;
+  return Math.max(minR, base * mult);
 }
 
 /**
@@ -218,8 +224,8 @@ export function computeLabelLayout(
     const allowed =
       sp.isMajor ||
       sp.isSelected ||
-      s >= 0.36 ||
-      sp.minWorldDist * s >= 44;
+      s >= 0.44 ||
+      sp.minWorldDist * s >= 40;
 
     let chosen: { dx: number; dy: number; b: Box } | null = null;
     if (allowed) {

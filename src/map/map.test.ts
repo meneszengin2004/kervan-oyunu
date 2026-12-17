@@ -118,6 +118,14 @@ test('smoothLandPolyD preserves outer rectangle corners so Kaşgar, Delhi, Azak 
   const terrStates = new Set(TERR.map((t) => t.st));
   assert.ok(terrStates.has('hospitaller'), 'hospitaller should have a TERR polygon');
   assert.ok(terrStates.has('eastern_xia'), 'eastern_xia should have a TERR polygon');
+  assert.ok(terrStates.has('cyprus'), 'cyprus should have a TERR polygon');
+  const cyprusTerr = TERR.find((t) => t.st === 'cyprus' && t.isl);
+  assert.ok(cyprusTerr, 'cyprus should have an isl:1 entry in TERR');
+  const nikosia = C.find((c) => c.n === 'Nikosia');
+  assert.ok(nikosia, 'Nikosia city must remain defined');
+  const cyprusPoly = sampleSvgPath(smoothPolyD(cyprusTerr.pts as LonLat[]));
+  const [nkx, nky] = XYp(nikosia.p[0], nikosia.p[1]);
+  assert.ok(pointInPoly(nkx, nky, cyprusPoly), 'Nikosia should lie inside Cyprus TERR polygon');
   for (const st of terrStates) {
     assert.ok(Object.prototype.hasOwnProperty.call(STATES, st), `TERR state ${st} must exist in STATES`);
   }

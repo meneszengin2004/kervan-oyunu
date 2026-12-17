@@ -24,7 +24,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
   const mapUI={
   shellHtml(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
-      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      mapGood,mapFull,showMinimap,mapLegend,mapToolsOpen,mapPillsOpen,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
       activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
@@ -38,16 +38,19 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
     <div class="mx-vig" aria-hidden="true"></div>
     <div class="mx-top">
       <div class="mx-modes" id="mxModes">${modes}${goodSel}</div>
-      <div class="mx-pills" id="mxPills"></div>
+      <div class="mx-pills${mapPillsOpen?" open":""}" id="mxPills"></div>
     </div>
-    <div class="mx-ctrl" id="mxCtrl">
-      <button onclick="toggleFull()" id="mxFull" aria-label="Tam ekran">${ic(mapFull?"fullx":"full")}</button>
+    <div class="mx-ctrl${mapToolsOpen?" tools-open":""}" id="mxCtrl">
       <button onclick="toggleMapSearch()" aria-label="Şehir ara" id="mxSearchBtn">${ic("search")}</button>
       <button onclick="zoomMap(.6)" aria-label="Yakınlaştır">${ic("plus")}</button>
       <button onclick="zoomMap(-.6)" aria-label="Uzaklaştır">${ic("minus")}</button>
       <button onclick="focusCity()" aria-label="Konumuma odakla">${ic("locate")}</button>
-      <button onclick="toggleMinimap()" id="mxMiniBtn" aria-label="Mini harita" class="${showMinimap?"on":""}">${ic("map2")}</button>
-      <button onclick="toggleLegend()" id="mxLegBtn" aria-label="Lejant" class="${mapLegend?"on":""}">${ic("info")}</button>
+      <button onclick="toggleMapTools()" id="mxMoreBtn" class="mx-more-btn${mapToolsOpen?" on":""}" aria-label="Diğer harita araçları" aria-expanded="${mapToolsOpen?"true":"false"}">${ic("more")}</button>
+      <div class="mx-ctrl-extra" id="mxCtrlExtra">
+        <button onclick="toggleFull()" id="mxFull" aria-label="Tam ekran">${ic(mapFull?"fullx":"full")}</button>
+        <button onclick="toggleMinimap()" id="mxMiniBtn" aria-label="Mini harita" class="${showMinimap?"on":""}">${ic("map2")}</button>
+        <button onclick="toggleLegend()" id="mxLegBtn" aria-label="Lejant" class="${mapLegend?"on":""}">${ic("info")}</button>
+      </div>
     </div>
     <div class="mx-zoom" id="mapZoomLbl">${mapZoom.toFixed(1)}×</div>
     <div class="mx-search" id="mxSearch" hidden>
@@ -125,7 +128,7 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
 
   syncHud(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
-      mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+      mapGood,mapFull,showMinimap,mapLegend,mapToolsOpen,mapPillsOpen,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
       activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
@@ -135,6 +138,8 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
     document.querySelectorAll<HTMLElement>("#mxModes .mx-chip[data-mv]").forEach(b=>b.classList.toggle("on",+(b.dataset.mv??"-1")===mapGood));
     const gs=$$("mxGood") as HTMLSelectElement | null;if(gs){gs.value=mapGood>=0?String(mapGood):"-1";gs.parentElement?.classList.toggle("on",mapGood>=0)}
     const sh=$$("mapShell");if(sh)sh.classList.toggle("fs",!!mapFull);
+    const ct=$$("mxCtrl");if(ct)ct.classList.toggle("tools-open",!!mapToolsOpen);
+    const mrb=$$("mxMoreBtn");if(mrb){mrb.classList.toggle("on",!!mapToolsOpen);mrb.setAttribute("aria-expanded",mapToolsOpen?"true":"false")}
     const fb=$$("mxFull");if(fb){fb.innerHTML=ic(mapFull?"fullx":"full");fb.setAttribute("aria-label",mapFull?"Tam ekrandan çık":"Tam ekran")}
     const mb=$$("mxMiniBtn");if(mb)mb.classList.toggle("on",showMinimap);
     const mn=$$("mapmini");if(mn)mn.style.display=showMinimap?"":"none";
@@ -142,11 +147,26 @@ const prof=cityProfile(i),gn=k=>G[k]?G[k][1]+G[k][0]:"";
     const lg=$$("mxLegend");if(lg){lg.hidden=!mapLegend;if(mapLegend)lg.innerHTML=this.legendHtml()}
     // üst bilgi hapları
     const wars=activeWars();
+    const activeWorldEvs=(S.worldEv||[]).filter(e=>e.untilDay>=day()).slice(0,2);
+    const hasFair=!!(S.fair&&S.fair.until>=day());
     const pills=mapFull?[`<span class="mx-pill">${ssn().e} ${ssn().n} • ${yr()}</span>`]:[];
     if(wars.length)pills.push(`<span class="mx-pill war">${ic("swords")} ${wars.length} savaş</span>`);
-    if(S.fair&&S.fair.until>=day())pills.push(`<span class="mx-pill gold">✦ ${cityDisplayName(C[S.fair.c].n)} panayırı</span>`);
-    (S.worldEv||[]).filter(e=>e.untilDay>=day()).slice(0,2).forEach(e=>{const rem=Math.max(1,e.untilDay-day()+1);pills.push(`<span class="mx-pill${e.kind==="revival"||e.kind==="privilege"?" gold":" war"}" title="${String(e.desc||"").replace(/"/g,"&quot;")}">🌍 ${e.title} (${rem}g)</span>`);});
-    const pe=$$("mxPills");if(pe)pe.innerHTML=pills.join("");
+    if(hasFair)pills.push(`<span class="mx-pill gold">✦ ${cityDisplayName(C[S.fair.c].n)} panayırı</span>`);
+    activeWorldEvs.forEach(e=>{const rem=Math.max(1,e.untilDay-day()+1);pills.push(`<span class="mx-pill${e.kind==="revival"||e.kind==="privilege"?" gold":" war"}" title="${String(e.desc||"").replace(/"/g,"&quot;")}">🌍 ${e.title} (${rem}g)</span>`);});
+    const sumParts:string[]=[];
+    if(wars.length)sumParts.push(`${ic("swords")} ${wars.length}`);
+    if(hasFair)sumParts.push("✦ Panayır");
+    if(activeWorldEvs.length)sumParts.push(`🌍 ${activeWorldEvs.length} olay`);
+    if(!sumParts.length&&mapFull)sumParts.push(`${ssn().e} ${yr()}`);
+    const pe=$$("mxPills");
+    if(pe){
+      pe.classList.toggle("open",!!mapPillsOpen);
+      if(!pills.length){pe.innerHTML="";}
+      else{
+        const hasWarTone=wars.length>0||activeWorldEvs.some(e=>!(e.kind==="revival"||e.kind==="privilege"));
+        pe.innerHTML=`<button type="button" class="mx-pill mx-pills-sum${hasWarTone?" war":" gold"}${mapPillsOpen?" on":""}" id="mxPillsToggle" onclick="toggleMapPills()" aria-expanded="${mapPillsOpen?"true":"false"}">${sumParts.join(" · ")} <span class="mx-pills-chev">${mapPillsOpen?"▴":"▾"}</span></button><div class="mx-pills-list">${pills.join("")}</div>`;
+      }
+    }
   },
   legendHtml(){
     const { S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,

@@ -667,3 +667,7 @@ export function rankQuickDispatchTargets(params: {
   return pool.slice(0, maxTargets).map(({ score: _score, ...rest }) => rest);
 }
 
+export function isInvestmentUnlocked(requiredLevel: number, playerLevel: number, ownedCount = 0): boolean {
+  return ownedCount > 0 || playerLevel >= requiredLevel;
+}
+

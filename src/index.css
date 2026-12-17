@@ -687,10 +687,16 @@ body.map-fs #toasts{bottom:calc(env(safe-area-inset-bottom,0) + 120px)}
 .mx-chip.mx-sel{padding:0 0 0 10px;display:inline-flex;align-items:center;gap:4px}
 .mx-chip select{appearance:none;-webkit-appearance:none;background:transparent;border:0;color:inherit;min-height:32px;font:inherit;padding:0 12px 0 2px;max-width:132px}
 .mx-chip select option{color:#1c2a2d;background:#fffaf0}
-.mx-pills{display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 54px)}
+.mx-pills{display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 54px);align-items:flex-start}
+.mx-pills-list{display:contents}
+.mx-pills-sum{display:none;pointer-events:auto;min-height:26px;cursor:pointer;line-height:1.1}
+.mx-pills-sum.on{box-shadow:0 0 0 1.5px var(--chip-on-line)}
+.mx-pills-chev{opacity:.85;font-size:10px}
 .mx-pill{font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:7px;color:#fbf3dc;background:rgba(40,28,12,.78);border:1px solid rgba(225,205,160,.28);display:inline-flex;align-items:center;gap:5px}
 .mx-pill.war{background:rgba(158,37,30,.88)}.mx-pill.gold{background:#a87b22;color:#fbf3dc}
 .mx-ctrl{z-index:3;position:absolute;right:8px;top:92px;display:flex;flex-direction:column;gap:6px}
+.mx-ctrl-extra{display:contents}
+.mx-more-btn{display:none}
 .mx-ctrl button{width:40px;height:40px;min-height:40px;padding:0;border-radius:11px;color:var(--mc-ink);background:var(--mc-bg);border:1px solid var(--mc-line);box-shadow:var(--mc-sh)}
 .mx-ctrl button .ic{width:20px;height:20px}
 .mx-ctrl button.on{background:var(--chip-on-bg);color:var(--chip-on-ink);border-color:var(--chip-on-line)}
@@ -1117,6 +1123,24 @@ body[data-tab="t"]{max-width:none;box-shadow:none}
 }
 @media (max-width:520px){
   .mkt-haggle-btn span{display:none}
+  .mx-pills{max-width:calc(100% - 48px);gap:4px}
+  .mx-pills-sum{display:inline-flex;font-size:11px;padding:3px 8px}
+  .mx-pills:not(.open) .mx-pills-list{display:none}
+  .mx-pills.open .mx-pills-list{display:flex;flex-wrap:wrap;gap:4px;width:100%;pointer-events:auto}
+  .mx-pills.open .mx-pill:not(.mx-pills-sum){font-size:10.5px;padding:2px 7px}
+  .mx-ctrl{top:82px;right:8px;gap:5px}
+  .mx-ctrl button{width:36px;height:36px;min-height:36px;border-radius:10px}
+  .mx-ctrl button .ic{width:18px;height:18px}
+  .mx-more-btn{display:grid;place-items:center}
+  .mx-ctrl-extra{
+    display:none;position:absolute;right:42px;bottom:0;flex-direction:row;gap:5px;padding:4px;
+    border-radius:12px;background:var(--mc-bg);border:1px solid var(--mc-line);box-shadow:var(--mc-sh);
+  }
+  .mx-ctrl.tools-open .mx-ctrl-extra{display:flex}
+  .mx-stage.has-sheet .mx-ctrl{display:flex;flex-direction:column;top:82px;right:8px}
+  .mx-stage.has-sheet .mx-ctrl button{width:34px;height:34px;min-height:34px}
+  .mx-stage.has-sheet .mx-ctrl-extra{right:40px}
+  .mx-stage.has-sheet .mx-zoom{top:82px;right:50px}
 }
 @media (max-width:420px){
   #top .top-row{gap:6px;padding:6px 10px 4px}
@@ -1136,4 +1160,26 @@ body[data-tab="t"]{max-width:none;box-shadow:none}
   #setBtn,#pauseBtn{width:30px;min-height:30px}
   #setBtn .ic,#pauseBtn .ic{width:15px;height:15px}
 }
+
+/* ---------- Yatırım Grupları & Kademeli Kilitler ---------- */
+.inv-summary{
+  margin:8px 12px 4px;padding:9px 12px;border-radius:7px;
+  background:var(--card2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  font-size:13px;
+}
+.inv-summary small{display:block;color:var(--mut);font-size:11.5px;margin-top:2px}
+.inv-tier-hint{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--mut);flex-wrap:wrap}
+.tag.inv-lvl{margin-left:6px;font-size:10px;padding:2px 6px}
+.tag.inv-lvl.ok{background:var(--tqs);border-color:color-mix(in srgb,var(--tq) 42%,transparent);color:#5be0e7}
+:root[data-theme="light"] .tag.inv-lvl.ok{color:var(--tq)}
+.tag.inv-lvl.lock{background:var(--bg2);border-color:var(--line);color:var(--mut)}
+.inv-sec small{margin-left:auto;font-size:11px;font-weight:500;color:var(--mut);letter-spacing:0;text-transform:none}
+.inv-locked{
+  margin:6px 12px;padding:10px 13px;border-radius:7px;
+  background:var(--card2);border:1px dashed var(--line);opacity:.84;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.inv-locked b{font-size:14px;color:var(--ink)}
+.inv-locked small{display:block;color:var(--mut);font-size:12px;line-height:1.35;margin-top:2px}
 

@@ -76,6 +76,7 @@ import {
   computeSmartCargoPlan,
   evaluateCityArbitrage,
   FLEET_MAX,
+  isInvestmentUnlocked,
   PORT_CONCESSION_NAMES,
   PORT_MAX,
   portConcessionCost,
@@ -492,6 +493,8 @@ function up(k,i){
 // Fleet actions and panel rendering live in fleetSimulation.ts.
 function setCvSub(v){cvSub=v==="sea"?"sea":"land";render()}
 
+let invSub="all";
+function setInvSub(v){invSub=["all","trade","estate","finance","diplo"].includes(v)?v:"all";render()}
 const accOpen={};
 function accSet(k,o){accOpen[k]=o}
 function accW(k,t,html,meta){html=String(html);if(t==null){const m=html.match(/^\s*<h3>([\s\S]*?)<\/h3>/);if(m){t=m[1];html=html.slice(m[0].length)}else t="Bölüm"}
@@ -501,7 +504,17 @@ function corridorEdgeTotal(){
   LAND_E.forEach(([u,v])=>{if(isCaravanseraiCorridorEdge(ks[u]||0,ks[v]||0))n++});
   return n;
 }
+function invPanelHtml({key,title,html,meta,reqLv,curLv,ownedCount,hint}){
+  const unlocked=isInvestmentUnlocked(reqLv,curLv,ownedCount);
+  const badge=`<span class="tag inv-lvl${unlocked?" ok":" lock"}">${unlocked?`Sv ${reqLv}`:`🔒 Sv ${reqLv}`}</span>`;
+  if(!unlocked){
+    return `<div class="inv-locked"><div><b>${title}</b>${badge}<small>${hint} • Seviye ${reqLv}’de açılır (şu an Sv ${curLv})</small></div><span class="px">Kilitli</span></div>`;
+  }
+  const cleanTitle=title;
+  return accW(key,`${cleanTitle} ${badge}`,html,meta);
+}
 function hanTab(){
+  const curLv=lvl();
   const corTot=corridorEdgeTotal();
   let h=`<p class="key">Han, kara ve deniz kervanlarına konaklama ve güvenlik sağlar (Sv.2+ ücretsiz). Ardışık iki şehirde han kurduğunda <b>Kervansaray Koridoru</b> oluşur: o hatta <b>+%20 hız</b> ve <b>-%75 baskın riski</b>! Aktif koridor hattı: <b>${corTot}</b>.</p>`;
   C.forEach((c,i)=>{
@@ -516,11 +529,67 @@ function hanTab(){
   h+=`<div class="row"><div class="nm"><b>Sultan fermanı</b><small>Usta itibarı gerekir. Gümrük %3 düşer, baskın riski azalır</small></div>${S.fm?`<span class="px">Var</span>`:`<button onclick="dl('fm',0)">2500 altın</button>`}</div>`;
   TR.forEach((t,i)=>{h+=`<div class="row"><div class="nm"><b>${t.n} anlaşması</b><small>Kalfa itibarı gerekir. ${t.c.map(j=>C[j].n).join(", ")} şehirlerinde lüks mallar +%8</small></div>${S.tr[i]?`<span class="px">Var</span>`:`<button onclick="dl('tr',${i})">1200 altın</button>`}</div>`});
   const sImt=h;h="";
-  const sDip=dipHtml(),sLoan=loanHtml(),sVk=vkHtml();
+  const stripH3=x=>String(x).replace(/^\s*<h3>[\s\S]*?<\/h3>/,"");
+  const sDip=stripH3(dipHtml()),sLoan=stripH3(loanHtml()),sVk=stripH3(vkHtml());
   h+=`<p class="key">Atölyelerin üretim hızı ve depo kapasitesi <b>işçi sayısına</b>, <b>zamana</b> ve <b>şehrin üretim kapasitesine</b> bağlıdır. İşleme atölyelerine hammadde yükledikçe mamul üretilir ve ek ücret ödemeden alınır; Tuzla ve madenlerde ise stoğu alırken temel fiyatın %40’ını ödersin. İpek atölyen varsa Halı atölyesi %30 hızlanır. Bulunduğun şehir: ${C[S.at].n}.</p><div class="row"><div class="bt bws">${WS.map((t,k)=>{const ban=isAlcohol(t.g)&&isMuslimCity(S.at);return `<button${ban?" disabled title=\"Müslüman şehirlerde yasak\"":""} onclick="wsBuild(${k})">${t.e} ${t.bn||t.n.split(" ")[0]} (${t.c})</button>`;}).join("")}</div></div>`;
   const localWs=S.ws.filter(w=>w.c===S.at&&Math.floor(w.s)>0).length;if(localWs>1)h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Atölyeleri</b><small>${localWs} atölyede alınacak stok hazır</small></div><button onclick="wsTakeAll()">📦 Tümünü Al</button></div>`;
   S.ws.forEach((w,i)=>{const t=WS[w.k],cap=wsCap(w),stTxt=w.s>=cap?"Depo dolu":(S.gold<1?"Altın yetersiz":(t.in&&(w.in||0)<0.1?"Hammadde bekliyor":"Üretiyor"));h+=`<div class="row"><div class="nm">${t.e} <b>${t.n}</b> ${C[w.c].n} <small>(${stTxt})</small><small>Stok <span data-ws="${i}">${Math.floor(w.s)}</span>/${cap} • Kapasite %${Math.round(cityProdCap(w.c)*100)} • İşçi ${w.w}/5 • Gider ${(wsOpexPerSec(w)*10).toFixed(1)}🪙${t.in?` • Hammadde <span data-wi="${i}">${Math.floor(w.in||0)}</span>/60 (${t.in[1]} ${G[t.in[0]][0]} → ${t.in[2]} ${G[t.g][0]})`:""}</small></div><div class="bt">${t.in?`<button onclick="wsLoad(${i})">${G[t.in[0]][1]} Yükle</button>`:""}<button onclick="wsHire(${i})">İşçi 300</button><button onclick="wsTake(${i})">Stoğu al</button><button onclick="wsSellLocal(${i})">Pazara Sat</button></div></div>`});
-  const sTef=tefHtml(),sIqta=iqtaHtml(),sPorts=portsHtml(),sWh=whHtml(),sProps=propsHtml(),sAg=agentsHtml(),iqCnt=Object.keys(S.iqta||{}).length,ptCnt=Object.keys(S.ports||{}).length,whCnt=Object.values(S.wh||{}).filter(x=>x&&x.lv>0).length; return accW("agents","Ticaret Temsilcileri",sAg,(S.agents||[]).length+"/"+curEmpireTier().maxAgents)+accW("wh","Şehir Ambarları (Depo)",sWh,whCnt+"/"+WAREHOUSE_MAX+" • -"+whDayUpkeep()+" 🪙/gün")+accW("props","Ticari Mülkler (En fazla "+PROP_MAX+")",sProps,(S.props||[]).length+"/"+PROP_MAX+" • +"+propsDayIncome()+" 🪙/gün")+accW("iqta","İktalar (En fazla 5)",sIqta,iqCnt+"/5 • +"+iqtaDayIncome()+" 🪙/gün")+accW("ports","Liman İmtiyazları & Tersane (En fazla "+PORT_MAX+")",sPorts,ptCnt+"/"+PORT_MAX+" • +"+portDayIncome()+" 🪙/gün")+accW("han","Hanlar",sHan,(S.ks||[]).filter(v=>v>0).length+" han • "+(S.ks||[]).reduce((a,v)=>a+(v||0),0)+"/"+C.length*3)+accW("gd","Muhafız ve Sigorta",sGd,"Sv "+S.gd+"/3 • "+(S.ins?"Sigortalı":"Sigorta yok"))+accW("imt","İmtiyaz ve Anlaşmalar",sImt,(S.fm?"Ferman var":"Ferman yok")+" • "+(S.tr||[]).filter(Boolean).length+"/"+TR.length)+accW("dip",null,sDip)+accW("loan",null,sLoan)+accW("tef",null,sTef,S.tef?"Borç "+S.tef.a+" 🪙":((S.tefOut||[]).length?(S.tefOut.length+" aktif tefe"):"Temiz"))+accW("vk",null,sVk)+accW("ws","Atölyeler (En fazla 6)",h,S.ws.length+"/6");
+  const sTef=tefHtml(),sIqta=iqtaHtml(),sPorts=portsHtml(),sWh=whHtml(),sProps=propsHtml(),sAg=agentsHtml();
+  const iqCnt=Object.keys(S.iqta||{}).length,ptCnt=Object.keys(S.ports||{}).length,whCnt=Object.values(S.wh||{}).filter(x=>x&&x.lv>0).length;
+  const hanOwned=(S.ks||[]).filter(v=>v>0).length,trOwned=(S.tr||[]).filter(Boolean).length;
+  const passiveIn=iqtaDayIncome()+portDayIncome()+propsDayIncome(),passiveOut=whDayUpkeep();
+
+  const groups=[
+    {
+      id:"trade",
+      label:"Ticaret & Depo",
+      items:[
+        {key:"han",title:"Hanlar",html:sHan,meta:hanOwned+" han • "+(S.ks||[]).reduce((a,v)=>a+(v||0),0)+"/"+C.length*3,reqLv:1,ownedCount:hanOwned,hint:"Şehirlerde konaklama, indirim ve kervansaray koridoru kur"},
+        {key:"ws",title:"Atölyeler (En fazla 6)",html:h,meta:S.ws.length+"/6",reqLv:1,ownedCount:S.ws.length,hint:"Hammaddeden mamul mal üreten sabit atölyeler"},
+        {key:"wh",title:"Şehir Ambarları (Depo)",html:sWh,meta:whCnt+"/"+WAREHOUSE_MAX+" • -"+whDayUpkeep()+" 🪙/gün",reqLv:3,ownedCount:whCnt,hint:"Ucuzken aldığın malları ambarlarda bekletip kârla sat"},
+        {key:"agents",title:"Ticaret Temsilcileri",html:sAg,meta:(S.agents||[]).length+"/"+curEmpireTier().maxAgents,reqLv:5,ownedCount:(S.agents||[]).length,hint:"Şehirlerde otomatik fiyat takibi ve temsilci ağı kur"},
+      ]
+    },
+    {
+      id:"estate",
+      label:"Mülk & İkta",
+      items:[
+        {key:"props",title:"Ticari Mülkler (En fazla "+PROP_MAX+")",html:sProps,meta:(S.props||[]).length+"/"+PROP_MAX+" • +"+propsDayIncome()+" 🪙/gün",reqLv:3,ownedCount:(S.props||[]).length,hint:"Dükkân, bedesten ve han mülklerinden günlük kira geliri"},
+        {key:"ports",title:"Liman İmtiyazları & Tersane (En fazla "+PORT_MAX+")",html:sPorts,meta:ptCnt+"/"+PORT_MAX+" • +"+portDayIncome()+" 🪙/gün",reqLv:3,ownedCount:ptCnt,hint:"Liman harcı geliri, gümrük indirimi ve tersane"},
+        {key:"iqta",title:"İktalar (En fazla 5)",html:sIqta,meta:iqCnt+"/5 • +"+iqtaDayIncome()+" 🪙/gün",reqLv:5,ownedCount:iqCnt,hint:"Yüksek öşür geliri ve vergi ayrıcalığı sağlayan devlet iktaları"},
+      ]
+    },
+    {
+      id:"finance",
+      label:"Finans & Lonca/Vakıf",
+      items:[
+        {key:"loan",title:"Sarraf & Kredi",html:sLoan,meta:S.loan?"Borç "+S.loan.a+" 🪙":"Temiz",reqLv:1,ownedCount:S.loan?1:0,hint:"Sarraftan sermaye kredisi kullan"},
+        {key:"tef",title:"Tefeci & Vadeli Borç",html:sTef,meta:S.tef?"Borç "+S.tef.a+" 🪙":((S.tefOut||[]).length?(S.tefOut.length+" aktif tefe"):"Temiz"),reqLv:3,ownedCount:(S.tef?1:0)+((S.tefOut||[]).length),hint:"Yüksek faizli kısa vade borç al veya tüccara borç ver"},
+        {key:"vk",title:"Vakıflar",html:sVk,meta:(S.vk||[]).length+" vakıf",reqLv:3,ownedCount:(S.vk||[]).length,hint:"Hanedan mirası ve vergi avantajı kazandıran hayır vakıfları"},
+      ]
+    },
+    {
+      id:"diplo",
+      label:"Diplomasi & Güvenlik",
+      items:[
+        {key:"gd",title:"Muhafız ve Sigorta",html:sGd,meta:"Sv "+S.gd+"/3 • "+(S.ins?"Sigortalı":"Sigorta yok"),reqLv:1,ownedCount:(S.gd||0)+(S.ins?1:0),hint:"Baskın riskini düşür ve yük sigortası yaptır"},
+        {key:"dip",title:"Diplomasi",html:sDip,meta:"İtibar "+RN[rl()],reqLv:1,ownedCount:1,hint:"Devletlerle elçilik ve hediye ile gümrük vergisi düşür"},
+        {key:"imt",title:"İmtiyaz ve Anlaşmalar",html:sImt,meta:(S.fm?"Ferman var":"Ferman yok")+" • "+trOwned+"/"+TR.length,reqLv:3,ownedCount:(S.fm?1:0)+trOwned,hint:"Sultan fermanı ve bölge ticaret ayrıcalıkları"},
+      ]
+    }
+  ];
+
+  const tabs=[{id:"all",l:"Tümü"},...groups.map(g=>({id:g.id,l:g.label}))];
+  let out=`<div class="inv-summary"><div><b>Sv ${curLv}</b> · ${curEmpireTier().title}<small>Günlük pasif net: <span class="${passiveIn-passiveOut>=0?"pos":"neg"}">${passiveIn-passiveOut>=0?"+":""}${fmt(passiveIn-passiveOut)} 🪙/gün</span></small></div><div class="inv-tier-hint">Kademe: <span class="tag inv-lvl ok">Sv 1</span> <span class="tag inv-lvl${curLv>=3?" ok":" lock"}">Sv 3</span> <span class="tag inv-lvl${curLv>=5?" ok":" lock"}">Sv 5</span></div></div>`;
+  out+=`<div class="filter-bar sub" role="tablist" aria-label="Yatırım kategorileri">${tabs.map(t=>`<button role="tab" aria-selected="${invSub===t.id?"true":"false"}" class="${invSub===t.id?"on":""}" onclick="setInvSub('${t.id}')">${t.l}</button>`).join("")}</div>`;
+
+  const visibleGroups=invSub==="all"?groups:groups.filter(g=>g.id===invSub);
+  for(const grp of visibleGroups){
+    const openCount=grp.items.filter(it=>isInvestmentUnlocked(it.reqLv,curLv,it.ownedCount)).length;
+    out+=`<h3 class="inv-sec"><span>${grp.label}</span><small>${openCount}/${grp.items.length} açık</small></h3>`;
+    out+=grp.items.map(it=>invPanelHtml({...it,curLv})).join("");
+  }
+  return out;
 }
 
 const RN=["Çırak","Kalfa","Usta","Ahi","Ahi Baba"];
@@ -1863,17 +1932,28 @@ window.exportHtml=async function(){
       setLog("Zaten çevrimdışı tekil HTML dosyası üzerinden oynuyorsun.","info");
       return;
     }
-    const res=await fetch("/KERVAN-v45-HARITA-DUZELTILMIS.html");
-    if(!res.ok)throw new Error("HTML dosyası bulunamadı");
-    const blob=await res.blob();
+    const cleanUrl=location.href.split(/[?#]/)[0];
+    let blob=null;
+    try{
+      const res=await fetch(cleanUrl,{cache:"no-store"});
+      if(res.ok){
+        const html=await res.text();
+        if(html&&/<html[\s>]/i.test(html)){
+          blob=new Blob([html],{type:"text/html;charset=utf-8"});
+        }
+      }
+    }catch(_){}
+    if(!blob){
+      blob=new Blob(["<!doctype html>\n"+document.documentElement.outerHTML],{type:"text/html;charset=utf-8"});
+    }
     const a=document.createElement("a");
     a.href=URL.createObjectURL(blob);
-    a.download="KERVAN-v45-HARITA-DUZELTILMIS.html";
+    a.download="kervan-1229.html";
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-    setLog("Tekil HTML oyun dosyası indirildi.","good");
+    setLog("HTML oyun dosyası indirildi.","good");
   }catch(e){setLog("HTML indirilemedi: "+(e.message||e),"bad")}
 };
 const importSave=window.importSave=function(input){
@@ -2307,7 +2387,7 @@ const contextViews=createContextViews(()=>({S,day,RIV,curEmpireTier,nw,ENCL,encT
 /* ---------- Simge yardımcısı (SVG sprite) ---------- */
 const ic=(n,c)=>`<svg class="ic${c?" "+c:""}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
-let showMinimap=true,mapSearchOpen=false;
+let showMinimap=true,mapSearchOpen=false,mapToolsOpen=false,mapPillsOpen=false;
 const LAND_MQ=window.matchMedia?matchMedia("(orientation:landscape) and (max-height:600px)"):null;
 const isLand=()=>!!(LAND_MQ&&LAND_MQ.matches);
 if(LAND_MQ)LAND_MQ.addEventListener("change",()=>{if(typeof tab!=="undefined"&&tab==="t"&&S){MapEng.resize(true);mapUI.refresh();}});
@@ -2315,7 +2395,7 @@ if(LAND_MQ)LAND_MQ.addEventListener("change",()=>{if(typeof tab!=="undefined"&&t
 let selRoad=null;
 const mapUI=createMapUI(()=>({
   S,C,G,STATES,CAPS,ADJ,WS,HISTORICAL_POP,cityProfile,edgeRisk,worldEvFor,
-  mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
+  mapGood,mapFull,showMinimap,mapLegend,mapToolsOpen,mapPillsOpen,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
   activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
   ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,routeMode,
   ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,countCorridorEdges,fmt,
@@ -2352,13 +2432,17 @@ function jumpToCity(i){
   sel=i;selRoad=null;MapEng.flyTo(XY(i)[0],XY(i)[1],Math.max(mapZoom,3.4),520);mapUI.refresh();
 }
 function setMapGood(v){mapGood=+v;mapUI.syncHud();MapEng.markDirty();MapEng.sync();mapUI.refresh()}
-function toggleLegend(){mapLegend=!mapLegend;mapUI.syncHud()}
-function toggleMinimap(){showMinimap=!showMinimap;mapUI.syncHud();MapEng.request()}
+function toggleLegend(){mapLegend=!mapLegend;mapToolsOpen=false;mapUI.syncHud()}
+function toggleMinimap(){showMinimap=!showMinimap;mapToolsOpen=false;mapUI.syncHud();MapEng.request()}
+function toggleMapTools(open){mapToolsOpen=open===undefined?!mapToolsOpen:!!open;mapUI.syncHud()}
+function toggleMapPills(open){mapPillsOpen=open===undefined?!mapPillsOpen:!!open;mapUI.syncHud()}
 function toggleMapSearch(open){
   mapSearchOpen=open===undefined?!mapSearchOpen:!!open;
+  if(mapSearchOpen)mapToolsOpen=false;
   const b=document.getElementById("mxSearch"),inp=document.getElementById("mxSearchInp");
   if(b){b.hidden=!mapSearchOpen}
   if(mapSearchOpen&&inp){inp.value="";onMapSearch("");setTimeout(()=>inp.focus(),30)}
+  mapUI.syncHud();
 }
 function zoomMap(d){
   if(d===0){MapEng.flyTo(MAP_W/2,MAP_H/2,1,420);return}
@@ -2750,10 +2834,10 @@ function bindWindowGlobals() {
     fill, focusCity, go, goTitleScreen, goalClaim, haggleMarket, hapOn, heir, hire, importSave,
     jumpToCity, loadSaveCode, loanPay, loanTake, musSync, openQty, pick,
     openSettings, openTutorial, qClaim, qtyDo, qtyInput, qtySet, render,
-    reset, resumeGame, save, sell, sellAllProfitable, setCvRes, setDefZoom, setFx,
+    reset, resumeGame, save, sell, sellAllProfitable, setCvRes, setDefZoom, setFx, setInvSub,
     setMapGood, setRouteMode, setVol, showHist, skUp, smartBuyBest, stayHan, tefCollect,
     tefLend, tefPay, tefTake, tellalBuyAndGo, tellalGo, toggleBoard, toggleMktStrip, toggleMktAssist,
-    toggleFull, toggleLegend, toggleMapSearch, toggleMinimap, togglePause, tutOk, up,
+    toggleFull, toggleLegend, toggleMapPills, toggleMapSearch, toggleMapTools, toggleMinimap, togglePause, tutOk, up,
     agentDismiss, agentHire, agentToggleAuto, buyPortConcession, buyProperty, deliverTender, buyShip, buyWarehouse, sellProperty, whDeposit, whWithdraw, repairShip, sellShip, setCvSub, setFlagship, shipLaunchTrade, shipName, shipShow, shipStrat, shipToggle, vkBuild, wkDo, wsBuild, wsHire, wsLoad, wsSellLocal, wsTake, wsTakeAll, zoomMap,
     XY, setFull, setLog, MapEng, mapUI, C, STATES, LAND_E, SEA_E,
   };

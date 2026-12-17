@@ -394,7 +394,8 @@ export function drawBathymetry(lc: LayerContext): void {
   x.lineJoin = 'round';
   x.lineCap = 'round';
   strokeBathymetryPath(x, P, px, g.land, 1, profile.bathymetryMode);
-  if (boundsIntersect(viewBounds, g.cyprus.bounds)) {
+  const hasTerrCyprus = deps.TERR.some((t) => t.isl && t.st === 'cyprus');
+  if (!hasTerrCyprus && boundsIntersect(viewBounds, g.cyprus.bounds)) {
     strokeBathymetryPath(x, P, px, g.cyprus.path, 0.72, profile.bathymetryMode);
   }
   for (let i = 0; i < deps.TERR.length; i++) {
@@ -696,7 +697,10 @@ export function drawIslands(lc: LayerContext): void {
     x.stroke(path);
   };
 
-  drawIsl(g.cyprus.path, g.cyprus.bounds, 'cyprus');
+  const hasTerrCyprus = deps.TERR.some((t) => t.isl && t.st === 'cyprus');
+  if (!hasTerrCyprus) {
+    drawIsl(g.cyprus.path, g.cyprus.bounds, 'cyprus');
+  }
   for (let i = 0; i < deps.TERR.length; i++) {
     const t = deps.TERR[i];
     if (t.isl) drawIsl(g.terrPoly[i].path, g.terrPoly[i].bounds, t.st);
