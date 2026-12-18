@@ -1,7 +1,7 @@
 import type { FleetShip, FleetSimulationDependencies, GameState } from "./types.ts";
 import { findShortestRoute } from "./routing.ts";
 import { escapeHtml } from "./html.ts";
-import { shipBuildCost, shipRepairCost } from "./mechanics.ts";
+import { computePortConcessionSavings, shipBuildCost, shipRepairCost } from "./mechanics.ts";
 
 /** Fleet trip planning and arrival simulation, isolated from UI actions. */
 export function createFleetSimulation(deps: FleetSimulationDependencies) {
@@ -198,19 +198,46 @@ function shipLaunchTrade(i: number){
 function fleetTab(){
   S.fleet=S.fleet||[];
   const herePort=PORTS_SET.has(S.at),portLv=herePort?((S.ports&&S.ports[S.at])||0):0;
+  const portSav=computePortConcessionSavings(portLv,1000,0,40,100);
+  const ownedPortEntries=Object.entries(S.ports||{}).filter(([,lv])=>lv>0).sort((a,b)=>b[1]-a[1]);
+  const bestPortLv=ownedPortEntries.length?ownedPortEntries[0][1]:0;
+  const routeRt=ui.shipA!==ui.shipB?findSeaPath(ui.shipA,ui.shipB):null;
+  const routePortLv=Math.max(portLv,(S.ports&&S.ports[ui.shipA])||0,(S.ports&&S.ports[ui.shipB])||0);
+  const routeSav=computePortConcessionSavings(routePortLv,1000,0,40,100);
   const optsP=(s: number)=>PORTS.map(i=>`<option value="${i}"${i===s?" selected":""}>${C[i].n}</option>`).join("");
   let h=`<p class="key">Liman şehirlerinde gemi inşa et. <b>Bayrak Gemin</b> liman ticaretinde yük kapasiteni artırır ve deniz seferlerini hızlandırır; diğer gemiler ise limanlar arası otonom deniz ticareti yapar. Günlük filo gideri: <b>-${fleetDayUpkeep()} 🪙/gün</b>.</p>`;
+  if(portLv>0){
+    h+=`<div class="port-sav-bar"><span>⚓ <b>${C[S.at].n} İmtiyazı (Sv ${portLv})</b></span><span class="tag good">Vergi -%${portSav.taxDiscountPct}</span><span class="tag good">Onarım -%${portSav.repairDiscountPct}</span>${portSav.buildDiscountPct>0?`<span class="tag good">İnşa -%${portSav.buildDiscountPct}</span>`:""}</div>`;
+  }else if(herePort){
+    h+=`<div class="port-sav-bar muted"><span>⚓ ${C[S.at].n} liman imtiyazı yok.</span><small>Sv 1–3 imtiyaz: vergide -%3…-%10, onarımda -%20…-%75, inşada -%6…-%15 indirim.</small></div>`;
+  }else if(bestPortLv>0){
+    const bs=computePortConcessionSavings(bestPortLv,1000,0,40,100);
+    h+=`<div class="port-sav-bar muted"><span>⚓ En yüksek liman imtiyazın: Sv ${bestPortLv}</span><span class="tag good">Vergi -%${bs.taxDiscountPct}</span><span class="tag good">Onarım -%${bs.repairDiscountPct}</span></div>`;
+  }
   S.fleet.forEach((sh,i)=>{
     const T=SHIP_TYPES[sh.y]||SHIP_TYPES[0],isFlag=sh.mode==="flagship";
     const repCost=shipRepairCost(sh.y,sh.hull??T.maxHull,T.maxHull,portLv);
+    const repRaw=shipRepairCost(sh.y,sh.hull??T.maxHull,T.maxHull,0);
+    const repSaved=Math.max(0,repRaw-repCost);
     const [g,n]=sh.cargo||[-1,0];
+    const roleTag=T.role?`<span class="ship-role">${escapeHtml(T.role)}</span>`:"";
+    const riskTxt=`Risk ×${T.riskMult.toFixed(2)}`;
     const sub=isFlag
-      ?`Bayrak Gemisi • Gövde ${Math.round(sh.hull??T.maxHull)}/${T.maxHull} • Deniz yükü +${computeShipEffectiveCap(sh.y,sh.hull??T.maxHull)}`
-      :`${C[sh.a].n} ↔ ${C[sh.b].n} • ${sh.paused?"Limanda":(n>0?n+" "+G[g][0]+" taşıyor":"Boş")+" → "+C[sh.to].n+" (<span data-end=\""+escapeHtml(sh.end)+"\"></span>)"} • Gövde ${Math.round(sh.hull??T.maxHull)}/${T.maxHull}`;
-    h+=`<div class="row"><div class="nm">${T.emoji} ${ui.shipRen===i?`<input class="cv-nm" maxlength="22" value="${escapeHtml(sh.name||"")}" placeholder="${T.name}" data-action="shipName" data-blur-action="shipName" data-arg="${i}" aria-label="Gemi adı">`:`<b>${escapeHtml(sh.name||T.name)}</b><button class="cv-ed" data-action="shipStartRen" data-arg="${i}" aria-label="Gemiyi adlandır" title="Adlandır">✎</button>${!isFlag?`<button class="cv-ed" data-action="shipShow" data-arg="${i}" aria-label="Gemiyi haritada göster" title="Haritada göster">📍</button>`:""}`}<small>${sub}</small></div><div class="px"><span>${isFlag?"Bayrak":"Kazanç"}</span><span>${isFlag?"+ "+computeShipEffectiveCap(sh.y,sh.hull??T.maxHull)+" yük":Math.round(sh.earned||0)}</span></div><div class="bt cvb"><button data-action="setFlagship" data-arg="${i}">${isFlag?"Ticaret Hattına Al":"⚓ Bayrak Gemisi Yap"}</button>${repCost>0?`<button data-action="repairShip" data-arg="${i}">🔧 Onar (${repCost})</button>`:""}${!isFlag?`<button data-action="shipStrat" data-arg="${i}">Strateji: ${sh.strat?"Nadir":"Dengeli"}</button><button data-action="shipToggle" data-arg="${i}">${sh.paused?"Yelken Aç":"Limana Bağla"}</button><button data-action="shipLaunchTrade" data-arg="${i}">Hat Güncelle</button>`:""}<button data-action="sellShip" data-arg="${i}">Sat</button></div></div>`;
+      ?`Bayrak Gemisi • Gövde ${Math.round(sh.hull??T.maxHull)}/${T.maxHull} • Deniz yükü +${computeShipEffectiveCap(sh.y,sh.hull??T.maxHull)} • ${riskTxt}`
+      :`${C[sh.a].n} ↔ ${C[sh.b].n} • ${sh.paused?"Limanda":(n>0?n+" "+G[g][0]+" taşıyor":"Boş")+" → "+C[sh.to].n+" (<span data-end=\""+escapeHtml(sh.end)+"\"></span>)"} • Gövde ${Math.round(sh.hull??T.maxHull)}/${T.maxHull} • ${riskTxt}`;
+    h+=`<div class="row"><div class="nm">${T.emoji} ${ui.shipRen===i?`<input class="cv-nm" maxlength="22" value="${escapeHtml(sh.name||"")}" placeholder="${T.name}" data-action="shipName" data-blur-action="shipName" data-arg="${i}" aria-label="Gemi adı">`:`<b>${escapeHtml(sh.name||T.name)}</b> ${roleTag}<button class="cv-ed" data-action="shipStartRen" data-arg="${i}" aria-label="Gemiyi adlandır" title="Adlandır">✎</button>${!isFlag?`<button class="cv-ed" data-action="shipShow" data-arg="${i}" aria-label="Gemiyi haritada göster" title="Haritada göster">📍</button>`:""}`}<small>${sub}</small></div><div class="px"><span>${isFlag?"Bayrak":"Kazanç"}</span><span>${isFlag?"+ "+computeShipEffectiveCap(sh.y,sh.hull??T.maxHull)+" yük":Math.round(sh.earned||0)}</span></div><div class="bt cvb"><button data-action="setFlagship" data-arg="${i}">${isFlag?"Ticaret Hattına Al":"⚓ Bayrak Gemisi Yap"}</button>${repCost>0?`<button data-action="repairShip" data-arg="${i}"${repSaved>0?` title="İmtiyaz tasarrufu: -${repSaved} 🪙"`:""}>🔧 Onar (${repCost}${repSaved>0?` · -${repSaved}`:""})</button>`:""}${!isFlag?`<button data-action="shipStrat" data-arg="${i}">Strateji: ${sh.strat?"Nadir":"Dengeli"}</button><button data-action="shipToggle" data-arg="${i}">${sh.paused?"Yelken Aç":"Limana Bağla"}</button><button data-action="shipLaunchTrade" data-arg="${i}">Hat Güncelle</button>`:""}<button data-action="sellShip" data-arg="${i}">Sat</button></div></div>`;
   });
-  h+=`<div class="row"><div class="nm"><b>Ticaret Gemisi Hattı</b><small>Yeni hat atamak veya güncellemek için başlangıç/varış limanı seç</small></div><div class="px"><select aria-label="Başlangıç limanı" data-action="setShipA">${optsP(ui.shipA)}</select> <select aria-label="Varış limanı" data-action="setShipB">${optsP(ui.shipB)}</select></div></div>`;
-  h+=`<div class="row"><div class="nm"><b>Tersane: Yeni Gemi İnşası (${S.fleet.length}/${FLEET_MAX})</b><small>${herePort?C[S.at].n+" tersanesi"+(portLv>=3?" (%15 imtiyaz indirimi)":portLv===2?" (%6 indirim)":""):"Gemi inşası için bir liman şehrinde olmalısın"}</small></div><div class="bt">${SHIP_TYPES.map((t,idx)=>`<button${herePort?"":` disabled title="Liman şehrinde olmalısın"`} data-action="buyShip" data-arg="${idx}">${t.emoji} ${t.name} (+${t.cap} yük) · ${shipBuildCost(idx,portLv).toLocaleString("tr-TR")} 🪙</button>`).join("")}</div></div>`;
+  const routeNote=routeRt
+    ?`Tahmini süre ${Math.round(routeRt.secs)} sn • korsan riski %${Math.round(routeRt.risk*100)}${routeSav.taxDiscountPct>0?` • Liman vergi indirimi -%${routeSav.taxDiscountPct} (1000 🪙'de +${routeSav.estTaxSavings} 🪙)`:""}`
+    :`Yeni hat atamak veya güncellemek için başlangıç/varış limanı seç`;
+  h+=`<div class="row"><div class="nm"><b>Ticaret Gemisi Hattı</b><small>${routeNote}</small></div><div class="px"><select aria-label="Başlangıç limanı" data-action="setShipA">${optsP(ui.shipA)}</select> <select aria-label="Varış limanı" data-action="setShipB">${optsP(ui.shipB)}</select></div></div>`;
+  h+=`<div class="row"><div class="nm"><b>Tersane: Yeni Gemi İnşası (${S.fleet.length}/${FLEET_MAX})</b><small>${herePort?C[S.at].n+" tersanesi"+(portSav.buildDiscountPct>0?` (-%${portSav.buildDiscountPct} imtiyaz indirimi)`:""):"Gemi inşası için bir liman şehrinde olmalısın"}</small></div><div class="ship-cards">${SHIP_TYPES.map((t,idx)=>{
+    const cost=shipBuildCost(idx,portLv);
+    const saved=Math.max(0,t.price-cost);
+    const spdPct=Math.round((1-t.speedMult)*100);
+    const riskPct=Math.round((1-t.riskMult)*100);
+    return `<div class="ship-card"><div class="ship-card-h"><b>${t.emoji} ${t.name}</b><span class="ship-role">${escapeHtml(t.role||"")}</span></div><small>${escapeHtml(t.desc)} · +${t.cap} yük · +${spdPct}% hız · -%${riskPct} risk · -${t.upkeep} 🪙/gün</small><button${herePort?"":` disabled title="Liman şehrinde olmalısın"`} data-action="buyShip" data-arg="${idx}">${cost.toLocaleString("tr-TR")} 🪙${saved>0?` (-${saved})`:""}</button></div>`;
+  }).join("")}</div></div>`;
   return h;
 }
 

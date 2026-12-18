@@ -213,3 +213,23 @@ test("buyShip, setFlagship, shipLaunchTrade, and sellShip enforce port rules and
   assert.equal(state.fleet!.length, 1);
   assert.ok(state.gold > goldBeforeSell);
 });
+
+test("fleetTab surfaces ship role labels and port concession discount savings", () => {
+  const { state, sim } = makeHarness();
+  state.at = 1; // Antalya port
+  state.ports = { 1: 2 };
+  sim.buyShip(0);
+  // Damage hull so repair button & savings appear
+  state.fleet![0].hull = 60;
+
+  const html = sim.fleetTab();
+  assert.ok(html.includes("Hızlı Kurye"), "Expected flagship role label");
+  assert.ok(html.includes("Muhafızlı Ticaret"), "Expected shipyard role label");
+  assert.ok(html.includes("Ağır Yük Kalyonu"), "Expected galleon role label");
+  assert.ok(html.includes("port-sav-bar"), "Expected port savings banner");
+  assert.ok(html.includes("Vergi -%"), "Expected tax discount badge");
+  assert.ok(html.includes("Onarım -%"), "Expected repair discount badge");
+  assert.ok(html.includes("İmtiyaz tasarrufu"), "Expected repair button savings tooltip");
+  assert.ok(html.includes("Liman vergi indirimi"), "Expected route preview tax discount note");
+});
+

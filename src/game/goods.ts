@@ -92,3 +92,77 @@ export function goodWeight(index: number): number {
 export function isPerishable(index: number): boolean {
   return !!G_META[index]?.perish;
 }
+
+export interface PerishableSpoilageInput {
+  tripSecs: number;
+  seasonIdx: number; // 0: Bahar, 1: Yaz, 2: Güz, 3: Kış
+  hasSalt: boolean;
+  destWarehouseLv?: number;
+  ownedWarehouseMaxLv?: number;
+}
+
+export interface PerishableSpoilageRisk {
+  chance: number;
+  pct: number;
+  level: "none" | "low" | "mid" | "high";
+  label: string;
+  seasonNote: string;
+  warehouseProtected: boolean;
+}
+
+/**
+ * Scales perishable cargo spoilage risk by trip duration, season heat,
+ * salt preservation, and warehouse level (destination preferred, owned network bonus).
+ */
+export function computePerishableSpoilageRisk(input: PerishableSpoilageInput): PerishableSpoilageRisk {
+  const secs = Math.max(0, Number.isFinite(input.tripSecs) ? input.tripSecs : 0);
+  if (secs < 18) {
+    return {
+      chance: 0,
+      pct: 0,
+      level: "none",
+      label: "Bozulma yok",
+      seasonNote: "Kısa rota",
+      warehouseProtected: false,
+    };
+  }
+
+  // Base risk rises smoothly from ~0.14 at 18s up to 0.52 on very long voyages
+  const durNorm = Math.min(1, (secs - 18) / 72);
+  const base = 0.14 + durNorm * 0.38;
+
+  const sIdx = Math.max(0, Math.min(3, Math.floor(input.seasonIdx || 0)));
+  const seasonMult = sIdx === 1 ? 1.45 : sIdx === 3 ? 0.55 : 1.0;
+  const seasonNote =
+    sIdx === 1 ? "Yaz sıcağı riski artırır" : sIdx === 3 ? "Kış soğuğu malları korur" : "Ilıman mevsim";
+
+  const saltMult = input.hasSalt ? 0.4 : 1.0;
+
+  const destLv = Math.max(0, Math.min(3, Math.floor(input.destWarehouseLv || 0)));
+  const ownedMax = Math.max(0, Math.min(3, Math.floor(input.ownedWarehouseMaxLv || 0)));
+  const whMult =
+    destLv >= 3 ? 0.3 :
+    destLv === 2 ? 0.5 :
+    destLv === 1 ? 0.72 :
+    Math.max(0.85, 1 - ownedMax * 0.05);
+
+  const chance = Math.max(0.01, Math.min(0.65, Number((base * seasonMult * saltMult * whMult).toFixed(4))));
+  const pct = Math.round(chance * 100);
+  const level: PerishableSpoilageRisk["level"] = pct >= 28 ? "high" : pct >= 14 ? "mid" : "low";
+  const label =
+    level === "high"
+      ? `Yüksek bozulma (%${pct})`
+      : level === "mid"
+        ? `Bozulma riski (%${pct})`
+        : `Düşük risk (%${pct})`;
+
+  return {
+    chance,
+    pct,
+    level,
+    label,
+    seasonNote,
+    warehouseProtected: destLv > 0,
+  };
+}
+

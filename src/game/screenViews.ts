@@ -6,7 +6,7 @@ import { describePathWeather } from "./weather.ts";
 export function createScreenViews(readDeps: () => ScreenViewDependencies) {
   return {
     tripPanelHtml() {
-      const { S,C,G,ic,ssn,ssnIdx,isSeaEdge,terrainOf,tab,render } = readDeps();
+      const { S,C,G,ic,ssn,ssnIdx,isSeaEdge,terrainOf,nearHanSpot } = readDeps();
 
   const T=S.trip;if(!T)return"";const path=T.path||[T.from,T.to];
   const curNode=path[T.passed||0]??T.from;
@@ -26,7 +26,12 @@ export function createScreenViews(readDeps: () => ScreenViewDependencies) {
   }
   const wxHint=describePathWeather(ssnIdx(),wxSegs);
   const hasHanHere=(S.ks&&S.ks[curNode]>0)||0;
-  const molaCost=hasHanHere?0:35;
+  const nearSpot=typeof nearHanSpot==="function"?nearHanSpot(T):false;
+  const molaCost=hasHanHere?0:(nearSpot?18:35);
+  const molaLbl=hasHanHere?"Ücretsiz Han":(nearSpot?`${molaCost} 🪙 · İndirimli`:`${molaCost} 🪙`);
+  const curPass=terrainOf(curNode,nextNode).pass;
+  const canEscort=!T.noRaid&&!T.escortUsed&&!S.enc&&riskPct>0;
+  const canDetour=!T.detourUsed&&!S.enc&&(riskPct>=14||!!curPass||wxHint.tone==="bad");
 
   const chips=path.map((i,k)=>`<span class="rt-chip${k<=(T.passed||0)?" done":""}${k===path.length-1?" dest":""}">${C[i].n}</span>`).join(`<i class="rt-sep">›</i>`);
   const logs=(T.chronicle&&T.chronicle.length?T.chronicle:[{t:T.start,txt:`${C[T.from].n} → ${C[T.to].n} seferi sürüyor.`,tone:"info"}])
@@ -59,7 +64,7 @@ export function createScreenViews(readDeps: () => ScreenViewDependencies) {
         <small>İklim &amp; Güvenlik</small>
         <b>${curSsn.e} ${curSsn.n}</b>
         <span class="trip-sub trip-wx ${wxHint.tone}">${wxHint.icon} ${escapeHtml(wxHint.fullText)}</span>
-        <span class="trip-sub">${riskLbl}</span>
+        <span class="trip-sub">${riskLbl}${T.perishRiskPct?` · <span class="perish-tag ${T.perishRiskPct>=28?"high":"mid"}">🔥 %${T.perishRiskPct} bozulma</span>`:""}</span>
       </div>
     </div>
     <div class="trip-chronicle" aria-label="Sefer Günlüğü">
@@ -67,7 +72,9 @@ export function createScreenViews(readDeps: () => ScreenViewDependencies) {
       <div class="chron-list">${logs}</div>
     </div>
     <div class="trip-acts">
-      ${(!T.molaUsed&&!S.enc)?`<button class="btn" data-action="restOnTrip">🕌 Kervansaray Mola (${molaCost?molaCost+" 🪙":"Ücretsiz"})</button>`:`<button class="btn" disabled>🕌 Mola Verildi</button>`}
+      ${(!T.molaUsed&&!S.enc)?`<button class="btn" data-action="restOnTrip">🕌 Kervansaray Mola (${molaLbl})</button>`:`<button class="btn" disabled>🕌 Mola Verildi</button>`}
+      ${canEscort?`<button class="btn" data-action="hireTripEscort">🛡️ Muhafız Tut (75 🪙)</button>`:(T.escortUsed?`<button class="btn" disabled>🛡️ Muhafız Aktif</button>`:"")}
+      ${canDetour?`<button class="btn" data-action="detourTripPass">↩️ Güvenli Çevre Yolu (+5 sn)</button>`:(T.detourUsed?`<button class="btn" disabled>↩️ Çevre Yolu</button>`:"")}
       ${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn gold" data-action="boostTrip">${ic("trend")} Hızlan · Menzil Atı (120 🪙)</button>`:""}
       <button class="btn pri" data-action="goMapTab">${ic("map")} Haritada İzle</button>
     </div>

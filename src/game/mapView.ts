@@ -2,6 +2,7 @@ import type { CityEconProfile } from "./economy.ts";
 import type { CityArbitrageReport, SeenEntry } from "./mechanics.ts";
 import type { City, GameState, Good, RoutePlan, StateInfo, TaxInfo, WorldEconomyEvent } from "./types.ts";
 import type { MountainPass, TerrainZone, TraitDef, WarDef, WorkshopDef } from "./worldData.ts";
+import type { PerishableSpoilageRisk } from "./goods.ts";
 import { escapeHtml } from "./html.ts";
 import {
   chainMultiStopRoute,
@@ -97,6 +98,7 @@ export interface MapViewDependencies {
   setMapZoom: (v: number) => void;
   setMapCenter: (v: [number, number]) => void;
   setMapInited: (v: boolean) => void;
+  getSpoilageRisk?: (toCity: number, tripSecs: number) => PerishableSpoilageRisk;
 }
 
 /** Map shell, city cards and route details. State stays owned by runtime. */
@@ -400,7 +402,7 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
       routeMode,routeWaypoints,edgeToll,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
-      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
+      countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited,getSpoilageRisk } = readDeps();
 
     const c=C[i],st=STATES[c.st],cap=CAPS.has(c.n)||i===0;
     const here=i===S.at;
@@ -504,6 +506,8 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       return `<button type="button" class="seg${activeProfile===p.mode?" on":""}" data-action="setRouteMode" data-arg="${p.mode}" title="${escapeHtml(p.summary)}">${ic(ico)}<span>${p.label}</span><small>${escapeHtml(p.deltaLabel)}</small></button>`;
     }).join("");
     const wxHint=describePathWeather(ssnIdx(),collectWeatherSegs(rt.path));
+    const spWarn=L()>0&&getSpoilageRisk?getSpoilageRisk(i,rt.secs):null;
+    const spLine=spWarn&&spWarn.pct>0?`<div class="sh-note sh-perish"><span class="perish-tag ${spWarn.level}">🔥 %${spWarn.pct} bozulma</span> <span>${escapeHtml(spWarn.seasonNote)}${spWarn.warehouseProtected?" · Hedef ambar koruması aktif":" · Tuz veya hedef ambar riski düşürür"}</span></div>`:"";
     const stat=(l:string,v:string|number,cl="")=>`<div class="sh-stat ${cl}"><small>${l}</small><b>${v}</b></div>`;
     const wpBtn=noTravel?"":(inWp
       ?`<button type="button" class="btn sm sh-wp-btn on" data-action="removeWaypoint" data-arg="${i}" title="Rotadan çıkar">✓ Durak</button>`
@@ -511,6 +515,7 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
     return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}
       <div class="sh-stats">${stat("Süre",rt.secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Masraf",activeProfOpt.tollCost+" 🪙")}${stat("Yol",rt.hasSea?"Deniz+kara":"Kara")}${countCorridorEdges(rt.path,S.ks||[])?stat("Koridor",countCorridorEdges(rt.path,S.ks||[])+" hat","pos"):""}</div>
       <div class="sh-weather ${wxHint.tone}"><span class="sh-wx-ico">${wxHint.icon}</span><span><b>${escapeHtml(wxHint.title)}:</b> ${escapeHtml(wxHint.detail)}</span></div>
+      ${spLine}
       ${rt.path.length>2?`<div class="sh-route">${rt.path.map(k=>cityDisplayName(C[k].n)).join(" → ")}</div>`:""}
       ${evs.length?`<div class="sh-note">${ic("scroll")} ${evs.join(" • ")}</div>`:""}
       ${arbSection}

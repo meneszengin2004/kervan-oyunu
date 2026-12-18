@@ -30,7 +30,8 @@ export interface TripState {
   from: number; to: number; path: number[]; legs?: number[]; start: number; end: number;
   passed: number; evDone: number; noRaid: number; hasSea: boolean; boosted?: number;
   morale?: number; fatigue?: number; molaUsed?: number; evCount?: number;
-  riskPct?: number; chronicle?: TripChronicleEntry[];
+  riskPct?: number; escortUsed?: number; detourUsed?: number; hanDiscountUsed?: number;
+  perishRiskPct?: number; chronicle?: TripChronicleEntry[];
 }
 export interface FleetShip {
   id?: number;
@@ -57,11 +58,11 @@ export interface InvestmentUiState { iqtaSel: number; portSel: number; whSel: nu
 export interface CaravanState {
   y: number; a: number; b: number; at: number; to: number; start?: number; end: number; path?: number[];
   cargo: [number, number]; cost?: number; paused: number; earned: number; runs: number;
-  strat?: number; name?: string; upCap?: number; upEsc?: number;
+  strat?: number; preset?: string; name?: string; upCap?: number; upEsc?: number;
 }
 export interface RivalEntityState { w: number; ws: number; cv: number; bankrupt: number; lastGain: number }
 export interface NpcUnitState { i: number; a: number; b: number; g: number; path?: number[]; start: number; end: number }
-export interface ShipType { id: string; name: string; emoji: string; price: number; upkeep: number; cap: number; riskMult: number; maxHull: number; speedMult: number; desc: string }
+export interface ShipType { id: string; name: string; role?: string; emoji: string; price: number; upkeep: number; cap: number; riskMult: number; maxHull: number; speedMult: number; desc: string }
 export interface CaravanType { n: string; e: string; cap: number; sp: number; pr: number }
 export interface CityEconomyProfile { primaryGoods: number[]; prodCap: number; popDemandFactor: number }
 export interface RuntimeMapEngine { flyTo(...args: number[]): void; sync(): void }
@@ -115,6 +116,7 @@ export interface TradeActionDependencies {
   getRouteMode: () => string; setFull: (value: boolean) => void; fpClear: () => void;
   edgeSecs: (from: number, to: number, overland: boolean) => number; totalCap: () => number;
   setSel: (city: number | null) => void; setSelRoad: (road: [number, number] | null) => void;
+  getSpoilageRisk?: (toCity: number, tripSecs: number) => { pct: number; level: string; label: string };
 }
 
 export interface FinanceDependencies {
@@ -265,6 +267,7 @@ export interface CaravanViewDependencies {
   cvSub: string; S: GameState; FLEET_MAX: number; fleetTab: () => string; TY: CaravanType[];
   ren: number; escapeHtml: (value: unknown) => string; C: City[]; G: Good[];
   render: RenderAction; opts: (city: number) => string; hA: number; hB: number;
+  lastPreset?: string;
 }
 export interface GuildQuest { id: string; goal: number; stat?: string; t: string; d: string; rGold: number; rRep: number; perk: string }
 export interface GuildViewDependencies {
@@ -274,7 +277,9 @@ export interface GuildViewDependencies {
 }
 export interface ScreenViewDependencies {
   tab: string; S: GameState; C: City[]; G: Good[]; ic: (name: string) => string;
-  boostTrip: () => void; restOnTrip?: () => void; ssn?: () => { e: string; n: string };
+  boostTrip: () => void; restOnTrip?: () => void; hireTripEscort?: () => void; detourTripPass?: () => void;
+  nearHanSpot?: (trip: TripState) => boolean;
+  ssn?: () => { e: string; n: string };
   ssnIdx: () => number;
   isSeaEdge: (a: number, b: number) => boolean;
   terrainOf: (a: number, b: number) => { z: TerrainZone | null; pass: MountainPass | null };

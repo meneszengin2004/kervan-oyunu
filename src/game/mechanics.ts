@@ -300,6 +300,7 @@ export function computeDynastyGrade(params: {
 export interface ShipTypeDef {
   id: string;
   name: string;
+  role: string;
   emoji: string;
   cap: number;
   speedMult: number;
@@ -314,6 +315,7 @@ export const SHIP_TYPES: ShipTypeDef[] = [
   {
     id: 'cektiri',
     name: 'Çektiri',
+    role: 'Hızlı Kurye',
     emoji: '⛵',
     cap: 55,
     speedMult: 0.85,
@@ -326,6 +328,7 @@ export const SHIP_TYPES: ShipTypeDef[] = [
   {
     id: 'kadirga',
     name: 'Kadırga',
+    role: 'Muhafızlı Ticaret',
     emoji: '🚣',
     cap: 110,
     speedMult: 0.76,
@@ -338,6 +341,7 @@ export const SHIP_TYPES: ShipTypeDef[] = [
   {
     id: 'kalyon',
     name: 'Kalyon',
+    role: 'Ağır Yük Kalyonu',
     emoji: '🚢',
     cap: 200,
     speedMult: 0.86,
@@ -389,11 +393,46 @@ export function shipBuildCost(shipTypeIdx: number, portLv: number): number {
 }
 
 export function shipRepairCost(shipTypeIdx: number, hull: number, maxHull: number, portLv: number): number {
-  const t = SHIP_TYPES[shipTypeIdx] || SHIP_TYPES[0];
   const missing = Math.max(0, maxHull - Math.max(0, hull));
   if (missing <= 0) return 0;
   const raw = missing * (3 + shipTypeIdx * 2);
   return Math.max(10, Math.round(raw * (1 - portRepairDiscount(portLv))));
+}
+
+export interface PortConcessionSavings {
+  portLv: number;
+  taxDiscountPct: number;
+  repairDiscountPct: number;
+  buildDiscountPct: number;
+  estTaxSavings: number;
+  estRepairSavings: number;
+  estBuildSavings: number;
+}
+
+export function computePortConcessionSavings(
+  portLv: number,
+  refTradeValue = 1000,
+  shipTypeIdx = 0,
+  missingHull = 40,
+  maxHull = 100,
+): PortConcessionSavings {
+  const safeLv = Math.max(0, Math.floor(portLv || 0));
+  const taxRate = portTaxDiscount(safeLv);
+  const repRate = portRepairDiscount(safeLv);
+  const buildRate = safeLv >= 3 ? 0.15 : safeLv === 2 ? 0.06 : 0;
+  const baseRepair = shipRepairCost(shipTypeIdx, Math.max(0, maxHull - Math.max(0, missingHull)), maxHull, 0);
+  const discRepair = shipRepairCost(shipTypeIdx, Math.max(0, maxHull - Math.max(0, missingHull)), maxHull, safeLv);
+  const baseBuild = shipBuildCost(shipTypeIdx, 0);
+  const discBuild = shipBuildCost(shipTypeIdx, safeLv);
+  return {
+    portLv: safeLv,
+    taxDiscountPct: Math.round(taxRate * 100),
+    repairDiscountPct: Math.round(repRate * 100),
+    buildDiscountPct: Math.round(buildRate * 100),
+    estTaxSavings: Math.round(Math.max(0, refTradeValue) * taxRate),
+    estRepairSavings: Math.max(0, baseRepair - discRepair),
+    estBuildSavings: Math.max(0, baseBuild - discBuild),
+  };
 }
 
 export function computeShipEffectiveCap(shipTypeIdx: number, hull = 100): number {
@@ -677,3 +716,81 @@ export function isInvestmentUnlocked(requiredLevel: number, playerLevel: number,
   return ownedCount > 0 || playerLevel >= requiredLevel;
 }
 
+export type CaravanPresetId = 'safe_food' | 'silk_spice' | 'near_ports' | 'balanced';
+
+export interface CaravanPresetDef {
+  id: CaravanPresetId;
+  label: string;
+  shortLabel: string;
+  icon: string;
+  strat: 0 | 1 | 2;
+  desc: string;
+}
+
+export const CARAVAN_PRESETS: readonly CaravanPresetDef[] = [
+  {
+    id: 'safe_food',
+    label: 'Güvenli Gıda Hattı',
+    shortLabel: 'Güvenli Gıda',
+    icon: '🌾',
+    strat: 2,
+    desc: 'Düşük riskli, temel gıda ve zaruri erzak ticareti',
+  },
+  {
+    id: 'silk_spice',
+    label: 'Yüksek Kârlı İpek/Baharat',
+    shortLabel: 'İpek & Baharat',
+    icon: '🧵',
+    strat: 1,
+    desc: 'Yüksek marjlı nadir mallar ve lüks emtia odaklı',
+  },
+  {
+    id: 'near_ports',
+    label: 'Yakın Limanlar',
+    shortLabel: 'Yakın Limanlar',
+    icon: '⚓',
+    strat: 0,
+    desc: 'Kısa mesafeli, deniz bağlantılı limanlar arası hızlı sefer',
+  },
+  {
+    id: 'balanced',
+    label: 'Dengeli',
+    shortLabel: 'Dengeli',
+    icon: '⚖️',
+    strat: 0,
+    desc: 'En kârlı fiyat farkını dengeli riskle takip eder',
+  },
+] as const;
+
+export function getCaravanPresetDef(presetId: string | undefined): CaravanPresetDef | undefined {
+  if (!presetId) return undefined;
+  return CARAVAN_PRESETS.find((p) => p.id === presetId);
+}
+
+export interface ResolvedCaravanPreset {
+  preset: CaravanPresetDef;
+  strat: 0 | 1 | 2;
+  targetPortIdx: number | null;
+}
+
+export function resolveCaravanPreset(
+  presetId: string,
+  originCityIdx: number,
+  ports: readonly number[],
+  distanceFn: (a: number, b: number) => number,
+): ResolvedCaravanPreset {
+  const preset = CARAVAN_PRESETS.find((p) => p.id === presetId) ?? CARAVAN_PRESETS[3];
+  let targetPortIdx: number | null = null;
+  if (preset.id === 'near_ports' && ports.length > 0) {
+    let bestDist = Infinity;
+    for (const p of ports) {
+      if (p === originCityIdx) continue;
+      const d = distanceFn(originCityIdx, p);
+      if (Number.isFinite(d) && d < bestDist) {
+        bestDist = d;
+        targetPortIdx = p;
+      }
+    }
+  }
+  return { preset, strat: preset.strat, targetPortIdx };
+}

@@ -66,7 +66,7 @@ import { createContextViews } from "./contextViews.ts";
 import { createMapUI } from "./mapView.ts";
 import { CNOTE, ENC_LAND, ENC_SEA, ENG, ENS } from "./loreData.ts";
 import { advanceFixedSteps } from "./simulationClock.ts";
-import { G_META, ALCOHOL_SET, isAlcohol, isMuslimCity, goodWeight, isPerishable } from "./goods.ts";
+import { G_META, ALCOHOL_SET, isAlcohol, isMuslimCity, goodWeight, isPerishable, computePerishableSpoilageRisk } from "./goods.ts";
 import { createAudioEngine } from "./audio.ts";
 import { createSaveIO } from "./saveIO.ts";
 import { createSettingsActions } from "./settingsActions.ts";
@@ -139,6 +139,8 @@ import {
   countCorridorEdges,
   computeGameDate,
   rankQuickDispatchTargets,
+  getCaravanPresetDef,
+  resolveCaravanPreset,
 } from "./mechanics.ts";
 
 interface DynastySummary {
@@ -286,21 +288,82 @@ function boostTrip() {
   playSfx("depart"); save(); render();
 }
 
+function getSpoilageRisk(toCity: number, tripSecs: number) {
+  let hasPerish = false;
+  for (let gi = 0; gi < G.length; gi++) {
+    if ((S.inv[gi] || 0) > 0 && isPerishable(gi)) { hasPerish = true; break; }
+  }
+  if (!hasPerish) return computePerishableSpoilageRisk({ tripSecs: 0, seasonIdx: ssnIdx(), hasSalt: false });
+  const whMap = S.wh || {};
+  const destWarehouseLv = whMap[toCity]?.lv || 0;
+  let ownedWarehouseMaxLv = 0;
+  for (const k in whMap) {
+    const wLv = whMap[k]?.lv || 0;
+    if (wLv > ownedWarehouseMaxLv) ownedWarehouseMaxLv = wLv;
+  }
+  return computePerishableSpoilageRisk({
+    tripSecs,
+    seasonIdx: ssnIdx(),
+    hasSalt: (S.inv[4] || 0) > 0,
+    destWarehouseLv,
+    ownedWarehouseMaxLv,
+  });
+}
+
+function nearHanSpot(t: TripState): boolean {
+  const path = t.path || [t.from, t.to];
+  const passed = t.passed || 0;
+  const curNode = path[passed] ?? t.from;
+  const nextNode = path[Math.min(path.length - 1, passed + 1)] ?? t.to;
+  if (S.ks && (S.ks[curNode] > 0 || S.ks[nextNode] > 0)) return true;
+  return HAN_SPOTS.some(([a, b]) => (a === curNode && b === nextNode) || (a === nextNode && b === curNode));
+}
+
 function restOnTrip() {
   const t = S.trip; if (!t || t.molaUsed || S.enc) return;
   const curNode = t.path && t.path[t.passed || 0] != null ? t.path[t.passed || 0] : t.from;
   const hasHan = (S.ks && S.ks[curNode] > 0) || 0;
-  const cost = hasHan ? 0 : 35;
-  if (S.gold < cost) { setLog("Kervansarayda mola için 35 altın gerekiyor.", "warn"); playSfx("warn"); render(); return; }
+  const isDiscounted = !hasHan && nearHanSpot(t);
+  const cost = hasHan ? 0 : (isDiscounted ? 18 : 35);
+  if (S.gold < cost) { setLog(`Kervansarayda mola için ${cost} altın gerekiyor.`, "warn"); playSfx("warn"); render(); return; }
   if (cost > 0) S.gold -= cost;
   t.molaUsed = 1;
+  if (isDiscounted) t.hanDiscountUsed = 1;
   t.morale = Math.min(100, (t.morale ?? 84) + 22);
   t.fatigue = Math.max(0, (t.fatigue ?? 15) - 35);
   t.noRaid = 1;
   const now = Date.now(), rem = Math.max(1500, t.end - now);
   rescaleTripLegs(t, now, now + rem + 3000);
-  pushTripChronicle(t, `Kervansarayda mola verildi (${cost ? cost + " 🪙" : "Ücretsiz Han"}): moral +22, yol riski azaldı.`, "good");
-  setLog(`🕌 Kervansaray Molası: Moral yükseldi, yorgunluk azaldı${cost ? " (-35 🪙)" : " (Han ücretsiz)"}.`, "good");
+  const costNote = hasHan ? "Ücretsiz Han" : (isDiscounted ? `${cost} 🪙 · Han indirimi` : `${cost} 🪙`);
+  pushTripChronicle(t, `Kervansarayda mola verildi (${costNote}): moral +22, yol riski azaldı.`, "good");
+  setLog(`🕌 Kervansaray Molası: Moral yükseldi, yorgunluk azaldı (${costNote}).`, "good");
+  playSfx("rest"); save(); render();
+}
+
+function hireTripEscort() {
+  const t = S.trip; if (!t || t.escortUsed || t.noRaid || S.enc) return;
+  const cost = 75;
+  if (S.gold < cost) { setLog("Geçici muhafız tutmak için 75 altın gerekiyor.", "warn"); playSfx("warn"); render(); return; }
+  S.gold -= cost;
+  t.escortUsed = 1;
+  const oldRisk = t.riskPct ?? 12;
+  t.riskPct = Math.max(2, Math.round(oldRisk * 0.5));
+  t.morale = Math.min(100, (t.morale ?? 84) + 8);
+  pushTripChronicle(t, `Geçici muhafız tutuldu (-${cost} 🪙): risk %${oldRisk} → %${t.riskPct}, moral +8.`, "good");
+  setLog(`🛡️ Geçici Muhafız: Baskın riski %${oldRisk} → %${t.riskPct} düştü (-${cost} 🪙).`, "good");
+  playSfx("depart"); save(); render();
+}
+
+function detourTripPass() {
+  const t = S.trip; if (!t || t.detourUsed || S.enc) return;
+  t.detourUsed = 1;
+  const oldRisk = t.riskPct ?? 12;
+  t.riskPct = Math.max(2, oldRisk - 12);
+  t.fatigue = Math.min(100, (t.fatigue ?? 12) + 5);
+  const now = Date.now(), rem = Math.max(1500, t.end - now);
+  rescaleTripLegs(t, now, now + rem + 5000);
+  pushTripChronicle(t, `Güvenli çevre yolu seçildi (+5 sn): risk %${oldRisk} → %${t.riskPct}.`, "info");
+  setLog(`↩️ Güvenli Çevre Yolu: Süre +5 sn uzadı, baskın riski %${oldRisk} → %${t.riskPct} düştü.`, "good");
   playSfx("rest"); save(); render();
 }
 
@@ -574,9 +637,9 @@ function hanCardHtml(): string {
   </div>`;
 }
 
-function raidP(path: number[], noRaid: number, hasSea: boolean) {
+function raidP(path: number[], noRaid: number, hasSea: boolean, overrideRiskPct?: number) {
   if (noRaid || !L()) return;
-  const rk = findPath(path[0], path[path.length - 1], false).risk;
+  const rk = typeof overrideRiskPct === "number" ? Math.max(0, Math.min(0.95, overrideRiskPct / 100)) : findPath(path[0], path[path.length - 1], false).risk;
   if (Math.random() >= rk) return;
   const f = 0.26 + Math.random() * 0.26;
   let v = 0, n = 0;
@@ -1063,10 +1126,18 @@ function plan(c: CaravanState, t: number) {
   const stg = c.strat || 0;
   G.forEach((g, i) => {
     if (stg === 1 && !g[3]) return;
+    if (stg === 2 && (g[3] || isAlcohol(i) || isPerishable(i))) return;
     const m = g[2] * (((C[y] && C[y].m && C[y].m[i]) || 1) * CF.spread - ((C[x] && C[x].m && C[x].m[i]) || 1));
     if (m > bm) { bm = m; bestIdx = i; }
   });
-  if (bestIdx < 0 && stg === 1) {
+  if (bestIdx < 0 && stg === 2) {
+    G.forEach((g, i) => {
+      if (g[3] || isAlcohol(i)) return;
+      const m = g[2] * (((C[y] && C[y].m && C[y].m[i]) || 1) * CF.spread - ((C[x] && C[x].m && C[x].m[i]) || 1));
+      if (m > bm) { bm = m; bestIdx = i; }
+    });
+  }
+  if (bestIdx < 0 && (stg === 1 || stg === 2)) {
     G.forEach((g, i) => {
       const m = g[2] * (((C[y] && C[y].m && C[y].m[i]) || 1) * CF.spread - ((C[x] && C[x].m && C[x].m[i]) || 1));
       if (m > bm) { bm = m; bestIdx = i; }
@@ -1109,7 +1180,28 @@ function arrive(c: CaravanState) {
   c.earned += f; S.profit += f; S.xp = (S.xp || 0) + Math.max(0, f) * 0.05; c.runs++; S.nCv = (S.nCv || 0) + 1; c.at = y;
 }
 function cvStep() { let k = 0; S.cv.forEach((c) => { let i = 0; while (c.end <= Date.now() && i++ < 30) { const e = c.end; arrive(c); plan(c, e); k = 1; } }); return k; }
-function cvStrat(i: number) { const c = S.cv[i]; if (!c) return; c.strat = ((c.strat || 0) + 1) % 3; S.log = "Kervan stratejisi: " + ["Dengeli", "Nadir/Emtia", "Güvenli"][c.strat]; save(); render(); }
+let lastPreset = "";
+function applyCaravanPreset(presetId: string) {
+  if (!S.cv.length) return;
+  const pDef = getCaravanPresetDef(presetId);
+  if (!pDef) return;
+  lastPreset = pDef.id;
+  let portReassigned = 0;
+  S.cv.forEach((c) => {
+    const resolved = resolveCaravanPreset(pDef.id, c.a, PORTS, km);
+    c.preset = resolved.preset.id;
+    c.strat = resolved.strat;
+    if (resolved.targetPortIdx !== null && resolved.targetPortIdx !== c.a && resolved.targetPortIdx !== c.b) {
+      c.b = resolved.targetPortIdx;
+      portReassigned++;
+    }
+  });
+  setLog(`${pDef.icon} Şablon uygulandı (${S.cv.length} kervan): ${pDef.label}${portReassigned ? ` · ${portReassigned} kervan yakın limana yönlendirildi` : ""}.`, "good");
+  beep(560, 0.1);
+  save();
+  render();
+}
+function cvStrat(i: number) { const c = S.cv[i]; if (!c) return; c.strat = ((c.strat || 0) + 1) % 3; delete c.preset; S.log = "Kervan stratejisi: " + ["Dengeli", "İpek/Nadir", "Güvenli Gıda"][c.strat]; save(); render(); }
 function cvUp(i: number, kind: string) {
   const c = S.cv[i]; if (!c) return;
   const cost = kind === "cap" ? 600 : 800;
@@ -1160,7 +1252,7 @@ function hire(y: number) {
   else { S.gold -= T.pr; const c: CaravanState = { y, a: hA, b: hB, at: hA, to: 0, start: 0, end: 0, path: [hA], cargo: [-1, 0], cost: 0, earned: 0, runs: 0, paused: 0 }; plan(c, Date.now()); S.cv.push(c); setLog(T.n + " kervanı yola çıktı.", "good"); beep(520, 0.1); }
   save(); render();
 }
-const caravanView = createCaravanView(() => ({ cvSub, S, FLEET_MAX, fleetTab, TY, ren, escapeHtml, C, G, render, opts, hA, hB }));
+const caravanView = createCaravanView(() => ({ cvSub, S, FLEET_MAX, fleetTab, TY, ren, escapeHtml, C, G, render, opts, hA, hB, lastPreset }));
 function cvTab() { return caravanView(); }
 
 const warAt = (c: number) => WARS.find((w) => { const y = yr(); return y >= w.y1 && y <= w.y2 && (C[c].st === w.a || C[c].st === w.b); });
@@ -1749,7 +1841,7 @@ const tradeActions=createTradeActions({
   getState:()=>S,C,G,PORTS_SET,CF,EAST_CITIES,setLog,beep,playSfx,save,render,isAlcohol,isMuslimCity,
   ensureStock,effectiveCap,L,pr,cityMaxStock,sp,tax,ssnIdx,ctXp,syncTaxYear,smugRisk,
   findPath,getRouteMode:()=>routeMode,setFull,fpClear,edgeSecs,totalCap,
-  setSel:v=>{sel=v},setSelRoad:v=>{selRoad=v},
+  setSel:v=>{sel=v},setSelRoad:v=>{selRoad=v},getSpoilageRisk,
 });
 const {buy,sell,go}=tradeActions;
 
@@ -1856,16 +1948,18 @@ function tick(){
           if(rationCost>0)S.gold-=rationCost;
           let spoiledMsg="";
           if(tripSecs>=18){
-            const hasSalt=S.inv[4]>0,chance=hasSalt?0.06:0.18;
-            for(let gi=0;gi<G.length;gi++){
-              if(S.inv[gi]>0&&isPerishable(gi)&&Math.random()<chance){
-                S.inv[gi]--;if(!S.inv[gi])S.avg[gi]=0;
-                spoiledMsg=" (1 "+G[gi][0]+" yolda bozuldu)";break;
+            const spRisk=getSpoilageRisk(t.to,tripSecs);
+            if(spRisk.chance>0){
+              for(let gi=0;gi<G.length;gi++){
+                if(S.inv[gi]>0&&isPerishable(gi)&&Math.random()<spRisk.chance){
+                  S.inv[gi]--;if(!S.inv[gi])S.avg[gi]=0;
+                  spoiledMsg=" (1 "+G[gi][0]+" yolda bozuldu)";break;
+                }
               }
             }
           }
           playSfx(spoiledMsg?"warn":"arrive");setLog(C[t.to].n+" pazarına vardın (erzak -"+rationCost+" 💰)"+spoiledMsg+".",spoiledMsg?"warn":"good");
-          raidP(t.path||[t.from,t.to],t.noRaid,t.hasSea);k=1;
+          raidP(t.path||[t.from,t.to],t.noRaid,t.hasSea,t.riskPct);k=1;
         }
       }
     }
@@ -2353,6 +2447,7 @@ const mapUI=createMapUI(()=>({
   setMapZoom: (v: number) => { mapZoom = v; },
   setMapCenter: (v: WorldPoint) => { mapCenter = v; },
   setMapInited: (v: boolean) => { mapInited = v; },
+  getSpoilageRisk,
 }));
 const fleetSimulation=createFleetSimulation({
   getState:()=>S,ui:fleetUI,C,G,PORTS,PORTS_SET,ADJ,CF,SHIP_TYPES,FLEET_MAX,
@@ -2655,7 +2750,7 @@ function goalCardHtml(){
 
 
 const screenViews=createScreenViews(()=>({
-  S,C,G,ic,boostTrip,restOnTrip,ssn,ssnIdx,isSeaEdge,terrainOf,tab,render,logHtml,cvTab,hanTab,loncaTab,stats,
+  S,C,G,ic,boostTrip,restOnTrip,hireTripEscort,detourTripPass,nearHanSpot,ssn,ssnIdx,isSeaEdge,terrainOf,tab,render,logHtml,cvTab,hanTab,loncaTab,stats,
   settingsTab,bkList,bkRestore,errLogHtml,tripPanelHtml,marketHtml,
 }));
 function tripPanelHtml(){return screenViews.tripPanelHtml()}
@@ -2669,7 +2764,7 @@ const marketView=createMarketView(()=>({
   stockPressure,evm,ssnMult,routeAnalyzeForGood,gCatObj,demandLabel,goodWeight,
   isPerishable,sparkSvg,buy,sell,openQty,buildCargoManifest,cityDisplayName,
   kcOpen,kcHtml,STATES,TAXS,lv,tax,news,cityTraitLine,smugHtml,showBoard,boardHtml,
-  mktInfoOpen,mktStripOpen,mktAssist,getQuickDispatchTargets,toggleBoard,save,
+  mktInfoOpen,mktStripOpen,mktAssist,getQuickDispatchTargets,toggleBoard,save,getSpoilageRisk,
 }));
 function marketHtml(){return marketView()}
 
@@ -2864,6 +2959,7 @@ const clickActionHandlers: Record<string, (el: ActionTarget, ev: Event) => void>
   },
   cvShow: (el) => cvShow(Number(el.dataset.arg)),
   cvStrat: (el) => cvStrat(Number(el.dataset.arg)),
+  applyCaravanPreset: (el) => applyCaravanPreset(el.dataset.arg || "balanced"),
   cvUp: (el) => cvUp(Number(el.dataset.arg), el.dataset.arg2 || ""),
   cvToggle: (el) => cvToggle(Number(el.dataset.arg)),
   cvSell: (el) => cvSell(Number(el.dataset.arg)),
@@ -2922,6 +3018,8 @@ const clickActionHandlers: Record<string, (el: ActionTarget, ev: Event) => void>
   toggleLegend: () => toggleLegend(),
   toggleMapPills: () => toggleMapPills(),
   restOnTrip: () => restOnTrip(),
+  hireTripEscort: () => hireTripEscort(),
+  detourTripPass: () => detourTripPass(),
   boostTrip: () => boostTrip(),
   clearSelRoad: () => { selRoad = null; mapUI.refresh(); },
   clearSel: () => { sel = null; mapUI.refresh(); },

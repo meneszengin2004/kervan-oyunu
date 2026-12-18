@@ -10,7 +10,7 @@ export function createTradeActions(deps: TradeActionDependencies) {
     C,G,PORTS_SET,CF,EAST_CITIES,setLog,beep,playSfx,save,render,isAlcohol,isMuslimCity,
     ensureStock,effectiveCap,L,pr,cityMaxStock,sp,tax,ssnIdx,ctXp,syncTaxYear,
     smugRisk,findPath,getRouteMode,setFull,fpClear,edgeSecs,totalCap,
-    setSel,setSelRoad,
+    setSel,setSelRoad,getSpoilageRisk,
   } = deps;
   const sfx=(kind:"coin"|"buy"|"depart"|"arrive"|"alert"|"warn"|"milestone"|"rest",f:number,d:number)=>{
     if(playSfx)playSfx(kind);else beep(f,d);
@@ -62,18 +62,25 @@ function go(to: number, mode?: string){
   }
   let t=Date.now();const legs=[t];
   for(let i=0;i<rt.path.length-1;i++){t+=edgeSecs(rt.path[i],rt.path[i+1],true)*1000;legs.push(t)}
+  const tripSecs=Math.max(1,Math.round((t-legs[0])/1000));
+  const perish=getSpoilageRisk?getSpoilageRisk(to,tripSecs):{pct:0,level:"none",label:""};
   const wasRested=!!S.rested;
+  const chron=[{t:legs[0],txt:`${C[S.at].n} kapısından ${C[to].n} yönüne yola çıkıldı (${L()} yük).`,tone:"info"}];
+  if(perish.pct>0){
+    chron.push({t:legs[0],txt:`🔥 Bozulabilir yük uyarısı: ${perish.label}.`,tone:perish.level==="high"?"bad":"warn"});
+  }
   S.trip={
     from:S.at,to,path:rt.path,legs,start:legs[0],end:legs[legs.length-1],
     passed:0,evDone:0,noRaid:0,hasSea:rt.hasSea,
     morale:wasRested?94:84,fatigue:wasRested?4:12,molaUsed:0,evCount:0,
     riskPct:Math.round((rt.risk||0)*100),
-    chronicle:[{t:legs[0],txt:`${C[S.at].n} kapısından ${C[to].n} yönüne yola çıkıldı (${L()} yük).`,tone:"info"}],
+    perishRiskPct:perish.pct>0?perish.pct:0,
+    chronicle:chron,
   };
   if(S.rested)S.rested=0;
   setSelRoad(null);S.enc=null;
   sfx("depart",520,.14);
-  setLog(rt.path.map(i=>C[i].n).join(" → ")+(rt.hasSea?" (Deniz & Kara)":"")+" rotasına çıkıldı.","info");
+  setLog(rt.path.map(i=>C[i].n).join(" → ")+(rt.hasSea?" (Deniz & Kara)":"")+" rotasına çıkıldı."+(perish.pct>0?" 🔥 "+perish.label:""),perish.level==="high"?"warn":"info");
   setSel(null);save();render();
 }
 

@@ -24,7 +24,11 @@ import {
   computeGameDate,
   isInvestmentUnlocked,
   rankQuickDispatchTargets,
+  computePortConcessionSavings,
+  CARAVAN_PRESETS,
+  resolveCaravanPreset,
 } from './mechanics.ts';
+import { computePerishableSpoilageRisk } from './goods.ts';
 
 test('computeSmartCargoPlan picks highest guaranteed known arbitrage trade within budget & capacity', () => {
   const plan = computeSmartCargoPlan({
@@ -482,4 +486,88 @@ test('isInvestmentUnlocked enforces level milestones while preserving existing s
   assert.equal(isInvestmentUnlocked(5, 1, 1), true);
   assert.equal(isInvestmentUnlocked(3, 2, 2), true);
 });
+
+test('SHIP_TYPES expose Turkish role labels and computePortConcessionSavings reflects concession tiers', () => {
+  assert.equal(SHIP_TYPES.length, 3);
+  for (const st of SHIP_TYPES) {
+    assert.ok(st.role && st.role.length > 0);
+  }
+  assert.equal(SHIP_TYPES[0].role, 'Hızlı Kurye');
+  assert.equal(SHIP_TYPES[1].role, 'Muhafızlı Ticaret');
+  assert.equal(SHIP_TYPES[2].role, 'Ağır Yük Kalyonu');
+
+  const lv0 = computePortConcessionSavings(0, 1000, 0, 40, 100);
+  assert.equal(lv0.taxDiscountPct, 0);
+  assert.equal(lv0.repairDiscountPct, 0);
+  assert.equal(lv0.buildDiscountPct, 0);
+  assert.equal(lv0.estTaxSavings, 0);
+
+  const lv2 = computePortConcessionSavings(2, 1000, 0, 40, 100);
+  const lv3 = computePortConcessionSavings(3, 1000, 0, 40, 100);
+  assert.ok(lv2.taxDiscountPct > 0 && lv3.taxDiscountPct > lv2.taxDiscountPct);
+  assert.ok(lv2.repairDiscountPct > 0 && lv3.repairDiscountPct > lv2.repairDiscountPct);
+  assert.ok(lv2.buildDiscountPct > 0 && lv3.buildDiscountPct > lv2.buildDiscountPct);
+  assert.ok(lv3.estTaxSavings > lv2.estTaxSavings);
+  assert.ok(lv3.estRepairSavings > 0);
+  assert.ok(lv3.estBuildSavings > 0);
+});
+
+test('CARAVAN_PRESETS and resolveCaravanPreset map all 4 presets and pick closest port', () => {
+  assert.equal(CARAVAN_PRESETS.length, 4);
+  const dist = (a: number, b: number) => Math.abs(a - b) * 100;
+
+  const safeFood = resolveCaravanPreset('safe_food', 0, [2, 5, 9], dist);
+  assert.equal(safeFood.strat, 2);
+  assert.equal(safeFood.targetPortIdx, null);
+
+  const silkSpice = resolveCaravanPreset('silk_spice', 0, [2, 5, 9], dist);
+  assert.equal(silkSpice.strat, 1);
+
+  const nearPorts = resolveCaravanPreset('near_ports', 4, [1, 5, 9], dist);
+  assert.equal(nearPorts.strat, 0);
+  assert.equal(nearPorts.targetPortIdx, 5);
+
+  // Skips origin port itself
+  const skipOrigin = resolveCaravanPreset('near_ports', 5, [5, 8], dist);
+  assert.equal(skipOrigin.targetPortIdx, 8);
+
+  const fallback = resolveCaravanPreset('unknown_id', 0, [1], dist);
+  assert.equal(fallback.preset.id, 'balanced');
+});
+
+test('computePerishableSpoilageRisk scales by duration, season, salt, and warehouse level', () => {
+  const shortTrip = computePerishableSpoilageRisk({ tripSecs: 10, seasonIdx: 1, hasSalt: false });
+  assert.equal(shortTrip.chance, 0);
+  assert.equal(shortTrip.pct, 0);
+  assert.equal(shortTrip.level, 'none');
+
+  const summerLong = computePerishableSpoilageRisk({ tripSecs: 60, seasonIdx: 1, hasSalt: false });
+  const springLong = computePerishableSpoilageRisk({ tripSecs: 60, seasonIdx: 0, hasSalt: false });
+  const winterLong = computePerishableSpoilageRisk({ tripSecs: 60, seasonIdx: 3, hasSalt: false });
+  assert.ok(summerLong.chance > springLong.chance);
+  assert.ok(springLong.chance > winterLong.chance);
+
+  const withSalt = computePerishableSpoilageRisk({ tripSecs: 60, seasonIdx: 1, hasSalt: true });
+  assert.ok(withSalt.chance < summerLong.chance);
+
+  const remoteWh = computePerishableSpoilageRisk({
+    tripSecs: 60,
+    seasonIdx: 1,
+    hasSalt: false,
+    destWarehouseLv: 0,
+    ownedWarehouseMaxLv: 2,
+  });
+  const destWh = computePerishableSpoilageRisk({
+    tripSecs: 60,
+    seasonIdx: 1,
+    hasSalt: false,
+    destWarehouseLv: 2,
+    ownedWarehouseMaxLv: 2,
+  });
+  assert.equal(remoteWh.warehouseProtected, false);
+  assert.equal(destWh.warehouseProtected, true);
+  assert.ok(remoteWh.chance < summerLong.chance);
+  assert.ok(destWh.chance < remoteWh.chance);
+});
+
 

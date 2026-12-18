@@ -83,6 +83,7 @@ export interface MarketViewDependencies {
   mktStripOpen: boolean;
   mktAssist: boolean;
   getQuickDispatchTargets: (maxTargets?: number) => QuickDispatchTarget[];
+  getSpoilageRisk?: (toCity: number, tripSecs: number) => { pct: number; level: string; label: string; seasonNote: string; warehouseProtected: boolean };
   toggleBoard?: () => void;
   save?: () => void;
 }
@@ -98,7 +99,7 @@ export function createMarketView(readDeps: () => MarketViewDependencies) {
       stockPressure,evm,ssnMult,routeAnalyzeForGood,gCatObj,demandLabel,goodWeight,
       isPerishable,sparkSvg,buy,sell,openQty,buildCargoManifest,cityDisplayName,
       kcOpen,kcHtml,STATES,TAXS,lv,tax,news,cityTraitLine,smugHtml,showBoard,boardHtml,
-      mktInfoOpen,mktStripOpen,mktAssist,getQuickDispatchTargets,
+      mktInfoOpen,mktStripOpen,mktAssist,getQuickDispatchTargets,getSpoilageRisk,
     } = readDeps();
 
   const cap=effectiveCap(),curCity=C[S.at],simple=simpleUI();
@@ -213,7 +214,7 @@ export function createMarketView(readDeps: () => MarketViewDependencies) {
     if(wkG===i)bd.push(`<span class="tag muted">🚩 Sefer</span>`);
     rows+=`<div class="gd ${c}${S.inv[i]?" own":""}"><div class="gd-ico" aria-hidden="true">${g[1]}</div>
       <div class="gd-main"><div class="gd-name"><b>${g[0]}</b>${bd.join("")}</div></div>
-      <div class="gd-sub">Stok <b>${stQty}</b> · Talep: <b>${alcBanned?"Yasak":demandLabel(r)}</b> · ${goodWeight(i)} kg${isPerishable(i)?" · ⏳":""}${S.inv[i]?` · Elde <b>${S.inv[i]}</b> <small>(Ort. ${Math.round(S.avg[i])} · ${diff>=0?"+":""}${diff})</small>`:""}</div>
+      <div class="gd-sub">Stok <b>${stQty}</b> · Talep: <b>${alcBanned?"Yasak":demandLabel(r)}</b> · ${goodWeight(i)} kg${isPerishable(i)?` · <span class="perish-tag low" title="Uzun ve sıcak rotalarda bozulabilir; Tuz veya hedef şehirde Ambar korur">⏳ Bozulabilir</span>`:""}${S.inv[i]?` · Elde <b>${S.inv[i]}</b> <small>(Ort. ${Math.round(S.avg[i])} · ${diff>=0?"+":""}${diff})</small>`:""}</div>
       <div class="gd-px"><div><small>AL</small><b>${buyP}</b></div><div class="s"><small>SAT</small><b>${sellP}</b>${sparkSvg(S.at,i)}</div></div>
       <div class="gd-act"><button class="btn sm pri"${canBuy?"":` disabled title="${disBuyWhy}"`} data-action="buy" data-arg="${i}" data-arg2="1" aria-label="${g[0]} 1 adet al">+1</button><button class="btn sm ghost"${maxBuy>=5?"":` disabled title="${maxBuy>0?"En fazla "+maxBuy+" adet alınabilir":disBuyWhy}"`} data-action="buy" data-arg="${i}" data-arg2="5" aria-label="${g[0]} 5 adet al">+5</button><button class="btn sm ghost"${maxBuy>0?` title="Alınabilecek en fazla miktarı al"`:` disabled title="${disBuyWhy}"`} data-action="buy" data-arg="${i}" data-arg2="${Math.max(1,maxBuy)}">Maks</button>${S.inv[i]>0?`<button class="btn sm"${alcBanned?` disabled title="Müslüman şehirlerde alkol satışı yasaktır"`:""} data-action="sell" data-arg="${i}" data-arg2="1" aria-label="${g[0]} 1 adet sat">Sat</button><button class="btn sm gold"${alcBanned?` disabled title="Müslüman şehirlerde alkol satışı yasaktır"`:` title="Elimdeki tüm ${g[0]} stoğunu sat"`} data-action="sell" data-arg="${i}" data-arg2="-1" aria-label="Elimdeki tüm ${g[0]} stoğunu sat">Tümü</button>`:""}<button class="btn sm ghost" data-action="openQty" data-arg="${i}" data-arg2="${maxBuy}" aria-label="Miktar seç" title="Özel miktar seç">${ic("filter")}</button></div></div>`;
   });
@@ -230,6 +231,7 @@ export function createMarketView(readDeps: () => MarketViewDependencies) {
         const st=STATES[targetCity.st];
         const rkCls=dt.riskPct>=26?"bad":dt.riskPct>=14?"mid":"good";
         const profStr=(dt.estProfit>=0?"+":"")+fmt(dt.estProfit)+" 🪙";
+        const spWarn=getSpoilageRisk?getSpoilageRisk(dt.cityIdx,dt.secs):null;
         return `<div class="dispatch-item">
           <div class="dispatch-top">
             <div><b>${cityDisplayName(targetCity.n)}</b><small>${st?st.sn+" · ":""}${dt.hasSea?"⛵ Deniz":"🐪 Kara"} · ${dt.secs} sn (~${dt.days} gün)</small></div>
@@ -237,6 +239,7 @@ export function createMarketView(readDeps: () => MarketViewDependencies) {
           </div>
           <div class="dispatch-meta">
             <span class="dispatch-risk ${rkCls}">%${dt.riskPct} risk</span>
+            ${spWarn&&spWarn.pct>0?`<span class="perish-tag ${spWarn.level}" title="${escapeHtml(spWarn.seasonNote+(spWarn.warehouseProtected?" · Hedef ambar koruması aktif":" · Tuz veya hedef ambar riski düşürür"))}">🔥 %${spWarn.pct} bozulma</span>`:""}
             <span class="dispatch-topgood">${G[dt.topGoodIdx][1]} ${G[dt.topGoodIdx][0]}</span>
           </div>
           <div class="dispatch-acts">
@@ -269,7 +272,8 @@ export function createMarketView(readDeps: () => MarketViewDependencies) {
         const hereBadge=bestCi===null
           ?(m.localDiff>0?`<span class="tag good">Burada Sat</span>`:(m.localDiff<0?`<span class="tag bad">Zararlı</span>`:`<span class="tag muted">Başabaş</span>`))
           :`<span class="tag">${dest}</span>`;
-        return `<div class="manifest-row"><div><b>${G[m.goodIdx][1]} ${G[m.goodIdx][0]} ×${m.qty}</b> ${hereBadge}<small>Ort. ${m.avgCost} 🪙 • Yerel ${m.localSell} 🪙${bestCi!==null?` • En iyi ${m.bestSell} 🪙`:""}</small></div><div class="manifest-act"><span class="${gain>=0?"pos":"neg"}">${gain>=0?"+":""}${fmt(gain)}</span>${bestCi===null?(!alcBanHere?`<button class="btn sm pri" data-action="sell" data-arg="${m.goodIdx}" data-arg2="-1">Sat</button>`:""):`<button class="btn sm ghost" data-action="tellalGo" data-arg="${bestCi}" aria-label="Haritada gör" title="${dest} haritada gör">${ic("map")}</button>`}</div></div>`;
+        const pBadge=isPerishable(m.goodIdx)?`<span class="perish-tag low" title="Uzun ve sıcak rotalarda bozulabilir">⏳</span>`:"";
+        return `<div class="manifest-row"><div><b>${G[m.goodIdx][1]} ${G[m.goodIdx][0]} ×${m.qty}</b> ${hereBadge} ${pBadge}<small>Ort. ${m.avgCost} 🪙 • Yerel ${m.localSell} 🪙${bestCi!==null?` • En iyi ${m.bestSell} 🪙`:""}</small></div><div class="manifest-act"><span class="${gain>=0?"pos":"neg"}">${gain>=0?"+":""}${fmt(gain)}</span>${bestCi===null?(!alcBanHere?`<button class="btn sm pri" data-action="sell" data-arg="${m.goodIdx}" data-arg2="-1">Sat</button>`:""):`<button class="btn sm ghost" data-action="tellalGo" data-arg="${bestCi}" aria-label="Haritada gör" title="${dest} haritada gör">${ic("map")}</button>`}</div></div>`;
       }).join("")
       :`<div class="manifest-empty">Kervan ambarı boş. Pazardan kârlı yük alarak başlayabilirsin.</div>`)+`</div>`;
 
