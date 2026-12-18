@@ -2574,7 +2574,7 @@ function goalCardHtml(){
 
 
 const screenViews=createScreenViews(()=>({
-  S,C,G,ic,boostTrip,restOnTrip,ssn,tab,render,logHtml,cvTab,hanTab,loncaTab,stats,
+  S,C,G,ic,boostTrip,restOnTrip,ssn,ssnIdx,isSeaEdge,terrainOf,tab,render,logHtml,cvTab,hanTab,loncaTab,stats,
   settingsTab,bkList,bkRestore,errLogHtml,tripPanelHtml,marketHtml,
 }));
 function tripPanelHtml(){return screenViews.tripPanelHtml()}

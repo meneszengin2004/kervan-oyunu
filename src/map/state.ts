@@ -15,6 +15,7 @@ export const MG = {
   ECONOMY: -6,
   CLIMATE: -7,
   INVENTORY: -8,
+  FLOW: -9,
 } as const;
 
 export type MapModeCode = (typeof MG)[keyof typeof MG];
@@ -27,7 +28,8 @@ export function isPersistentMode(mg: number): boolean {
     mg !== MG.DANGER &&
     mg !== MG.GEO &&
     mg !== MG.ECONOMY &&
-    mg !== MG.CLIMATE
+    mg !== MG.CLIMATE &&
+    mg !== MG.FLOW
   );
 }
 
@@ -682,17 +684,30 @@ export function computeBaseKey(
   ssnIdx: number,
   hist: number,
   econVolSum: number,
+  flowSig = '',
 ): string {
   const modeKey = isPersistentMode(mg) ? 'p' : String(mg);
-  const extraKey = mg === MG.CLIMATE ? String(ssnIdx) : mg === MG.ECONOMY ? String(econVolSum) : '';
+  const extraKey =
+    mg === MG.CLIMATE
+      ? String(ssnIdx)
+      : mg === MG.ECONOMY
+        ? String(econVolSum)
+        : mg === MG.FLOW
+          ? flowSig
+          : '';
   return `${theme}|${modeKey}|${extraKey}|${hist}`;
 }
 
-export function computeLabelScaleKey(s: number, stateVer: number, zooming: boolean): string {
+export function computeLabelScaleKey(
+  s: number,
+  stateVer: number,
+  zooming: boolean,
+  compact = false,
+): string {
   const scaleBucket = zooming
     ? 'z' + Math.round(Math.log2(Math.max(0.01, s)) * 3)
     : String(Math.round(s * 500));
-  return `${scaleBucket}|${stateVer}`;
+  return compact ? `${scaleBucket}|${stateVer}|c` : `${scaleBucket}|${stateVer}`;
 }
 
 export function isMajorCityPure(params: {

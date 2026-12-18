@@ -3,6 +3,7 @@ import type { CityArbitrageReport, SeenEntry } from "./mechanics.ts";
 import type { City, GameState, Good, RoutePlan, StateInfo, TaxInfo, WorldEconomyEvent } from "./types.ts";
 import type { MountainPass, TerrainZone, TraitDef, WarDef, WorkshopDef } from "./worldData.ts";
 import { escapeHtml } from "./html.ts";
+import { describePathWeather, type RouteWeatherSegment } from "./weather.ts";
 
 export interface MapViewEngine {
   resize(force?: boolean): void;
@@ -89,8 +90,23 @@ export interface MapViewDependencies {
 /** Map shell, city cards and route details. State stays owned by runtime. */
 export function createMapUI(readDeps: () => MapViewDependencies) {
   const MAP_MODES=[
-    {v:-1,l:"Siyasi",i:"flag"},{v:-5,l:"Coğrafi",i:"layers"},{v:-3,l:"Ticari",i:"trend"},{v:-4,l:"Tehlike",i:"skull"},{v:-2,l:"Vergi",i:"tax"},{v:-6,l:"Ekonomi",i:"coin"},{v:-7,l:"İklim",i:"sun"},{v:-8,l:"Mülklerim",i:"invest"}
+    {v:-1,l:"Siyasi",i:"flag"},{v:-5,l:"Coğrafi",i:"layers"},{v:-3,l:"Ticari",i:"trend"},{v:-4,l:"Tehlike",i:"skull"},{v:-2,l:"Vergi",i:"tax"},{v:-6,l:"Ekonomi",i:"coin"},{v:-9,l:"Ticaret Akışı",i:"route"},{v:-7,l:"İklim",i:"sun"},{v:-8,l:"Mülklerim",i:"invest"}
   ];
+  function collectWeatherSegs(path: number[]): RouteWeatherSegment[] {
+    const { isSeaEdge, terrainOf } = readDeps();
+    const segs: RouteWeatherSegment[] = [];
+    for (let k = 0; k < path.length - 1; k++) {
+      const u = path[k];
+      const v = path[k + 1];
+      const t = terrainOf(u, v);
+      segs.push({
+        sea: isSeaEdge(u, v),
+        terrainKind: t.z ? t.z[7] : null,
+        passName: t.pass ? t.pass[0] : null,
+      });
+    }
+    return segs;
+  }
   function cityEcon(i: number) {
     const { cityProfile,G,ADJ,edgeRisk,S,WS,worldEvFor,HISTORICAL_POP,C } = readDeps();
 const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
@@ -269,14 +285,17 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
 
     const ow_=mapGood===-8?`<div><i class="lg-dot" style="background:#d4a22c"></i>Mülk, İkta, Liman, Ambar veya Han bulunan şehirler</div><div><span>⛵</span>Otonom ticaret gemisi • <span>🐪</span>Kervan</div>`:"";
     const pr_=mapGood===-3?`<div><i class="lg-dot" style="background:#4a7a5c"></i>Elindeki mal kârla satılır</div><div><i class="lg-dot" style="background:#9a6b1c"></i>Pazar fırsatı</div>`:"";
+    const fl_=mapGood===-9?`<div><i class="lg-line flow"></i>Yoğun ticaret akışı &amp; yüksek kâr koridoru</div><div><i class="lg-line"></i>Düşük/soğuk ticaret hattı</div>`:"";
     return `<h4>1229 İpek Yolu Atlası</h4><div class="lg-grid">
       <div><i class="lg-dot cur"></i>Bulunduğun şehir</div><div><i class="lg-dot dest"></i>Seçili hedef</div>
       <div><i class="lg-line silk"></i>İpek Yolu ana hattı</div><div><i class="lg-line sea"></i>Deniz yolu</div>
       <div><i class="lg-line gold"></i>Kara yolu</div><div><i class="lg-han"></i>Taş kervansaray</div>
       <div><i class="lg-star"></i>Başkent (Selçuklu yıldızı)</div><div><i class="lg-hub"></i>Büyük ticaret merkezi</div>
-      <div><i class="lg-port"></i>Liman şehri</div><div>★ Han seviyesi • ! Olay • ⚑ Sefer</div>${ow_}${pr_}
+      <div><i class="lg-port"></i>Liman şehri</div><div><i class="lg-micro war"></i>Savaş bölgesi</div>
+      <div><i class="lg-micro fair"></i>Açık panayır</div><div><i class="lg-micro hold"></i>Ambar / Liman / İkta mülkü</div>
+      <div><i class="lg-micro risk"></i>Yüksek baskın/fırtına riski</div><div>★ Han seviyesi • ! Olay • ⚑ Sefer</div>${ow_}${pr_}${fl_}
     </div>
-    <p>Katmanlar: Siyasi, Coğrafi, Ticari, Tehlike, Vergi, Ekonomi (refah halkaları ve ticaret hatları), İklim (dağ, çöl, ova) ve Mülklerim. Yanıp sönen halkalar aktif panayır, kıtlık/bolluk veya cephe hatlarını gösterir; hedef seçildiğinde kesikli hayalet hat alternatif hızlı/güvenli rotayı karşılaştırır.</p><p>Yola dokun: mesafe, süre, vergi, han ve baskın riski. Şehir, kervan veya gemiye dokunup odaklan ve canlı yük/süre bilgisini izle; ok tuşları/WASD veya sürüklemeyle gez, tekerlekle yakınlaştır.</p>`;
+    <p>Katmanlar: Siyasi, Coğrafi, Ticari, Tehlike, Vergi, Ekonomi (refah halkaları ve ticaret hatları), Ticaret Akışı (fiyat farkı ve kervan/filo yoğunluğu ısı haritası), İklim (dağ, çöl, ova) ve Mülklerim. Yanıp sönen halkalar aktif panayır, kıtlık/bolluk veya cephe hatlarını gösterir; hedef seçildiğinde kesikli hayalet hat alternatif hızlı/güvenli rotayı karşılaştırır.</p><p>Yola dokun: mesafe, süre, vergi, han, iklim koşulu ve baskın riski. Şehir, kervan veya gemiye dokunup odaklan ve canlı yük/süre bilgisini izle; ok tuşları/WASD veya sürüklemeyle gez, tekerlekle yakınlaştır.</p>`;
   },
 
   /* durum değişince: şehir kartı / sefer paneli + motor */
@@ -309,11 +328,13 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       const mid=names.length>4?[names[0],"…",names[names.length-1]]:names;
       const curNode=path[T.passed||0]??T.from;
       const molaFree=(S.ks&&S.ks[curNode]>0)||0;
+      const wxHint=describePathWeather(ssnIdx(),collectWeatherSegs(path));
       let h=`<div class="sh-trip">
         <div class="sh-row"><div class="sh-ico trip">${ic(T.hasSea?"ship":"caravan")}</div>
         <div class="sh-main"><b>${mid.join(" → ")}</b><small>${T.hasSea?"Deniz & kara":"Kara"} · Moral %${Math.round(T.morale??84)} · kalan <span id="left" data-eta="1"></span></small></div>
         ${(!T.molaUsed&&!S.enc)?`<button class="btn sm" data-action="restOnTrip" title="Kervansarayda dinlen">🕌 Mola <em>${molaFree?"0":"35"}</em></button>`:""}
         ${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn sm gold" data-action="boostTrip">${ic("trend")} Hızlan <em>120</em></button>`:""}</div>
+        <div class="sh-weather ${wxHint.tone}"><span class="sh-wx-ico">${wxHint.icon}</span><span><b>${escapeHtml(wxHint.title)}:</b> ${escapeHtml(wxHint.detail)}</span></div>
         <div class="pb"><i id="bar"></i></div></div>`;
       if(sel!==null&&sel!==undefined&&C[sel])h+=this.cityCard(sel,true);
       return h;
@@ -337,11 +358,13 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
     const main=typeof SILK!=="undefined"&&SILK.includes(C[a].n)&&SILK.includes(C[b].n);
     const kind=sea?"Deniz yolu":(main?"İpek Yolu ana hattı":"Kara yolu");
     const tr=t.z?t.z[0]+(t.z[5]>1.02?" (yavaş)":t.z[5]<.98?" (hızlı)":""):(sea?"Açık deniz":"Açık arazi");
+    const wxHint=describePathWeather(ssnIdx(),[{sea,terrainKind:t.z?t.z[7]:null,passName:t.pass?t.pass[0]:null}]);
     const stat=(l:string,v:string|number,cl="")=>`<div class="sh-stat ${cl}"><small>${l}</small><b>${v}</b></div>`;
     return `<div class="sh-city"><div class="sh-head"><div class="sh-title"><b>${C[a].n} ⇄ ${C[b].n}</b></div><button class="sh-x" data-action="clearSelRoad" aria-label="Yol kartını kapat">${ic("close")}</button></div>
       <div class="sh-sub">${kind} • ${tr}${t.pass?` • ${t.pass[0]}`:""}</div>
       <div class="sh-stats">${stat("Mesafe",k+" km")}${stat("Süre",secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Han",han+" seviye")}</div>
-      <div class="sh-econ">${ic("tax")} Vergi: ${C[a].n} %${Math.round(tax(a)*100)} • ${C[b].n} %${Math.round(tax(b)*100)}<br>${ic("warn")} Sefer ücretsizdir; maliyet, baskında yük kaybı riskidir (%${rk}).${t.z&&t.z[7]==="des"?"<br>Çölde yolculuk uzar, risk artar.":""}${t.z&&t.z[7]==="mtn"&&ssnIdx()===3?"<br>Kışın dağ geçitleri yavaşlar.":""}${sea&&ssnIdx()>=2?"<br>Güz ve kış fırtınaları deniz seferini uzatır.":""}</div>
+      <div class="sh-weather ${wxHint.tone}"><span class="sh-wx-ico">${wxHint.icon}</span><span><b>${escapeHtml(wxHint.title)}:</b> ${escapeHtml(wxHint.detail)}</span></div>
+      <div class="sh-econ">${ic("tax")} Vergi: ${C[a].n} %${Math.round(tax(a)*100)} • ${C[b].n} %${Math.round(tax(b)*100)}<br>${ic("warn")} Sefer ücretsizdir; maliyet, baskında yük kaybı riskidir (%${rk}).</div>
       <div class="sh-act"><button class="btn pri" data-action="go" data-arg="${b}">${ic("route")} Sefer: ${C[b].n}</button><button class="btn" data-action="go" data-arg="${a}" aria-label="Ters yön: ${C[a].n}" title="Ters yön: ${C[a].n}">⇄</button></div></div>`;
   },
 
@@ -401,9 +424,11 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       ?`<div class="sh-lead"><div><b>🛒 Buradan Alıp Götür:</b> ${arb.bestBuyLead.qty} ${G[arb.bestBuyLead.goodIdx][0]} (${arb.bestBuyLead.unitBuy} → ${arb.bestBuyLead.targetSell} 🪙, <b class="pos">+${fmt(arb.bestBuyLead.totalProfit)} 🪙</b>)</div>${noTravel?`<button class="btn sm pri" disabled title="Sefer sürerken alım yapılamaz">Yükle &amp; Git</button>`:`<button class="btn sm pri" data-action="buyAndGo" data-arg="${i}" data-arg2="${arb.bestBuyLead.goodIdx}" data-arg3="${arb.bestBuyLead.qty}">Yükle &amp; Git</button>`}</div>`
       :(fresh.known?`<div class="sh-arb-block">Bu şehir için kârlı alış arbitrajı görünmüyor.</div>`:"");
     const arbSection=`<div class="sh-arb">${sellBlock}${lossBlock}${buyBlock}</div>`;
+    const wxHint=describePathWeather(ssnIdx(),collectWeatherSegs(rt.path));
     const stat=(l:string,v:string|number,cl="")=>`<div class="sh-stat ${cl}"><small>${l}</small><b>${v}</b></div>`;
     return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}
       <div class="sh-stats">${stat("Süre",rt.secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Yol",rt.hasSea?"Deniz+kara":"Kara")}${stat("Durak",rt.path.length-2<=0?"doğrudan":(rt.path.length-2)+" şehir")}${countCorridorEdges(rt.path,S.ks||[])?stat("Koridor",countCorridorEdges(rt.path,S.ks||[])+" hat","pos"):""}</div>
+      <div class="sh-weather ${wxHint.tone}"><span class="sh-wx-ico">${wxHint.icon}</span><span><b>${escapeHtml(wxHint.title)}:</b> ${escapeHtml(wxHint.detail)}</span></div>
       ${rt.path.length>2?`<div class="sh-route">${rt.path.map(k=>cityDisplayName(C[k].n)).join(" → ")}</div>`:""}
       ${evs.length?`<div class="sh-note">${ic("scroll")} ${evs.join(" • ")}</div>`:""}
       ${arbSection}

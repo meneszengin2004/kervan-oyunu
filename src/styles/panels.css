@@ -601,6 +601,20 @@ details.acc .key{margin:6px 2px 8px}
 .trip-met.warn b{color:var(--bad)}
 .trip-met.warn .pb i{background:linear-gradient(90deg,var(--gold),var(--bad))}
 .trip-sub{display:block;font-size:11.5px;color:var(--mut);margin-top:3px}
+.trip-wx{font-weight:600;line-height:1.3}
+.trip-wx.good{color:var(--good)}
+.trip-wx.warn{color:var(--gold)}
+.trip-wx.bad{color:var(--bad)}
+.trip-wx.info{color:var(--tq)}
+.sh-weather{
+  display:flex;align-items:center;gap:7px;margin:6px 0;padding:6px 9px;border-radius:6px;
+  font-size:12px;line-height:1.35;color:var(--ink);
+  background:var(--bg2);border:1px solid var(--line);border-left:3px solid var(--tq);
+}
+.sh-weather.good{border-left-color:var(--good);background:color-mix(in srgb,var(--good-s) 65%,var(--bg2))}
+.sh-weather.warn{border-left-color:var(--gold2);background:color-mix(in srgb,var(--golds) 65%,var(--bg2))}
+.sh-weather.bad{border-left-color:var(--bad);background:color-mix(in srgb,var(--bad-s) 70%,var(--bg2))}
+.sh-wx-ico{flex:none;font-size:14px;line-height:1}
 
 .trip-chronicle{
   margin-top:10px;padding:9px 11px;border-radius:6px;

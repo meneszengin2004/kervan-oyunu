@@ -209,11 +209,16 @@ body.map-fs #toasts{bottom:calc(env(safe-area-inset-bottom,0) + 120px)}
 .lg-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}.lg-grid>div{display:flex;align-items:center;gap:7px}
 .lg-dot{width:12px;height:12px;border-radius:50%;border:2px solid #556;background:#1e2d3b;flex:none}
 .lg-dot.cur{background:#e0a928;border-color:#f5be35}.lg-dot.dest{background:#0b7a84;border-color:#35e0eb}
-.lg-line{width:20px;height:0;border-top:2.5px dashed var(--road);flex:none}.lg-line.sea{border-top:2px dotted var(--seaLine)}.lg-line.silk{height:4px;border-top:0;background:repeating-linear-gradient(90deg,#c88d24 0 5px,#f7dc92 5px 8px);border-top:1px solid #543614;border-bottom:1px solid #543614;border-radius:1px}
+.lg-line{width:20px;height:0;border-top:2.5px dashed var(--road);flex:none}.lg-line.sea{border-top:2px dotted var(--seaLine)}.lg-line.silk{height:4px;border-top:0;background:repeating-linear-gradient(90deg,#c88d24 0 5px,#f7dc92 5px 8px);border-top:1px solid #543614;border-bottom:1px solid #543614;border-radius:1px}.lg-line.flow{height:4px;border-top:0;border-radius:2px;background:linear-gradient(90deg,#c97f2a,#ff962e,#ffd25a);box-shadow:0 0 6px rgba(255,150,46,.45)}
 .lg-star{width:12px;height:12px;flex:none;background:#d4a22c;clip-path:polygon(50% 0%,65% 15%,85% 15%,85% 35%,100% 50%,85% 65%,85% 85%,65% 85%,50% 100%,35% 85%,15% 85%,15% 65%,0% 50%,15% 35%,15% 15%,35% 15%)}
 .lg-hub{width:11px;height:11px;flex:none;background:#f7edd3;border:1.8px solid #3a2a18;clip-path:polygon(30% 0%,70% 0%,100% 30%,100% 70%,70% 100%,30% 100%,0% 70%,0% 30%)}
 .lg-han{width:9px;height:9px;flex:none;background:#d9a63a;border:1.4px solid #3a2a18;transform:rotate(45deg);margin-inline:1.5px}
 .lg-port{width:12px;height:12px;flex:none;border-radius:50%;background:#f7edd3;border:1.5px solid #3a2a18;box-shadow:0 2.5px 0 -0.5px #1b7a85}
+.lg-micro{width:9px;height:9px;flex:none;display:inline-block}
+.lg-micro.war{background:#b83226;border:1px solid #f6e7c8;transform:rotate(45deg);margin-inline:1.5px}
+.lg-micro.fair{background:#e5b84b;clip-path:polygon(50% 0%,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0% 50%,36% 36%)}
+.lg-micro.hold{background:#14949e;border:1px solid #e9f6f8;border-radius:2px}
+.lg-micro.risk{background:#d97a26;clip-path:polygon(50% 8%,95% 92%,5% 92%)}
 
 /* ---------- İpek Yolu Atlası Çekmecesi ---------- */
 body[data-tab="t"]{max-width:none;box-shadow:none}

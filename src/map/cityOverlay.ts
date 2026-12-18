@@ -19,6 +19,161 @@ import { MarkerLayout, PlacedLabel } from './labels.ts';
 import { clamp } from './projection.ts';
 import { MapEngineState, MapRuntimeDeps, MG } from './state.ts';
 
+export type MicroStatusKind = 'war' | 'fair' | 'holding' | 'risk';
+
+export interface CityMicroStatusInput {
+  hasWar: boolean;
+  hasFair: boolean;
+  hasHolding: boolean;
+  maxEdgeRisk: number;
+  zoomScale: number;
+  markerRadius: number;
+  geoMode: boolean;
+}
+
+/**
+ * Determines which compact micro-status badges should render next to a city marker
+ * at the current zoom scale while keeping low-zoom views decluttered.
+ */
+export function computeCityMicroStatusKinds(input: CityMicroStatusInput): MicroStatusKind[] {
+  if (input.geoMode || input.zoomScale < 0.14 || input.markerRadius < 2.6) {
+    return [];
+  }
+  const items: MicroStatusKind[] = [];
+  if (input.hasWar) items.push('war');
+  if (input.hasFair) items.push('fair');
+  if (input.hasHolding) items.push('holding');
+  if (!input.hasWar && input.maxEdgeRisk >= 0.22 && input.zoomScale >= 0.29) {
+    items.push('risk');
+  }
+  const maxBadges = input.zoomScale < 0.26 || input.markerRadius < 3.4 ? 2 : 3;
+  return items.slice(0, maxBadges);
+}
+
+/**
+ * Picks a collision-free base angle along the city marker orbit so micro-badges
+ * never cover the placed city label plate or top caravanserai diamonds.
+ */
+export function resolveMicroStatusBaseAngle(
+  label: PlacedLabel | null | undefined,
+  hasHanDiamonds: boolean,
+  markerR: number,
+  orbitR: number,
+): number {
+  const candidates = [
+    Math.PI * 0.25,
+    -Math.PI * 0.75,
+    Math.PI * 0.75,
+    -Math.PI * 0.25,
+    Math.PI * 0.5,
+    0,
+    Math.PI,
+  ];
+  if (!label || !label.show) {
+    return candidates[0];
+  }
+  const lx0 = label.dx - 3;
+  const ly0 = label.dy - 2;
+  const lx1 = label.dx + label.fullW + 3;
+  const ly1 = label.dy + label.fullH + 2;
+
+  for (const ang of candidates) {
+    if (
+      hasHanDiamonds &&
+      Math.abs(Math.atan2(Math.sin(ang + Math.PI / 2), Math.cos(ang + Math.PI / 2))) < 0.58
+    ) {
+      continue;
+    }
+    const cx = Math.cos(ang) * orbitR;
+    const cy = Math.sin(ang) * orbitR;
+    const pad = Math.max(4, markerR * 0.9);
+    const hitsLabel = cx + pad > lx0 && cx - pad < lx1 && cy + pad > ly0 && cy - pad < ly1;
+    if (!hitsLabel) return ang;
+  }
+  return Math.PI * 0.5;
+}
+
+function drawMicroStatusBadges(
+  ctx: CanvasRenderingContext2D,
+  dk: boolean,
+  X: number,
+  Y: number,
+  rr: number,
+  s: number,
+  kinds: MicroStatusKind[],
+  label: PlacedLabel | null | undefined,
+  hasHanDiamonds: boolean,
+): void {
+  if (!kinds.length) return;
+  const badgeR = clamp(2.2 + (rr - 2.8) * 0.3, 2.2, 3.6);
+  const orbitR = rr + badgeR + 2.2;
+  const baseAng = resolveMicroStatusBaseAngle(label, hasHanDiamonds, rr, orbitR);
+  const stepRad = clamp((badgeR * 2.35) / orbitR, 0.42, 0.72);
+  const rim = dk ? '#14110b' : '#fbf2d4';
+
+  ctx.save();
+  try {
+    for (let idx = 0; idx < kinds.length; idx++) {
+      const ang = baseAng + (idx - (kinds.length - 1) / 2) * stepRad;
+      const bx = X + Math.cos(ang) * orbitR;
+      const by = Y + Math.sin(ang) * orbitR;
+      const kind = kinds[idx];
+
+      if (kind === 'war') {
+        ctx.fillStyle = '#b83226';
+        ctx.strokeStyle = rim;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - badgeR);
+        ctx.lineTo(bx + badgeR, by);
+        ctx.lineTo(bx, by + badgeR);
+        ctx.lineTo(bx - badgeR, by);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (kind === 'fair') {
+        const inner = badgeR * 0.42;
+        ctx.fillStyle = '#e5b84b';
+        ctx.strokeStyle = dk ? '#261d0e' : '#4a3216';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - badgeR);
+        ctx.lineTo(bx + inner, by - inner);
+        ctx.lineTo(bx + badgeR, by);
+        ctx.lineTo(bx + inner, by + inner);
+        ctx.lineTo(bx, by + badgeR);
+        ctx.lineTo(bx - inner, by + inner);
+        ctx.lineTo(bx - badgeR, by);
+        ctx.lineTo(bx - inner, by - inner);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (kind === 'holding') {
+        const half = badgeR * 0.85;
+        ctx.fillStyle = dk ? '#3dc9d4' : '#14949e';
+        ctx.strokeStyle = rim;
+        ctx.lineWidth = 0.8;
+        roundRect(ctx, bx - half, by - half, half * 2, half * 2, 1.4);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#d97a26';
+        ctx.strokeStyle = rim;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - badgeR * 0.95);
+        ctx.lineTo(bx + badgeR * 0.95, by + badgeR * 0.85);
+        ctx.lineTo(bx - badgeR * 0.95, by + badgeR * 0.85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  } finally {
+    ctx.restore();
+  }
+}
+
 export function drawWorldLabels(
   ctx: CanvasRenderingContext2D,
   E: MapEngineState,
@@ -725,6 +880,39 @@ export function drawCitiesAndLabels(
         ctx.fill();
         ctx.stroke();
       }
+    }
+    const adjList = deps.ADJ[i] || [];
+    let maxAdjRisk = 0;
+    for (let ai = 0; ai < adjList.length; ai++) {
+      const er = deps.edgeRisk(i, adjList[ai].to);
+      if (er > maxAdjRisk) maxAdjRisk = er;
+    }
+    const hasHolding =
+      ((S.wh && S.wh[i] && S.wh[i]!.lv > 0) ||
+        (S.ports && S.ports[i] > 0) ||
+        (S.iqta && S.iqta[i] > 0)) ??
+      false;
+    const microKinds = computeCityMicroStatusKinds({
+      hasWar: isWarCity,
+      hasFair: !!deps.isFair(i),
+      hasHolding: !!hasHolding,
+      maxEdgeRisk: maxAdjRisk,
+      zoomScale: s,
+      markerRadius: rr,
+      geoMode,
+    });
+    if (microKinds.length) {
+      drawMicroStatusBadges(
+        ctx,
+        E.theme === 'dark',
+        m.sx,
+        m.sy,
+        rr,
+        s,
+        microKinds,
+        lab[i],
+        !!(S.ks && S.ks[i] > 0),
+      );
     }
   }
 

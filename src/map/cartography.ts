@@ -125,6 +125,9 @@ export function buildTaperedRiverPaths(pts: LonLat[]): [string, string, string] 
   return [d1, d2, d3];
 }
 
+export type WeatherGeoZone = 'mtn' | 'des' | 'sea' | 'land';
+export type WeatherParticleKind = 'rain' | 'snow' | 'dust' | 'leaf' | 'storm';
+
 export interface WeatherParticle {
   x: number;
   y: number;
@@ -133,6 +136,61 @@ export interface WeatherParticle {
   size: number;
   alpha: number;
   phase: number;
+  zone?: WeatherGeoZone;
+  kind?: WeatherParticleKind;
+}
+
+export function worldToLonLat(wx: number, wy: number): [number, number] {
+  const lon = ((wx - 40) / 8160) * 145 - 10;
+  const lat = 50 - ((wy - 40) / 3250) * 61;
+  return [lon, lat];
+}
+
+export function classifyWeatherGeoZone(
+  wx: number,
+  wy: number,
+  tzZones: readonly (readonly (string | number)[])[],
+  seaCenters?: readonly [number, number][],
+): WeatherGeoZone {
+  const [lon, lat] = worldToLonLat(wx, wy);
+  for (let i = 0; i < tzZones.length; i++) {
+    const z = tzZones[i];
+    const kind = String(z[7] || '');
+    if (kind !== 'mtn') continue;
+    const pad = 0.7;
+    if (lon >= Number(z[1]) - pad && lon <= Number(z[2]) + pad && lat >= Number(z[3]) - pad && lat <= Number(z[4]) + pad) {
+      return 'mtn';
+    }
+  }
+  for (let i = 0; i < tzZones.length; i++) {
+    const z = tzZones[i];
+    if (String(z[7] || '') !== 'des') continue;
+    if (lon >= Number(z[1]) && lon <= Number(z[2]) && lat >= Number(z[3]) && lat <= Number(z[4])) {
+      return 'des';
+    }
+  }
+  if (seaCenters && seaCenters.length) {
+    const maxSq = 72 * 72;
+    for (let i = 0; i < seaCenters.length; i++) {
+      const dx = wx - seaCenters[i][0];
+      const dy = wy - seaCenters[i][1];
+      if (dx * dx + dy * dy <= maxSq) return 'sea';
+    }
+  }
+  return 'land';
+}
+
+export function resolveParticleKind(seasonIdx: number, zone: WeatherGeoZone): WeatherParticleKind {
+  if (seasonIdx === 3) {
+    return zone === 'sea' ? 'storm' : 'snow';
+  }
+  if (seasonIdx === 1) {
+    return 'dust';
+  }
+  if (seasonIdx === 2) {
+    return zone === 'sea' ? 'storm' : 'leaf';
+  }
+  return 'rain';
 }
 
 export function createWeatherPool(count: number, w: number, h: number): WeatherParticle[] {
@@ -150,6 +208,8 @@ export function createWeatherPool(count: number, w: number, h: number): WeatherP
       size: 1.4 + (i % 3) * 0.9,
       alpha: 0.28 + (i % 4) * 0.14,
       phase: i * 0.7,
+      zone: 'land',
+      kind: 'rain',
     });
   }
   return pool;
@@ -161,18 +221,49 @@ export function stepWeatherParticles(
   w: number,
   h: number,
   dtMs: number,
+  reducedMotion = false,
+  sampleZone?: (x: number, y: number) => WeatherGeoZone,
 ): void {
   const dt = Math.min(0.08, Math.max(0.008, dtMs / 1000));
   const safeW = Math.max(120, w);
   const safeH = Math.max(120, h);
-  // 0: Bahar (soft rain), 1: Yaz (warm shimmering dust), 2: Güz (drifting leaves), 3: Kış (snow)
-  const windX = seasonIdx === 0 ? -38 : seasonIdx === 2 ? 26 : seasonIdx === 3 ? -16 : 8;
-  const fallY = seasonIdx === 0 ? 150 : seasonIdx === 2 ? 32 : seasonIdx === 3 ? 44 : -10;
 
   for (let i = 0; i < pool.length; i++) {
     const p = pool[i];
+    const zone: WeatherGeoZone = sampleZone ? sampleZone(p.x, p.y) : p.zone || 'land';
+    p.zone = zone;
+    p.kind = resolveParticleKind(seasonIdx, zone);
+
+    if (reducedMotion) continue;
+
+    let windX = seasonIdx === 0 ? -34 : seasonIdx === 2 ? 26 : seasonIdx === 3 ? -18 : 10;
+    let fallY = seasonIdx === 0 ? 128 : seasonIdx === 2 ? 32 : seasonIdx === 3 ? 44 : -8;
+
+    if (seasonIdx === 3 && zone === 'mtn') {
+      // Kış Tipisi: dağ geçitlerinde yoğun çapraz tipi
+      windX = -56;
+      fallY = 74;
+    } else if (seasonIdx === 3 && zone === 'sea') {
+      windX = -62;
+      fallY = 132;
+    } else if (seasonIdx === 1 && zone === 'des') {
+      // Yaz Kum Fırtınası: çöl koridorlarında savrulan kum taneleri
+      windX = 86;
+      fallY = 10;
+    } else if (seasonIdx === 2 && zone === 'sea') {
+      // Sonbahar Fırtınası: deniz yolunda sert sağanak ve rüzgar
+      windX = -48;
+      fallY = 142;
+    } else if (seasonIdx === 0 && (zone === 'sea' || zone === 'mtn')) {
+      windX = -38;
+      fallY = 152;
+    }
+
     p.phase += dt * 2.2;
-    const sway = seasonIdx === 3 || seasonIdx === 2 ? Math.sin(p.phase) * 14 : 0;
+    const sway =
+      p.kind === 'snow' || p.kind === 'leaf'
+        ? Math.sin(p.phase) * (zone === 'mtn' && seasonIdx === 3 ? 20 : 14)
+        : 0;
     p.x += (windX + sway + p.vx * 14) * dt;
     p.y += (fallY + p.vy * 14) * dt;
 

@@ -4,7 +4,7 @@ import { MapEngineState, MapRuntimeDeps, PAL, Palette } from './state.ts';
 export const TAU = Math.PI * 2;
 export const DEG = Math.PI / 180;
 
-export const LBL_FONT = '400 13px Cardo,Georgia,serif';
+export const LBL_FONT = '600 13px Cardo,Georgia,serif';
 export const LBL_FONT_B = '700 13.5px Cardo,Georgia,serif';
 export const PILL_FONT = '700 10.5px "Fira Sans",system-ui,sans-serif';
 export const C_GOOD = '#4a7a5c';

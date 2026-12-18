@@ -1,4 +1,9 @@
-import { createWeatherPool, stepWeatherParticles } from './cartography.ts';
+import {
+  classifyWeatherGeoZone,
+  createWeatherPool,
+  stepWeatherParticles,
+  WeatherGeoZone,
+} from './cartography.ts';
 import { muteColor } from './cache.ts';
 import { PILL_FONT, roundRect, TAU } from './drawPrimitives.ts';
 import { clamp, WorldPoint } from './projection.ts';
@@ -162,16 +167,23 @@ export function drawUnits(
     if (isHover || isPinned) drawUnitHoverRing(X, Y, u.r - 1, isPinned && !isHover);
 
     if (u.kind === 'npc') {
-      const col = u.col || '#4f5c5e';
-      roundRect(ctx, X - 6, Y - 6, 12, 12, 3);
-      ctx.fillStyle = '#3a2a18';
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = muteColor(col, false);
-      ctx.stroke();
-      ctx.fillStyle = muteColor(col, false);
+      const col = muteColor(u.col || '#4f5c5e', E.theme === 'dark');
+      const liveScale = E.markersLiveS || E.labS || 0.25;
+      const rPip = liveScale < 0.26 ? 3.8 : 4.6;
       ctx.beginPath();
-      ctx.arc(X, Y, 2.4, 0, TAU);
+      ctx.arc(X, Y, rPip + 1.1, 0, TAU);
+      ctx.fillStyle = E.theme === 'dark' ? 'rgba(20,16,11,.85)' : 'rgba(251,243,216,.92)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(X, Y, rPip, 0, TAU);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.lineWidth = 1.15;
+      ctx.strokeStyle = E.theme === 'dark' ? '#e5c878' : '#3d2c16';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(X, Y, 1.45, 0, TAU);
+      ctx.fillStyle = '#fbf3dc';
       ctx.fill();
     } else if (u.kind === 'cv') {
       roundRect(ctx, X - 8, Y - 8, 16, 16, 5);
@@ -258,6 +270,22 @@ export function drawUnits(
   }
 }
 
+const _seaCentersCache = new WeakMap<object, [number, number][]>();
+
+function getSeaCenters(E: MapEngineState): [number, number][] {
+  if (!E.geo) return [];
+  let cached = _seaCentersCache.get(E.geo);
+  if (!cached) {
+    cached = E.geo.seaE.map((e) => {
+      const p0 = E.geo!.xy[e.a];
+      const p1 = E.geo!.xy[e.b];
+      return [0.25 * p0[0] + 0.5 * e.cx + 0.25 * p1[0], 0.25 * p0[1] + 0.5 * e.cy + 0.25 * p1[1]];
+    });
+    _seaCentersCache.set(E.geo, cached);
+  }
+  return cached;
+}
+
 export function drawWeather(
   ctx: CanvasRenderingContext2D,
   E: MapEngineState,
@@ -266,39 +294,72 @@ export function drawWeather(
   H: number,
   now: number,
   reducedMotion = false,
+  s = 1,
+  ox = 0,
+  oy = 0,
 ): void {
   const S = deps.getState();
-  if (!S || S.fx !== 1 || reducedMotion) return;
+  if (!S || S.fx !== 1) return;
   const ssn = deps.ssnIdx();
-  if (!E.weatherPool) E.weatherPool = createWeatherPool(36, W, H);
+  if (!E.weatherPool) E.weatherPool = createWeatherPool(48, W, H);
   const dt = E.weatherTs ? Math.min(160, now - E.weatherTs) : 32;
   E.weatherTs = now;
-  stepWeatherParticles(E.weatherPool, ssn, W, H, dt);
+
+  const safeS = s > 0 ? s : 1;
+  const seaCenters = getSeaCenters(E);
+  const sampleZone = (px: number, py: number): WeatherGeoZone =>
+    classifyWeatherGeoZone((px - ox) / safeS, (py - oy) / safeS, deps.TZ, seaCenters);
+
+  stepWeatherParticles(E.weatherPool, ssn, W, H, dt, reducedMotion, sampleZone);
 
   ctx.save();
   for (const p of E.weatherPool) {
-    ctx.globalAlpha = p.alpha;
-    if (ssn === 0) {
+    const kind = p.kind || (ssn === 0 ? 'rain' : ssn === 2 ? 'leaf' : ssn === 3 ? 'snow' : 'dust');
+    const zone = p.zone || 'land';
+
+    if (kind === 'storm') {
+      ctx.globalAlpha = Math.min(0.68, p.alpha + 0.14);
+      ctx.strokeStyle = E.theme === 'dark' ? '#9fd3e8' : '#e4f5fc';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - 5.5, p.y + 11);
+      ctx.stroke();
+    } else if (kind === 'rain') {
+      ctx.globalAlpha = p.alpha;
       ctx.strokeStyle = E.theme === 'dark' ? '#a6d2e4' : '#e6f4f8';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
       ctx.lineTo(p.x - 3.5, p.y + 9);
       ctx.stroke();
-    } else if (ssn === 2) {
+    } else if (kind === 'leaf') {
+      ctx.globalAlpha = p.alpha;
       ctx.fillStyle = p.phase % 2 > 1 ? '#d89238' : '#b86228';
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, p.size * 1.4, p.size * 0.75, p.phase, 0, TAU);
       ctx.fill();
-    } else if (ssn === 3) {
-      ctx.fillStyle = '#f8fbff';
+    } else if (kind === 'snow') {
+      const mtnBoost = zone === 'mtn';
+      ctx.globalAlpha = mtnBoost ? Math.min(0.82, p.alpha + 0.2) : p.alpha;
+      ctx.fillStyle = mtnBoost ? '#ffffff' : '#f4f8fd';
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * 0.95, 0, TAU);
+      ctx.arc(p.x, p.y, p.size * (mtnBoost ? 1.18 : 0.92), 0, TAU);
       ctx.fill();
+    } else if (zone === 'des' && ssn === 1) {
+      // Yaz Kum Fırtınası: çöl üzerinde yatay rüzgarlı kum izleri
+      ctx.globalAlpha = Math.min(0.7, p.alpha + 0.16);
+      ctx.strokeStyle = E.theme === 'dark' ? '#e8bd6a' : '#c68a32';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + 7.5 + p.size * 2, p.y + 1.2);
+      ctx.stroke();
     } else {
+      ctx.globalAlpha = p.alpha * 0.78;
       ctx.fillStyle = '#fce7a2';
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * 0.75, 0, TAU);
+      ctx.arc(p.x, p.y, p.size * 0.72, 0, TAU);
       ctx.fill();
     }
   }

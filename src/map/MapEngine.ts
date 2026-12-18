@@ -4,6 +4,7 @@ import {
   computeLabelLayout,
   computeMarkerPositions,
   LabelSpec,
+  LabelTier,
   MarkerLayout,
   MarkerMeta,
   PlacedLabel,
@@ -62,8 +63,9 @@ export function createMapEngine(
   deps: MapRuntimeDeps,
   viewport: ViewportAdapter = createBrowserViewportAdapter(),
 ) {
-  const { C, G, STATES, PORTS, CAPS, MAJOR_HUBS } = deps;
+  const { C, G, STATES, PORTS, CAPS, MAJOR_HUBS, SILK } = deps;
   const PORTS_SET = new Set(PORTS);
+  const SILK_SET = new Set(SILK);
   const preferSwCanvas = viewport.detectSoftwareCanvas();
 
   const patterns = new PatternCache();
@@ -180,12 +182,32 @@ export function createMapEngine(
   function baseKeyNow(): string {
     const mg = deps.getMapGood();
     let econVolSum = 0;
-    if (mg === MG.ECONOMY) {
+    let flowSig = '';
+    if (mg === MG.ECONOMY || mg === MG.FLOW) {
       const S = deps.getState();
       const volObj = S?.vol || {};
       for (const k in volObj) econVolSum += Math.floor((volObj[k] || 0) / 30);
+      if (mg === MG.FLOW && S) {
+        let seenPriceBucket = 0;
+        let seenCount = 0;
+        if (S.seen) {
+          for (const sk in S.seen) {
+            const entry = S.seen[sk];
+            if (entry && typeof entry === 'object' && typeof entry.p === 'number') {
+              seenCount++;
+              seenPriceBucket += Math.floor(entry.p / 10);
+            }
+          }
+        }
+        const hanTotal = S.ks ? Object.values(S.ks).reduce((acc, v) => acc + (v || 0), 0) : 0;
+        const portTotal = S.ports ? Object.values(S.ports).reduce((acc, v) => acc + (v || 0), 0) : 0;
+        const tripSig = S.trip ? `${S.trip.from}-${S.trip.to}` : '-';
+        const cvSig = S.cv ? S.cv.map((c) => `${c.at}-${c.to}`).join(',') : '';
+        const flSig = S.fleet ? S.fleet.map((f) => `${f.at}-${f.to}`).join(',') : '';
+        flowSig = `${S.at}|${econVolSum}|${seenCount}:${seenPriceBucket}|${hanTotal}:${portTotal}|${tripSig}|${cvSig}|${flSig}`;
+      }
     }
-    return computeBaseKey(E.theme, mg, deps.ssnIdx(), E.hist, econVolSum);
+    return computeBaseKey(E.theme, mg, deps.ssnIdx(), E.hist, econVolSum, flowSig);
   }
 
   function invalidateLabels(): void {
@@ -449,18 +471,19 @@ export function createMapEngine(
   }
 
   function ensureLabels(ctx: CanvasRenderingContext2D, s: number): PlacedLabel[] {
+    const compactViewport = E.W > 0 && E.W <= 560;
     const zooming = ctrl.isZoomingNow();
     if (
       zooming &&
       E.lab &&
       E.labStateVer === E.stateVer &&
       E.labS > 0 &&
-      s / E.labS >= 0.72 &&
-      s / E.labS <= 1.4
+      s / E.labS >= 0.92 &&
+      s / E.labS <= 1.12
     ) {
       return E.lab;
     }
-    const key = computeLabelScaleKey(s, E.stateVer, zooming);
+    const key = computeLabelScaleKey(s, E.stateVer, zooming, compactViewport);
     if (E.labKey === key && E.lab) return E.lab;
     const markers = ensureMarkers(s);
     const sel = deps.getSel();
@@ -471,6 +494,32 @@ export function createMapEngine(
       const c = C[i];
       const txt = c.n + (E.mark[i] || '');
       const pill = E.pill[i];
+      const isCap = i === 0 || CAPS.has(c.n);
+      const isHub = MAJOR_HUBS.has(c.n);
+      const isPort = PORTS_SET.has(i);
+      const isSelected = (i === S.at && !S.trip) || i === sel || i === E.dest;
+      const minWorldDist = E.minD ? E.minD[i] : 200;
+      const isMajor = isMajorCityPure({
+        cityIdx: i,
+        stateAt: S.at,
+        sel,
+        pri,
+        cityName: c.n,
+        caps: CAPS,
+        majorHubs: MAJOR_HUBS,
+        hasPill: !!pill,
+        isNeighbor: E.nbrs.has(i),
+        tripPath: S.trip?.path,
+        pathSet: E.pathSet,
+      });
+      let tier: LabelTier = 3;
+      if (isSelected || pri === 0 || !!pill || (E.pathSet && E.pathSet.has(i))) {
+        tier = 0;
+      } else if (isCap || (isHub && (SILK_SET.has(c.n) || minWorldDist >= 165))) {
+        tier = 1;
+      } else if (isHub || isPort || E.nbrs.has(i) || pri <= 2) {
+        tier = 2;
+      }
       specs[i] = {
         pri,
         txt,
@@ -478,24 +527,16 @@ export function createMapEngine(
         pillText: pill ? pill.t : null,
         pillWidthPx: pill ? textCache.measure(ctx, PILL_FONT, pill.t) : 0,
         lbHint: c.lb && c.lb.length >= 3 ? [Number(c.lb[0]), Number(c.lb[1]), String(c.lb[2])] : [12, 4, 'start'],
-        isMajor: isMajorCityPure({
-          cityIdx: i,
-          stateAt: S.at,
-          sel,
-          pri,
-          cityName: c.n,
-          caps: CAPS,
-          majorHubs: MAJOR_HUBS,
-          hasPill: !!pill,
-          isNeighbor: E.nbrs.has(i),
-          tripPath: S.trip?.path,
-          pathSet: E.pathSet,
-        }),
-        isSelected: (i === S.at && !S.trip) || i === sel || i === E.dest,
-        minWorldDist: E.minD ? E.minD[i] : 200,
+        isMajor,
+        isSelected,
+        minWorldDist,
+        tier,
+        isCapital: isCap,
+        isHub,
+        isPort,
       };
     }
-    E.lab = computeLabelLayout(markers, specs, s);
+    E.lab = computeLabelLayout(markers, specs, s, { compactViewport });
     E.labKey = key;
     E.labS = s;
     E.labStateVer = E.stateVer;
@@ -794,7 +835,7 @@ export function createMapEngine(
       reducedMotion,
     );
     drawUnits(ctx, E, deps, vx, vy, now);
-    drawWeather(ctx, E, deps, W, H, now, reducedMotion);
+    drawWeather(ctx, E, deps, W, H, now, reducedMotion, s, ox, oy);
     drawCompassAndScale(ctx, E, s, W, H, sheetOpen);
     drawHoverTooltip(ctx, E, deps, W, H, now);
     drawErrorBadge(ctx, E, W, nowPerf);
@@ -846,7 +887,8 @@ export function createMapEngine(
       const cvVisible = !!E.cv && E.cv.getClientRects().length > 0 && E.W > 0 && E.H > 0;
       if (!overlayPaused && cvVisible) {
         const hasActiveMotion = !!(S.trip || E.trackUnit || E.pinnedUnit);
-        const baseDelay = hasActiveMotion ? 85 : S.fx === 1 ? 140 : 320;
+        const animateWeather = S.fx === 1 && !viewport.prefersReducedMotion();
+        const baseDelay = hasActiveMotion ? 85 : animateWeather ? 140 : 360;
         const idleDelay = Math.max(baseDelay, Math.min(2000, Math.round(lastDrawMs * 2.5)));
         E.tmr = viewport.setTimeout(() => {
           E.tmr = 0;

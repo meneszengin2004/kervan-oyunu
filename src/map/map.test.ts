@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BLACK_SEA, C, CASPIAN_SEA, LAND_E, LAND_POLY, MARMARA_SEA, PERSIAN_GULF, SEA_E, SILK_CHAINS, STATES, TERR } from '../game/geoData.ts';
+import { describePathWeather } from '../game/weather.ts';
+import { TZ } from '../game/worldData.ts';
+import { computeCityMicroStatusKinds, resolveMicroStatusBaseAngle } from './cityOverlay.ts';
 import { hitTestCity, ScreenMarker } from './hitTest.ts';
 import {
   computeLabelLayout,
   computeMarkerPositions,
+  isLabelAllowedAtScale,
   LabelSpec,
   MarkerMeta,
+  resolveLabelTier,
 } from './labels.ts';
+import { computeCorridorFlowHeat } from './waterRouteLayers.ts';
 import {
   clampCenter,
   defaultZoomForViewport,
@@ -301,7 +307,14 @@ test('hitTestCity selects the exact tapped city across all 183 markers without n
   }
 });
 
-import { computeGraticuleTicks, computeScaleBar, createWeatherPool, stepWeatherParticles } from './cartography.ts';
+import {
+  classifyWeatherGeoZone,
+  computeGraticuleTicks,
+  computeScaleBar,
+  createWeatherPool,
+  resolveParticleKind,
+  stepWeatherParticles,
+} from './cartography.ts';
 
 test('cartography scale bar and graticule compute valid bounded coordinates', () => {
   const barLow = computeScaleBar(0.2);
@@ -830,6 +843,211 @@ test('createMapEngine runs cleanly in Node with a mocked ViewportAdapter (zero w
   engine.invalidateState();
   assert.equal(engine.E.dirtyState, true);
   engine.unmount();
+});
+
+test('Phase 6: zoom-tiered label hierarchy hides minor tiers when zoomed out and reveals progressively on zoom', () => {
+  const mkSpec = (over: Partial<LabelSpec>): LabelSpec => ({
+    pri: 2,
+    txt: 'Konya',
+    textWidthPx: 42,
+    pillText: null,
+    pillWidthPx: 0,
+    lbHint: [12, 4, 'start'],
+    isMajor: false,
+    isSelected: false,
+    minWorldDist: 100,
+    ...over,
+  });
+
+  const specSel = mkSpec({ pri: 0, isMajor: true, isSelected: true });
+  const specCap = mkSpec({ pri: 1, isMajor: true, isCapital: true });
+  const specHub = mkSpec({ pri: 2, isMajor: false, isHub: true });
+  const specMinor = mkSpec({ pri: 3, isMajor: false });
+
+  assert.equal(resolveLabelTier(specSel), 0);
+  assert.equal(resolveLabelTier(specCap), 1);
+  assert.equal(resolveLabelTier(specHub), 2);
+  assert.equal(resolveLabelTier(specMinor), 3);
+
+  assert.equal(isLabelAllowedAtScale(specSel, 0.08, true), true);
+  assert.equal(isLabelAllowedAtScale(specCap, 0.12, false), true);
+  assert.equal(isLabelAllowedAtScale(specHub, 0.12, false), false);
+  assert.equal(isLabelAllowedAtScale(specMinor, 0.28, false), false);
+  assert.equal(isLabelAllowedAtScale(specHub, 0.28, true), false);
+  assert.equal(isLabelAllowedAtScale(specHub, 0.34, true), true);
+  assert.equal(isLabelAllowedAtScale(specMinor, 0.48, true), true);
+
+  const xy = C.map((c) => XYp(c.p[0], c.p[1]));
+  const meta: MarkerMeta[] = C.map((c, i) => ({
+    isRoot: i === 0,
+    isCap: i === 0 || c.n === 'Konstantinopolis' || c.n === 'Kahire' || c.n === 'Bağdat',
+    pri: i === 0 ? 0 : c.n === 'Konstantinopolis' || c.n === 'Kahire' ? 1 : i < 35 ? 2 : 3,
+  }));
+
+  const sLow = 0.13;
+  const markersLow = computeMarkerPositions(xy, meta, sLow);
+  const specsLow: LabelSpec[] = C.map((c, i) => ({
+    pri: meta[i].pri,
+    tier: i === 0 ? 0 : meta[i].isCap ? 1 : i < 40 ? 2 : 3,
+    txt: c.n,
+    textWidthPx: c.n.length * 7.2,
+    pillText: null,
+    pillWidthPx: 0,
+    lbHint: (c.lb as [number, number, string]) || [12, 4, 'start'],
+    isMajor: i < 40,
+    isCapital: meta[i].isCap,
+    isSelected: i === 0,
+    minWorldDist: 140,
+  }));
+
+  const outLow = computeLabelLayout(markersLow, specsLow, sLow, { compactViewport: true });
+  assert.equal(outLow[0].show, true, 'Selected/root city Konya must remain visible when zoomed out');
+  assert.equal(
+    outLow.some((l, i) => l.show && specsLow[i].tier === 3),
+    false,
+    'Tier 3 minor towns must stay hidden at zoomed-out mobile scale',
+  );
+
+  const sHigh = 0.5;
+  const markersHigh = computeMarkerPositions(xy, meta, sHigh);
+  const outHigh = computeLabelLayout(markersHigh, specsLow, sHigh, { compactViewport: false });
+  assert.ok(
+    outHigh.filter((l, i) => l.show && specsLow[i].tier === 3).length >= 10,
+    'Zoomed-in view should reveal minor tier cities cleanly',
+  );
+});
+
+test('Phase 6: seasonal weather particles classify geography, freeze under reducedMotion, and drive Turkish hints', () => {
+  const kisMtn = describePathWeather(3, [{ sea: false, terrainKind: 'mtn', passName: 'Toros Geçidi' }]);
+  assert.equal(kisMtn.tone, 'bad');
+  assert.equal(kisMtn.fullText, 'Kış Tipisi: hız düşük, risk yüksek');
+
+  const yazDes = describePathWeather(1, [{ sea: false, terrainKind: 'des' }]);
+  assert.equal(yazDes.tone, 'warn');
+  assert.match(yazDes.fullText, /Kum Fırtınası/);
+
+  const guzSea = describePathWeather(2, [{ sea: true }]);
+  assert.equal(guzSea.tone, 'warn');
+  assert.match(guzSea.fullText, /Deniz seferi yavaş/i);
+
+  const [mtnX, mtnY] = XYp(34.2, 37.5);
+  const [desX, desY] = XYp(42.0, 24.5);
+  const [seaX, seaY] = XYp(30.0, 35.0);
+  assert.equal(classifyWeatherGeoZone(mtnX, mtnY, TZ, []), 'mtn');
+  assert.equal(classifyWeatherGeoZone(desX, desY, TZ, []), 'des');
+  assert.equal(classifyWeatherGeoZone(seaX, seaY, TZ, [[seaX, seaY]]), 'sea');
+
+  assert.equal(resolveParticleKind(3, 'mtn'), 'snow');
+  assert.equal(resolveParticleKind(1, 'des'), 'dust');
+  assert.equal(resolveParticleKind(2, 'sea'), 'storm');
+
+  const pool = createWeatherPool(12, 800, 600);
+  const before = pool.map((p) => ({ x: p.x, y: p.y, phase: p.phase }));
+  stepWeatherParticles(pool, 3, 800, 600, 40, true, () => 'mtn');
+  for (let i = 0; i < pool.length; i++) {
+    assert.equal(pool[i].x, before[i].x);
+    assert.equal(pool[i].y, before[i].y);
+    assert.equal(pool[i].phase, before[i].phase);
+    assert.equal(pool[i].kind, 'snow');
+    assert.equal(pool[i].zone, 'mtn');
+  }
+});
+
+test('Phase 6: MG.FLOW heat computation and base-cache invalidation', () => {
+  assert.equal(MG.FLOW, -9);
+  assert.equal(isPersistentMode(MG.FLOW), false);
+  const kA = computeBaseKey('light', MG.FLOW, 1, 0, 10, '0|10|2:5|1:0|-|-|');
+  const kB = computeBaseKey('light', MG.FLOW, 1, 0, 10, '3|10|2:5|1:0|-|-|');
+  assert.notEqual(kA, kB);
+
+  const cold = computeCorridorFlowHeat({
+    bestSpreadPct: 0,
+    volA: 0,
+    volB: 0,
+    hanA: 0,
+    hanB: 0,
+    portA: 0,
+    portB: 0,
+    lvA: 0,
+    lvB: 0,
+    isSilk: false,
+    activeTraffic: 0,
+  });
+  assert.equal(cold, 0);
+
+  const hot = computeCorridorFlowHeat({
+    bestSpreadPct: 0.72,
+    volA: 240,
+    volB: 190,
+    hanA: 2,
+    hanB: 1,
+    portA: 1,
+    portB: 0,
+    lvA: 3,
+    lvB: 3,
+    isSilk: true,
+    activeTraffic: 2,
+  });
+  assert.ok(hot > 0.8 && hot <= 1);
+});
+
+test('Phase 6: map micro-status badges gate cleanly by zoom and avoid placed city labels', () => {
+  assert.deepEqual(
+    computeCityMicroStatusKinds({
+      hasWar: true,
+      hasFair: true,
+      hasHolding: true,
+      maxEdgeRisk: 0.35,
+      zoomScale: 0.11,
+      markerRadius: 2.3,
+      geoMode: false,
+    }),
+    [],
+  );
+
+  assert.deepEqual(
+    computeCityMicroStatusKinds({
+      hasWar: true,
+      hasFair: true,
+      hasHolding: true,
+      maxEdgeRisk: 0.35,
+      zoomScale: 0.21,
+      markerRadius: 3.1,
+      geoMode: false,
+    }),
+    ['war', 'fair'],
+  );
+
+  assert.deepEqual(
+    computeCityMicroStatusKinds({
+      hasWar: false,
+      hasFair: true,
+      hasHolding: true,
+      maxEdgeRisk: 0.28,
+      zoomScale: 0.42,
+      markerRadius: 5.0,
+      geoMode: false,
+    }),
+    ['fair', 'holding', 'risk'],
+  );
+
+  const blockedSE = {
+    show: true,
+    dx: 4,
+    dy: 2,
+    w: 54,
+    fullW: 54,
+    hh: 16,
+    pw: 0,
+    fullH: 16,
+    txt: 'Konya',
+    x0: 0,
+    y0: 0,
+    x1: 54,
+    y1: 16,
+  };
+  const chosenAngle = resolveMicroStatusBaseAngle(blockedSE, true, 5, 11);
+  assert.notEqual(chosenAngle, Math.PI * 0.25, 'Should avoid colliding with label plate to the SE');
 });
 
 

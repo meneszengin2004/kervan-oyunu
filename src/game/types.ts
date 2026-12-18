@@ -1,4 +1,5 @@
 /** Shared domain types for the extracted game systems and their runtime boundary. */
+import type { MountainPass, TerrainZone } from "./worldData.ts";
 export type Good = readonly [name: string, icon: string, basePrice: number, rare: number];
 
 export interface City {
@@ -274,6 +275,9 @@ export interface GuildViewDependencies {
 export interface ScreenViewDependencies {
   tab: string; S: GameState; C: City[]; G: Good[]; ic: (name: string) => string;
   boostTrip: () => void; restOnTrip?: () => void; ssn?: () => { e: string; n: string };
+  ssnIdx: () => number;
+  isSeaEdge: (a: number, b: number) => boolean;
+  terrainOf: (a: number, b: number) => { z: TerrainZone | null; pass: MountainPass | null };
   render: RenderAction; logHtml: () => string; cvTab: () => string;
   hanTab: () => string; loncaTab: () => string; stats: () => string; settingsTab: () => string;
   bkList: () => Array<{ t: number; y: number; g: number }>;

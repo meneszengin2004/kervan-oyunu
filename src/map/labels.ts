@@ -21,6 +21,8 @@ export interface MarkerLayout {
   nudgeY: number;
 }
 
+export type LabelTier = 0 | 1 | 2 | 3;
+
 export interface LabelSpec {
   pri: number;
   txt: string;
@@ -31,6 +33,41 @@ export interface LabelSpec {
   isMajor: boolean;
   isSelected: boolean;
   minWorldDist: number;
+  tier?: LabelTier;
+  isCapital?: boolean;
+  isHub?: boolean;
+  isPort?: boolean;
+}
+
+export interface LabelLayoutOptions {
+  compactViewport?: boolean;
+}
+
+export function resolveLabelTier(spec: LabelSpec): LabelTier {
+  if (spec.tier !== undefined) return spec.tier;
+  if (spec.pri === 0 || spec.isSelected) return 0;
+  if (spec.isCapital || spec.isMajor) return 1;
+  if (spec.isHub || spec.isPort || spec.pri <= 2) return 2;
+  return 3;
+}
+
+export function isLabelAllowedAtScale(
+  spec: LabelSpec,
+  s: number,
+  compactViewport = false,
+): boolean {
+  const tier = resolveLabelTier(spec);
+  if (tier === 0 || spec.isSelected || spec.pillText) return true;
+  if (tier === 1) {
+    if (s >= 0.14) return true;
+    return spec.pri <= 1 || spec.minWorldDist * s >= (compactViewport ? 28 : 20);
+  }
+  if (tier === 2) {
+    const midThresh = compactViewport ? 0.34 : 0.26;
+    return s >= midThresh || (s >= 0.2 && spec.minWorldDist * s >= 44);
+  }
+  const highThresh = compactViewport ? 0.48 : 0.42;
+  return s >= highThresh || (s >= 0.32 && spec.minWorldDist * s >= 50);
 }
 
 export interface PlacedLabel {
@@ -157,17 +194,24 @@ function boxesOverlap(a: Box, b: Box, pad = 0): boolean {
 
 /**
  * Places non-overlapping city labels in live s-scaled coordinates using exact
- * rendered marker positions as obstacles.
+ * rendered marker positions as obstacles and zoom-tiered visibility.
  */
 export function computeLabelLayout(
   markers: MarkerLayout[],
   specs: LabelSpec[],
   s: number,
+  opts?: LabelLayoutOptions,
 ): PlacedLabel[] {
   const n = markers.length;
+  const compactViewport = !!opts?.compactViewport;
   const lab: PlacedLabel[] = new Array(n);
   const order = Array.from({ length: n }, (_, i) => i).sort(
-    (a, b) => specs[a].pri - specs[b].pri || (specs[a].isMajor === specs[b].isMajor ? a - b : specs[a].isMajor ? -1 : 1),
+    (a, b) =>
+      resolveLabelTier(specs[a]) - resolveLabelTier(specs[b]) ||
+      specs[a].pri - specs[b].pri ||
+      (specs[a].isMajor === specs[b].isMajor ? 0 : specs[a].isMajor ? -1 : 1) ||
+      specs[b].minWorldDist - specs[a].minWorldDist ||
+      a - b,
   );
 
   const mk: Box[] = new Array(n);
@@ -184,6 +228,8 @@ export function computeLabelLayout(
   const placedBoxes: Box[] = [];
   const worldMaxX = MAP_W * s - 2;
   const worldMaxY = MAP_H * s - 2;
+  const labelPad =
+    s < 0.22 ? (compactViewport ? 12 : 9) : s < 0.34 ? (compactViewport ? 7 : 5) : 2.2;
 
   for (const i of order) {
     const sp = specs[i];
@@ -221,11 +267,7 @@ export function computeLabelLayout(
       cand.unshift(midA, midB);
     }
 
-    const allowed =
-      sp.isMajor ||
-      sp.isSelected ||
-      s >= 0.44 ||
-      sp.minWorldDist * s >= 40;
+    const allowed = isLabelAllowedAtScale(sp, s, compactViewport);
 
     let chosen: { dx: number; dy: number; b: Box } | null = null;
     if (allowed) {
@@ -236,7 +278,7 @@ export function computeLabelLayout(
         }
         let hit = false;
         for (let j = 0; j < placedBoxes.length; j++) {
-          if (boxesOverlap(b, placedBoxes[j], 1.5)) {
+          if (boxesOverlap(b, placedBoxes[j], labelPad)) {
             hit = true;
             break;
           }

@@ -193,17 +193,107 @@ export function drawSilkRoad(lc: LayerContext): void {
   x.stroke(g.silkPath);
 }
 
+export interface CorridorFlowHeatInput {
+  bestSpreadPct: number;
+  volA: number;
+  volB: number;
+  hanA: number;
+  hanB: number;
+  portA: number;
+  portB: number;
+  lvA: number;
+  lvB: number;
+  isSilk: boolean;
+  activeTraffic: number;
+}
+
+/**
+ * Computes normalized [0, 1] trade-flow density heat along a land or sea corridor
+ * from known price spreads, cumulative route volume, player infrastructure, Silk Road anchor status,
+ * and active player/NPC traffic.
+ */
+export function computeCorridorFlowHeat(input: CorridorFlowHeatInput): number {
+  const spreadScore = clamp((input.bestSpreadPct - 0.08) / 0.52, 0, 1) * 0.42;
+  const avgVol = (input.volA + input.volB) * 0.5;
+  const volScore = clamp(avgVol / 180, 0, 1) * 0.24;
+  const infraRaw =
+    (input.hanA + input.hanB) * 0.55 +
+    (input.portA + input.portB) * 0.65 +
+    (input.lvA + input.lvB) * 0.25;
+  const infraScore = clamp(infraRaw / 4.2, 0, 1) * 0.18;
+  const silkBonus = input.isSilk ? 0.14 : 0;
+  const trafficScore = clamp(input.activeTraffic * 0.18, 0, 0.28);
+  return clamp(spreadScore + volScore + infraScore + silkBonus + trafficScore, 0, 1);
+}
+
+function edgeKey(a: number, b: number): string {
+  return a < b ? `${a}-${b}` : `${b}-${a}`;
+}
+
 export function drawRoads(lc: LayerContext): void {
   const { x, P, g, deps, theme, mg, px, viewBounds } = lc;
   const dng = mg === MG.DANGER;
   const econ = mg === MG.ECONOMY;
+  const flow = mg === MG.FLOW;
   const S = deps.getState();
   const dk = theme === 'dark';
   const riskCol = (r: number) => (r >= 0.22 ? '#b23a2a' : r >= 0.12 ? '#c98a2a' : '#4f8a5e');
 
+  const trafficByEdge = new Map<string, number>();
+  const addTrafficPath = (path: number[] | undefined) => {
+    if (!path || path.length < 2) return;
+    for (let k = 0; k < path.length - 1; k++) {
+      const kStr = edgeKey(path[k], path[k + 1]);
+      trafficByEdge.set(kStr, (trafficByEdge.get(kStr) || 0) + 1);
+    }
+  };
+  const bestSpreadForEdge = (a: number, b: number): number => {
+    let best = 0;
+    const seen = S.seen;
+    const gLen = deps.G.length;
+    for (let gi = 0; gi < gLen; gi++) {
+      let pa = 0;
+      if (a === S.at) {
+        pa = deps.sp(a, gi);
+      } else if (seen) {
+        const ea = seen[`${a}-${gi}`];
+        if (ea && typeof ea === 'object' && typeof ea.p === 'number') pa = ea.p;
+      }
+      if (pa <= 0) continue;
+
+      let pb = 0;
+      if (b === S.at) {
+        pb = deps.sp(b, gi);
+      } else if (seen) {
+        const eb = seen[`${b}-${gi}`];
+        if (eb && typeof eb === 'object' && typeof eb.p === 'number') pb = eb.p;
+      }
+      if (pb <= 0) continue;
+
+      const spread = Math.abs(pa - pb) / Math.min(pa, pb);
+      if (spread > best) best = spread;
+    }
+    return best;
+  };
+
+  if (flow) {
+    if (S.trip) {
+      addTrafficPath(S.trip.path && S.trip.path.length > 1 ? S.trip.path : [S.trip.from, S.trip.to]);
+    }
+    for (const cv of S.cv || []) {
+      addTrafficPath(cv.path && cv.path.length > 1 ? cv.path : [cv.at, cv.to]);
+    }
+    for (const fl of S.fleet || []) {
+      addTrafficPath(fl.path && fl.path.length > 1 ? fl.path : [fl.at, fl.to]);
+    }
+    for (const npc of S.npc || []) {
+      addTrafficPath(npc.path && npc.path.length > 1 ? npc.path : [npc.a, npc.b]);
+    }
+  }
+
   for (const e of g.landE) {
     if (!boundsIntersect(viewBounds, e.bounds)) continue;
-    if (!dng && !econ && e.isSilk) continue;
+    if (!dng && !econ && !flow && e.isSilk) continue;
     const [x1, y1] = g.xy[e.a];
     const [x2, y2] = g.xy[e.b];
     if (dng) {
@@ -218,6 +308,53 @@ export function drawRoads(lc: LayerContext): void {
       if (e.lc) x.quadraticCurveTo(e.lc[0], e.lc[1], x2, y2);
       else x.lineTo(x2, y2);
       x.stroke();
+    } else if (flow) {
+      const heat = computeCorridorFlowHeat({
+        bestSpreadPct: bestSpreadForEdge(e.a, e.b),
+        volA: S.vol?.[e.a] || 0,
+        volB: S.vol?.[e.b] || 0,
+        hanA: S.ks?.[e.a] || 0,
+        hanB: S.ks?.[e.b] || 0,
+        portA: S.ports?.[e.a] || 0,
+        portB: S.ports?.[e.b] || 0,
+        lvA: deps.lv(e.a),
+        lvB: deps.lv(e.b),
+        isSilk: e.isSilk,
+        activeTraffic: trafficByEdge.get(edgeKey(e.a, e.b)) || 0,
+      });
+      x.beginPath();
+      x.moveTo(x1, y1);
+      if (e.lc) x.quadraticCurveTo(e.lc[0], e.lc[1], x2, y2);
+      else x.lineTo(x2, y2);
+      if (heat >= 0.16) {
+        x.setLineDash([]);
+        x.strokeStyle =
+          heat >= 0.65
+            ? dk
+              ? 'rgba(255,196,72,.42)'
+              : 'rgba(232,126,24,.38)'
+            : heat >= 0.35
+              ? dk
+                ? 'rgba(244,154,54,.32)'
+                : 'rgba(216,112,24,.30)'
+              : dk
+                ? 'rgba(202,130,48,.22)'
+                : 'rgba(184,104,32,.20)';
+        x.globalAlpha = clamp(0.5 + heat * 0.45, 0.5, 0.96);
+        x.lineWidth = px(clamp(3.2 + heat * 7.2, 3.4, 10.4));
+        x.stroke();
+
+        x.strokeStyle = heat >= 0.68 ? '#ffd25a' : heat >= 0.38 ? '#ee821a' : '#c07420';
+        x.globalAlpha = clamp(0.75 + heat * 0.25, 0.75, 0.99);
+        x.lineWidth = px(clamp(1.6 + heat * 3.2, 1.7, 4.8));
+        x.stroke();
+      } else {
+        x.strokeStyle = dk ? 'rgba(130,115,92,.34)' : 'rgba(128,104,72,.30)';
+        x.globalAlpha = 0.52;
+        x.lineWidth = px(0.95);
+        x.setLineDash([px(4), px(4)]);
+        x.stroke();
+      }
     } else if (econ) {
       const volScore =
         deps.lv(e.a) +
@@ -279,6 +416,53 @@ export function drawRoads(lc: LayerContext): void {
       x.globalAlpha = 0.9;
       x.lineWidth = px(war || r >= 0.22 ? 3 : 2.2);
       x.setLineDash([px(3.5), px(4.5)]);
+      x.beginPath();
+      x.moveTo(x1, y1);
+      x.quadraticCurveTo(e.cx, e.cy, x2, y2);
+      x.stroke();
+    } else if (flow) {
+      const heat = computeCorridorFlowHeat({
+        bestSpreadPct: bestSpreadForEdge(e.a, e.b),
+        volA: S.vol?.[e.a] || 0,
+        volB: S.vol?.[e.b] || 0,
+        hanA: S.ks?.[e.a] || 0,
+        hanB: S.ks?.[e.b] || 0,
+        portA: S.ports?.[e.a] || 0,
+        portB: S.ports?.[e.b] || 0,
+        lvA: deps.lv(e.a),
+        lvB: deps.lv(e.b),
+        isSilk: false,
+        activeTraffic: trafficByEdge.get(edgeKey(e.a, e.b)) || 0,
+      });
+      x.beginPath();
+      x.moveTo(x1, y1);
+      x.quadraticCurveTo(e.cx, e.cy, x2, y2);
+      if (heat >= 0.16) {
+        x.setLineDash([]);
+        x.strokeStyle =
+          heat >= 0.65
+            ? dk
+              ? 'rgba(255,196,72,.30)'
+              : 'rgba(232,140,34,.26)'
+            : dk
+              ? 'rgba(244,154,54,.22)'
+              : 'rgba(216,120,30,.20)';
+        x.globalAlpha = clamp(0.42 + heat * 0.42, 0.42, 0.88);
+        x.lineWidth = px(clamp(2.5 + heat * 5.2, 2.6, 7.6));
+        x.stroke();
+
+        x.strokeStyle = heat >= 0.68 ? '#ffd25a' : heat >= 0.38 ? '#ff962e' : '#d68932';
+        x.globalAlpha = clamp(0.68 + heat * 0.28, 0.68, 0.96);
+        x.lineWidth = px(clamp(1.3 + heat * 2.5, 1.4, 3.8));
+        x.setLineDash([px(9), px(3)]);
+        x.stroke();
+      } else {
+        x.strokeStyle = P.roadS;
+        x.globalAlpha = 0.45;
+        x.lineWidth = px(1.0);
+        x.setLineDash([px(6), px(4)]);
+        x.stroke();
+      }
     } else if (econ) {
       const seaVol =
         deps.lv(e.a) + deps.lv(e.b) + ((S.ports?.[e.a] || 0) + (S.ports?.[e.b] || 0)) * 1.5;
@@ -286,16 +470,20 @@ export function drawRoads(lc: LayerContext): void {
       x.globalAlpha = seaVol >= 2 ? 0.92 : 0.62;
       x.lineWidth = px(seaVol >= 2 ? clamp(1.8 + seaVol * 0.35, 2.0, 3.6) : 1.1);
       x.setLineDash([px(7.5), px(3.2), px(1.2), px(3.2)]);
+      x.beginPath();
+      x.moveTo(x1, y1);
+      x.quadraticCurveTo(e.cx, e.cy, x2, y2);
+      x.stroke();
     } else {
       x.strokeStyle = P.roadS;
       x.globalAlpha = 0.92;
       x.lineWidth = px(1.25);
       x.setLineDash([px(7.5), px(3.2), px(1.2), px(3.2)]);
+      x.beginPath();
+      x.moveTo(x1, y1);
+      x.quadraticCurveTo(e.cx, e.cy, x2, y2);
+      x.stroke();
     }
-    x.beginPath();
-    x.moveTo(x1, y1);
-    x.quadraticCurveTo(e.cx, e.cy, x2, y2);
-    x.stroke();
   }
   x.setLineDash([]);
   x.globalAlpha = 1;

@@ -241,7 +241,7 @@ export function paintBase(
     runStep('islands', () => drawIslands(lc));
     runStep('rivers-lakes', () => drawRiversAndLakes(lc));
 
-    if (!dng && g.silkPath) {
+    if (!dng && mg !== MG.FLOW && g.silkPath) {
       runStep('silk-road', () => drawSilkRoad(lc));
     }
     if (!geoM) {

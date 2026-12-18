@@ -1,11 +1,12 @@
 import type { ScreenViewDependencies } from "./types.ts";
 import { escapeHtml } from "./html.ts";
+import { describePathWeather } from "./weather.ts";
 
 /** Screen-level HTML templates; game state and actions stay owned by runtime. */
 export function createScreenViews(readDeps: () => ScreenViewDependencies) {
   return {
     tripPanelHtml() {
-      const { S,C,G,ic,ssn,tab,render } = readDeps();
+      const { S,C,G,ic,ssn,ssnIdx,isSeaEdge,terrainOf,tab,render } = readDeps();
 
   const T=S.trip;if(!T)return"";const path=T.path||[T.from,T.to];
   const curNode=path[T.passed||0]??T.from;
@@ -17,6 +18,13 @@ export function createScreenViews(readDeps: () => ScreenViewDependencies) {
   const riskPct=T.riskPct??12;
   const riskLbl=T.noRaid?"Korunaklı (%0)":`%${riskPct} yol riski`;
   const curSsn=typeof ssn==="function"?ssn():{e:"🧭",n:"Mevsim"};
+  const wxSegs=[];
+  for(let k=0;k<path.length-1;k++){
+    const u=path[k],v=path[k+1];
+    const t=terrainOf(u,v);
+    wxSegs.push({sea:isSeaEdge(u,v),terrainKind:t.z?t.z[7]:null,passName:t.pass?t.pass[0]:null});
+  }
+  const wxHint=describePathWeather(ssnIdx(),wxSegs);
   const hasHanHere=(S.ks&&S.ks[curNode]>0)||0;
   const molaCost=hasHanHere?0:35;
 
@@ -47,9 +55,10 @@ export function createScreenViews(readDeps: () => ScreenViewDependencies) {
         <b><span id="tripFatigue">${fatigue}%</span></b>
         <div class="pb sm"><i style="width:${fatigue}%"></i></div>
       </div>
-      <div class="trip-met">
+      <div class="trip-met${wxHint.tone==="bad"?" warn":""}">
         <small>İklim &amp; Güvenlik</small>
         <b>${curSsn.e} ${curSsn.n}</b>
+        <span class="trip-sub trip-wx ${wxHint.tone}">${wxHint.icon} ${escapeHtml(wxHint.fullText)}</span>
         <span class="trip-sub">${riskLbl}</span>
       </div>
     </div>
