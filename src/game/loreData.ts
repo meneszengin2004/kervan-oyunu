@@ -1,4 +1,22 @@
-export const ENC_LAND=[
+export interface EncounterDef {
+  t: string;
+  d: string;
+  a: string;
+  b: string;
+  c?: string;
+  season?: number;
+  region?: "pass" | "desert" | "blacksea" | "med" | "east";
+  chainKey?: string;
+}
+
+export interface EncounterChainFollowup {
+  t: string;
+  d: string;
+  a: string;
+  b: string;
+}
+
+export const ENC_LAND: EncounterDef[]=[
   {t:"Gezgin Tüccar Kafilesi",d:"Yolda tecrübeli bir tüccar kafilesiyle karşılaştın. Pazar haberleri ve ucuz yük teklif ediyor.",a:"Haberleri dinle (+3 şehir fiyatı)",b:"Ucuz yük al (120 🪙 → 2 mal)"},
   {t:"Sarp Dağ Geçidi",d:"Kılavuz, ana kervan yolu yerine sarp ama kısa bir dağ geçidi öneriyor.",a:"Geçidi dene (%55+ hızlan / %45 gecik)",b:"Ana yoldan güvenle devam et (+moral)"},
   {t:"Harami Pususu İzi",d:"İlerideki derbentte haramilerin yol kestiği duyuldu. Nasıl davranacaksın?",a:"Muhafızlarla yar (+12 itibar veya %15 yük)",b:"Geçiş akçesi öde (90 🪙, hasarsız)",c:"Ferman / İtibar göster (35+ itibar ücretsiz)"},
@@ -7,16 +25,74 @@ export const ENC_LAND=[
   {t:"Kervansaray Misafirperverliği",d:"Yol üzerindeki eski bir ribatta dervişler sıcak çorba ve yem ikram ediyor.",a:"Dinlen ve erzak tazele (+moral, sonraki +%15 hız)",b:"Pazar dedikodularını dinle (+3 şehir)",c:"Bağış yap (50 🪙 → +12 itibar, +12 moral)"},
   {t:"Sınır Gümrük Kapısı",d:"İki devlet arasındaki geçitte gümrükçüler ek bac talep ediyor.",a:"Resmî bac öde (85 🪙, sorunsuz)",b:"Pazarlık et (İtibar testi: 0 ya da 105 🪙)",c:"Yan patikadan dolaş (+%25 süre, ücretsiz)"},
   {t:"Şifacı Lokman Hekim",d:"Seyyar bir hekim kafilesi hayvanlar için şifalı ot ve kervan iksiri satıyor.",a:"İksir al (80 🪙 → +%35 hız, -yorgunluk)",b:"Teşekkür edip geç"},
-  {t:"Nadir Baharat Seyyarı",d:"Doğu'dan dönen gizemli bir seyyar tüccar sandığındaki son safran ve baharatı ucuza bırakıyor.",a:"Sandığı satın al (140 🪙 → 2 nadir baharat)",b:"Yol takası yap (+4 itibar, +moral)"}
+  {t:"Nadir Baharat Seyyarı",d:"Doğu'dan dönen gizemli bir seyyar tüccar sandığındaki son safran ve baharatı ucuza bırakıyor.",a:"Sandığı satın al (140 🪙 → 2 nadir baharat)",b:"Yol takası yap (+4 itibar, +moral)"},
+  {t:"Kilikya / Zagros Kış Tipisi",d:"Dağ geçidinde şiddetli tipi yolu örttü; develer rüzgâra karşı zorlanıyor.",a:"Tipiyi yar (%50 hızlı geçiş / %50 yorgunluk + gecikme)",b:"En yakın kervansaraya sığın (+%20 süre, +10 moral)",season:3,region:"pass"},
+  {t:"Çöl Sıcağı ve Serap",d:"Kavurucu yaz güneşinde ufukta bir vaha belirdi; kılavuz bunun serap olabileceğini söylüyor.",a:"Vahaya yönel (%45 taze su & hız / %55 susuzluk + gecikme)",b:"Mataraları bölüşüp ana rotada kal (+yorgunluk, güvenli)",season:1,region:"desert"},
+  {t:"Gizli Geçit Kılavuzu",d:"Yaşlı bir derbent kılavuzu, vergisiz bir kestirme patika bildiğini fısıldıyor.",a:"Kılavuzla anlaş (devam → seçim)",b:"Ana yoldan şaşma (+4 moral)",region:"pass",chainKey:"secret_pass"},
+  {t:"Terkedilmiş Ganimet Sandığı",d:"Yol kenarındaki yıkık kulede mühürlü bir tüccar sandığı buldun.",a:"Sandığı aç ve incele (devam → seçim)",b:"Mühre dokunma, subaşına bildir (+8 itibar, +50 🪙)",chainKey:"sealed_chest"}
 ];
-export const ENC_SEA=[
+export const ENC_SEA: EncounterDef[]=[
   {t:"Uygun Rüzgâr",d:"Kaptan, arkadan esen güçlü poyrazla açık denize açılarak limana erken varmayı öneriyor.",a:"Yelken aç (%65+ hızlan / %35 dalga)",b:"Kıyıyı güvenle takip et (+moral)"},
   {t:"Akdeniz Korsanları",d:"Ufukta korsan kadırgasının yelkeni göründü! Nasıl karşılık vereceksin?",a:"Muhafızlarla savun (+14 itibar veya %15 yük)",b:"Haraç öde (110 🪙, güvenli geçiş)",c:"Sancak ve Ferman ile blöf yap (40+ itibar)"},
   {t:"Venedik Tüccar Gemisi",d:"Yanınızdan geçen Venedik kadırgası liman haberleri ve kelepir yük takası öneriyor.",a:"Liman haberleri al (tüm liman fiyatları)",b:"Kelepir yük al (130 🪙 → 2 lüks mal)"},
   {t:"Sığ Resif ve Deniz Feneri",d:"Gece sisinde kıyı feneri söndü; kayalıklara yakın seyrediyorsunuz.",a:"Kılavuz fenerciye ücret ver (65 🪙, +6 XP)",b:"İskandil atıp yavaş ilerle (+%25 süre)"},
   {t:"Ceneviz Kalyonuyla Karşılaşma",d:"Ağır yüklü bir Ceneviz kalyonu baharat ve ipek takası teklif ediyor.",a:"Nadir mal al (145 🪙 → 2 ipek/baharat)",b:"Güvenli liman haritası sor (+4 liman, +moral)"},
-  {t:"Ani Bora ve Dalga",d:"Ufukta kara bulutlar toplandı, rüzgâr şiddetleniyor.",a:"Yelkeni zorla (%62 hızlan / %38 gecik)",b:"Koyda fırtınanın dinmesini bekle (+%20 süre, +moral)"}
+  {t:"Ani Bora ve Dalga",d:"Ufukta kara bulutlar toplandı, rüzgâr şiddetleniyor.",a:"Yelkeni zorla (%62 hızlan / %38 gecik)",b:"Koyda fırtınanın dinmesini bekle (+%20 süre, +moral)"},
+  {t:"Karadeniz Sağanağı",d:"Sert kuzey sağanağı güverteyi sular altında bıraktı; görüş hızla düşüyor.",a:"Fırtınayı yarmaya çalış (%55 erken varış / %45 hasar + gecikme)",b:"Rüzgârı yana alıp sakin koya çekil (+%22 süre, +6 moral)",region:"blacksea"},
+  {t:"Akdeniz Meltemi ve Korsan İzi",d:"Sert meltemle açılan sularda eski bir korsan devriyesinin izi görüldü.",a:"Açık denizden hızlı kaç (%60 güvenli & hızlı / %40 çatışma)",b:"Kıyı gözetleme kulesine sığın (+%15 süre, güvenli)",region:"med"},
+  {t:"Batık Kadırga Kalıntısı",d:"Sığ koyda eski bir ticaret kadırgasının direği su üstünde parlıyor.",a:"Dalgıç gönder ve ambarı yokla (devam → seçim)",b:"Konumu liman reisine bildir (+6 itibar, +65 🪙)",chainKey:"sunken_galley"}
 ];
+
+export const ENC_CHAIN: Record<string, EncounterChainFollowup> = {
+  secret_pass: {
+    t:"Gizli Geçit Çıkışı",
+    d:"Patika daraldı; kılavuz ek ücret karşılığında gümrükçülerin devriyesinden kaçırmayı teklif ediyor.",
+    a:"Bahşiş ver (60 🪙 → kalan süre %35 kısalır, +XP)",
+    b:"Normal yola bağlan (+6 moral, sorunsuz)"
+  },
+  sealed_chest: {
+    t:"Mühürlü Sandığın Sırrı",
+    d:"Sandığın içinde kıymetli safran ve başka bir hanedanın mühürlü borç senetleri var.",
+    a:"Malları kervana al (+180 🪙 değer, -6 itibar riski)",
+    b:"Senetleri devlete teslim et (+16 itibar, +100 🪙 ödül, +ilişki)"
+  },
+  sunken_galley: {
+    t:"Batık Ambarında Keşif",
+    d:"Dalgıç, batık ambarından ıslanmamış ipek sandığı çıkardı ancak dalgalar kabarıyor.",
+    a:"Hemen çekip çıkar (+2 nadir yük veya yorgunluk)",
+    b:"Halatı kes, güvenli dön (+8 moral, +40 🪙 buluntu)"
+  }
+};
+
+export function pickContextualEncounter(params: {
+  hasSea: boolean;
+  seasonIdx: number;
+  hasPass?: boolean;
+  isDesert?: boolean;
+  isBlackSea?: boolean;
+  rng?: () => number;
+}): number {
+  const { hasSea, seasonIdx, hasPass = false, isDesert = false, isBlackSea = false, rng = Math.random } = params;
+  const list = hasSea ? ENC_SEA : ENC_LAND;
+  const weights = list.map((ev) => {
+    let w = 1;
+    if (ev.season !== undefined) {
+      w = ev.season === seasonIdx ? 2.6 : 0.15;
+    }
+    if (ev.region === "pass" && hasPass) w *= 2.0;
+    if (ev.region === "desert" && isDesert) w *= 2.2;
+    if (ev.region === "blacksea" && isBlackSea) w *= 2.4;
+    if (ev.chainKey) w *= 1.15;
+    return Math.max(0.05, w);
+  });
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = rng() * total;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return i;
+  }
+  return Math.max(0, list.length - 1);
+}
 
 export const ENG=[
  "Anadolu halıları Konya ve Aksaray çevresinde dokunurdu; sağlam ve renkli desenleri uzak ülkelere kadar ihraç edilirdi.",
@@ -24,8 +100,8 @@ export const ENG=[
  "Biber, tarçın ve karanfil Hint Okyanusu'ndan Mısır ve Suriye limanlarına, oradan da Venedik gemilerine ve Anadolu kervanlarına taşınırdı.",
  "Karadeniz ormanlarının kerestesi gemi ve yapı için aranırdı; Sinop ve Trabzon çevresi önemli bir kaynaktı.",
  "Tuz Gölü çevresindeki tuzlalar devlet hazinesine gelir sağlardı; eti saklamanın başlıca yolu tuzdu.",
- "Orta Anadolu'nun buğdayı şehirleri besler, kıtlık yıllarında fiyatı hızla yükselirdi.",
- "Şeker pahalı olduğu için bal başlıca tatlandırıcıydı; ilaç ve mum yapımında da kullanılırdı.",
+ "Anadolu'nun batı ve orta ovalarındaki buğday şehirleri besler; kuraklık veya kuşatma yıllarında lonca sipariş ödülleri hızla yükselirdi.",
+ "Şeker pahalı olduğu için bal başlıca tatlandırıcıydı; yaz sıcaklarında uzun kervan yollarında bozulmaması için tuz ve serin ambarlarda saklanırdı.",
  "Tabakhanelerde işlenen deri; ayakkabı, eyer ve kitap cildi için değerli bir zanaat malıydı.",
  "Bakır kap kacak ve para basımı için gerekliydi; Ergani çevresindeki madenler Anadolu'nun önemli kaynağıydı.",
  "Üzüm hem sofralık hem şarap ve pekmez için yetiştirilirdi; Anadolu ve Kıbrıs bağları ünlüydü.",
@@ -113,10 +189,10 @@ export const ENG=[
  "Gucerat ve Dekkan kıyılarında hurma özü ve pirinçten damıtılan geleneksel Hint içkisi, yalnızca Hindu ve liman pazarlarında bulunur."
 ];
 export const ENS={
- seljuk:["Anadolu Selçuklu Devleti","I. Alaeddin Keykubad döneminde (1220-1237) kervansaraylar ve Alanya, Sinop gibi liman şehirleriyle ticaretin altın çağı yaşandı."],
+ seljuk:["Anadolu Selçuklu Devleti","I. Alaeddin Keykubad döneminde (1220-1237) kervansaraylar ve Alanya, Sinop gibi liman şehirleriyle ticaretin altın çağı yaşandı. Yüksek itibarlı tüccarlara gümrük ve güvenli geçiş ayrıcalığı tanınırdı."],
  nicaea:["İznik İmparatorluğu","Latin istilasından kaçan Bizans soyluları Laskaris hanedanıyla İznik'te devleti sürdürdü; 1261'de Konstantinopolis geri alındı."],
- trebizond:["Trabzon İmparatorluğu","1204'te kurulan Rum devleti, İpek Yolu'nun Karadeniz kapısı olarak zenginleşti ve 1461'e kadar yaşadı."],
- cilicia:["Kilikya Ermeni Krallığı","Akdeniz limanları ve Venedik-Ceneviz imtiyazlarıyla Doğu-Batı ticaretinin köprüsüydü; Ayas önemli bir limandı."],
+ trebizond:["Trabzon İmparatorluğu","1204'te kurulan Rum devleti, İpek Yolu'nun Karadeniz kapısı olarak zenginleşti ve 1461'e kadar yaşadı. Karadeniz sağanakları kış seferlerini zorlaştırırdı."],
+ cilicia:["Kilikya Ermeni Krallığı","Akdeniz limanları ve Venedik-Ceneviz imtiyazlarıyla Doğu-Batı ticaretinin köprüsüydü; Ayas önemli bir limandı. Toros geçitleri kışın tipi altında kalırdı."],
  artuqid:["Artuklular","Diyarbakır, Mardin ve Hasankeyf çevresinde hüküm süren Türkmen beylikleri; köprü, medrese ve bakır madenleriyle bilinir."],
  ayyubid:["Eyyubiler / Memlükler","Selahaddin'in kurduğu hanedan Mısır ve Suriye'yi yönetti; yerini Memlükler aldı (Mısır'da 1250, Suriye'de 1260)."],
  cyprus:["Kıbrıs Krallığı (Lüzinyan)","Lüzinyan hanedanı 1192'den beri adayı yönetiyordu; ada Haçlı Doğusu ile Avrupa arasında ticaret üssüydü."],

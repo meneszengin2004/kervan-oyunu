@@ -52,7 +52,7 @@ export interface QuestItemState { t: string; x: string; n: number; r: number; b:
 export interface QuestListState { k: string | number; l: QuestItemState[]; all: number }
 export interface FairState { c: number; until: number }
 export interface DealState { c?: number; g?: number; qty?: number; price?: number; done?: number; d: number; [key: string]: string | number | boolean | undefined }
-export interface EncounterState { type: number; sea: boolean | number; at?: number }
+export interface EncounterState { type: number; sea: boolean | number; at?: number; chainStep?: number; chainKey?: string }
 export interface CourierState { t: number; c: number; k?: number }
 export interface InvestmentUiState { iqtaSel: number; portSel: number; whSel: number }
 export interface CaravanState {
@@ -173,8 +173,10 @@ export interface GameState {
   deal?: DealState | null;
   dq?: QuestListState;
   wq?: QuestListState;
-  od?: { d: number; l: Array<{ g: number; n: number; r: number; done: number }> };
-  wk?: { d: number; c: number; g: number; n: number; r: number; done: number } | null;
+  od?: { d: number; l: Array<{ g: number; n: number; r: number; done: number; crisisMult?: number }> };
+  wk?: { d: number; c: number; g: number; n: number; r: number; done: number; crisisMult?: number } | null;
+  dumpMem?: Record<string, number>;
+  rivFeed?: Array<{ t: number; txt: string; tone?: string }>;
   dip: Record<string, number>;
   stTaxYr: Record<string, number>;
   stTaxTot?: Record<string, number>;

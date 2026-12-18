@@ -1,5 +1,5 @@
 import type { City, GameState, Good, StateInfo, TaxInfo } from "./types.ts";
-import type { EmpireTier } from "./economy.ts";
+import type { DiplomacyPerk, EmpireTier } from "./economy.ts";
 import type { RivalDef, TraitDef } from "./worldData.ts";
 import { escapeHtml } from "./html.ts";
 
@@ -35,6 +35,7 @@ export interface ContextViewsDependencies {
   syncTaxYear: () => void;
   stateAnnualCustoms: (stateKey: string) => number;
   taxSt: (stateKey: string, good?: number) => number;
+  dipPerkInfo?: (cityIdx: number) => DiplomacyPerk;
 }
 
 /** Context, historical, rival, encyclopedia and tax view templates. */
@@ -66,7 +67,9 @@ export function createContextViews(readDeps: () => ContextViewsDependencies) {
     return{n:r.n,e:r.e,c:r.c,d:`${r.tr} · ${rv.cv||0} kervan · ${rv.ws||0} atölye (${st})`,w:rv.w||0};
   });
   const L=rows.concat([{n:"Sen",e:"⭐",c:"#e0a928",d:`${curEmpireTier().title} · ${S.cv.length} kervan · ${S.ws.length} atölye`,w:nw(),me:1}]).sort((a,b)=>b.w-a.w);
-  return `<h3>Rakip Tüccarlar ve Ticaret Hanedanları</h3><p class="key">Rakipler gerçek pazar stoğundan alıp satar, kervan ve atölye kurar, kâr edemezse iflas edebilir. Yılbaşında ilk 3 sıra ödül alır.</p><div class="desk-grid">`+L.map((x,i)=>`<div class="row ach"><div class="nm"><i class="st-dot" style="background:${x.c}"></i> <span class="riv-rank">${["🥇","🥈","🥉"][i]||(i+1)+"."}</span> ${x.e} <b>${x.n}</b>${x.me?` <span class="tag good">Sen</span>`:""}<small>${x.d}</small></div><div class="px tabnum">${x.w.toLocaleString("tr-TR")} 🪙<small>servet</small></div></div>`).join("")+`</div>`;
+  const feed=(S.rivFeed||[]).slice(-5).reverse();
+  const feedHtml=feed.length?`<div class="card riv-feed"><h4><span>📰 Son Rakip Hamleleri</span><small>${feed.length} olay</small></h4><div class="chron-list">${feed.map(item=>`<div class="chron-item ${item.tone||"info"}"><span class="chron-dot" aria-hidden="true"></span><span>${escapeHtml(item.txt)}</span></div>`).join("")}</div></div>`:"";
+  return `<h3>Rakip Tüccarlar ve Ticaret Hanedanları</h3><p class="key">Rakipler gerçek pazar stoğundan alıp satar, panayırlara katılır, fiyat kırar ve yatırımlarına tepki verir. Yılbaşında ilk 3 sıra ödül alır.</p>${feedHtml}<div class="desk-grid">`+L.map((x,i)=>`<div class="row ach"><div class="nm"><i class="st-dot" style="background:${x.c}"></i> <span class="riv-rank">${["🥇","🥈","🥉"][i]||(i+1)+"."}</span> ${x.e} <b>${x.n}</b>${x.me?` <span class="tag good">Sen</span>`:""}<small>${x.d}</small></div><div class="px tabnum">${x.w.toLocaleString("tr-TR")} 🪙<small>servet</small></div></div>`).join("")+`</div>`;
     },
     encHtml() {
       const { S,ENCL,encTab } = readDeps();
@@ -77,12 +80,14 @@ export function createContextViews(readDeps: () => ContextViewsDependencies) {
   return h;
     },
     cityInfoHtml(i: number) {
-      const { C,STATES,ctT,CNOTE,G,S,CAPS,TAXS,tax,loanType } = readDeps();
+      const { C,STATES,ctT,CNOTE,G,S,CAPS,TAXS,tax,loanType,dipPerkInfo } = readDeps();
 
   const c=C[i],st=STATES[c.st],T=ctT(i),n=CNOTE[c.n];
   const ord: Array<[number, number]>=G.map((_,k): [number, number]=>[k,c.m[k]*(S.dr[i]?S.dr[i][k]:1)]).sort((a,b)=>a[1]-b[1]);
   const gn=(x: [number, number])=>G[x[0]][1]+" "+G[x[0]][0];
-  return `<div class="card cityinfo"><h4><span>${c.n}</span><small>${st.sn}${CAPS.has(c.n)?" · başkent":""}${st.r?` · 👑 ${st.r}`:""}</small></h4>${n?`<div class="qdesc">${n}</div>`:""}<div class="qdesc">${T.length?T.map(t=>`<span class="tag">${t.e} ${t.n}</span>`).join(" ")+"<br><small>"+T.map(t=>t.d).join(" · ")+"</small>":"Özel bir özelliği yok."}</div><div class="qdesc"><b>Ucuz:</b> ${ord.slice(0,3).map(gn).join(", ")}<br><b>Pahalı:</b> ${ord.slice(-3).reverse().map(gn).join(", ")}<br><b>Gümrük:</b> ${(TAXS[c.st]||{}).n||""} %${Math.round(tax(i)*100)} · ${loanType(i)==="mud"?"Ortaklık sarrafı":"Faizli banker"}</div></div>`;
+  const dp=dipPerkInfo?dipPerkInfo(i):null;
+  const dpLine=dp?`<br><b>Diplomasi:</b> <span class="tag ${dp.tone==="good"?"good":dp.tone==="bad"?"bad":"muted"}">${escapeHtml(dp.label)}</span> <small>${escapeHtml(dp.perkText)}</small>`:"";
+  return `<div class="card cityinfo"><h4><span>${c.n}</span><small>${st.sn}${CAPS.has(c.n)?" · başkent":""}${st.r?` · 👑 ${st.r}`:""}</small></h4>${n?`<div class="qdesc">${n}</div>`:""}<div class="qdesc">${T.length?T.map(t=>`<span class="tag">${t.e} ${t.n}</span>`).join(" ")+"<br><small>"+T.map(t=>t.d).join(" · ")+"</small>":"Özel bir özelliği yok."}</div><div class="qdesc"><b>Ucuz:</b> ${ord.slice(0,3).map(gn).join(", ")}<br><b>Pahalı:</b> ${ord.slice(-3).reverse().map(gn).join(", ")}<br><b>Gümrük:</b> ${(TAXS[c.st]||{}).n||""} %${Math.round(tax(i)*100)} · ${loanType(i)==="mud"?"Ortaklık sarrafı":"Faizli banker"}${dpLine}</div></div>`;
     },
     histHtml() {
       const { yr,EV } = readDeps();

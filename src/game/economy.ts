@@ -353,6 +353,7 @@ export interface NetworkStepParams {
   portsSet: ReadonlySet<number>;
   cursor: number;
   batchSize?: number;
+  dumpPressure?: Record<string, number>;
 }
 
 /**
@@ -431,5 +432,186 @@ export function stepTradeNetwork(params: NetworkStepParams): { nextCursor: numbe
     }
   }
 
+  decayDumpMemory(params.dumpPressure, dr);
   return { nextCursor: (start + batchSize) % total, flows };
+}
+
+export function computeDumpPriceImpact(params: {
+  prevDr: number;
+  qty: number;
+  maxStock: number;
+  baseImpact: number;
+}): { nextDr: number; pressureAdded: number } {
+  const { prevDr, qty, maxStock, baseImpact } = params;
+  const safeMax = Math.max(6, maxStock);
+  const ratio = Math.max(0, qty) / safeMax;
+  const extraDump = qty >= 3 ? Math.min(0.28, ratio * 0.42) : 0;
+  const stepDown = Math.max(baseImpact, 0.28 / safeMax) * Math.max(1, qty) + extraDump;
+  const nextDr = Math.max(0.55, Math.min(1.50, prevDr - stepDown));
+  const pressureAdded = qty >= 3 ? Math.min(3, Math.max(0.4, ratio * 2.5)) : 0;
+  return { nextDr, pressureAdded };
+}
+
+export function computeCrisisQuestMultiplier(params: {
+  hasWorldEvent: boolean;
+  scarcityRatio?: number;
+}): number {
+  const { hasWorldEvent, scarcityRatio = 1 } = params;
+  let mult = 1;
+  if (hasWorldEvent) mult += 0.35;
+  if (scarcityRatio >= 1.25) mult += 0.30;
+  else if (scarcityRatio >= 1.12) mult += 0.15;
+  return Math.round(Math.min(1.75, mult) * 100) / 100;
+}
+
+export interface DiplomacyPerk {
+  tier: number;
+  label: string;
+  taxDiscount: number; // positive = discount, negative = surcharge
+  riskMult: number; // <1 safer, >1 riskier
+  profitMult: number; // general sale multiplier
+  scarceBonus: number; // extra scarcity/war profit premium
+  perkText: string;
+  tone: "good" | "mid" | "bad";
+}
+
+export function computeDiplomacyPerk(rep: number, inWar = false): DiplomacyPerk {
+  const v = Number.isFinite(rep) ? Math.max(0, Math.min(100, Math.floor(rep))) : 0;
+  let tier = 0;
+  let label = "Tanıdık";
+  let taxDiscount = 0;
+  let riskMult = 1.0;
+  let profitMult = 1.0;
+  let scarceBonus = 0;
+  let tone: "good" | "mid" | "bad" = "mid";
+
+  if (v >= 90) {
+    tier = 3; label = "Kardeş Devlet"; taxDiscount = 0.04; riskMult = 0.80; profitMult = 1.04; tone = "good";
+  } else if (v >= 60) {
+    tier = 2; label = "Müttefik"; taxDiscount = 0.03; riskMult = 0.87; profitMult = 1.02; tone = "good";
+  } else if (v >= 30) {
+    tier = 1; label = "Dost"; taxDiscount = 0.015; riskMult = 0.94; profitMult = 1.0; tone = "good";
+  } else if (v < 10) {
+    tier = -1; label = "Gergin"; taxDiscount = -0.02; riskMult = 1.18; profitMult = 1.0; scarceBonus = 0.08; tone = "bad";
+  }
+
+  if (inWar) {
+    riskMult = Math.round((riskMult + 0.16) * 100) / 100;
+    scarceBonus = Math.round((scarceBonus + 0.10) * 100) / 100;
+    tone = "bad";
+  }
+
+  const parts: string[] = [];
+  if (taxDiscount > 0) parts.push(`Gümrük -%${Math.round(taxDiscount * 1000) / 10}`);
+  else if (taxDiscount < 0) parts.push(`Gümrük +%${Math.round(Math.abs(taxDiscount) * 100)}`);
+  if (riskMult < 1) parts.push(`Risk -%${Math.round((1 - riskMult) * 100)}`);
+  else if (riskMult > 1) parts.push(`Risk +%${Math.round((riskMult - 1) * 100)}`);
+  if (profitMult > 1) parts.push(`+%${Math.round((profitMult - 1) * 100)} satış`);
+  if (scarceBonus > 0) parts.push(`+%${Math.round(scarceBonus * 100)} kıtlık primi`);
+  if (!parts.length) parts.push("Standart gümrük ve geçiş");
+
+  return {
+    tier,
+    label: inWar ? `${label} · Savaş` : label,
+    taxDiscount,
+    riskMult,
+    profitMult,
+    scarceBonus,
+    perkText: parts.join(" · "),
+    tone,
+  };
+}
+
+export interface RivalMoveInput {
+  rivalName: string;
+  rivalEmoji: string;
+  targetCityIdx: number;
+  targetCityName: string;
+  goodName: string;
+  goodIdx: number;
+  playerCityIdx: number;
+  fairCityIdx: number | null;
+  playerAssetCount: number; // iqta + warehouses owned
+  rivalWealth: number;
+  playerNetWorth: number;
+  rng?: () => number;
+}
+
+export interface RivalMoveResult {
+  kind: "undercut" | "fair_visit" | "expand_response" | "trade";
+  logText: string | null;
+  tone: "info" | "warn" | "bad";
+  drDelta: number;
+  stockDelta: number;
+  destCityOverride: number | null;
+}
+
+export function evaluateRivalMove(input: RivalMoveInput): RivalMoveResult {
+  const {
+    rivalName, rivalEmoji, targetCityIdx, targetCityName, goodName,
+    playerCityIdx, fairCityIdx, playerAssetCount, rivalWealth, playerNetWorth,
+    rng = Math.random,
+  } = input;
+  const r = rng();
+
+  if (fairCityIdx !== null && fairCityIdx !== targetCityIdx && r < 0.28) {
+    return {
+      kind: "fair_visit",
+      logText: `${rivalEmoji} ${rivalName}, açık panayıra akın etti (${goodName} ticareti).`,
+      tone: "info",
+      drDelta: -0.06,
+      stockDelta: 2,
+      destCityOverride: fairCityIdx,
+    };
+  }
+
+  if (targetCityIdx === playerCityIdx && r < 0.55) {
+    return {
+      kind: "undercut",
+      logText: `${rivalEmoji} ${rivalName}, ${targetCityName} pazarında ${goodName} fiyatını kırdı!`,
+      tone: "warn",
+      drDelta: -0.09,
+      stockDelta: 3,
+      destCityOverride: null,
+    };
+  }
+
+  if (playerAssetCount >= 2 && rivalWealth >= playerNetWorth * 0.65 && r < 0.34) {
+    return {
+      kind: "expand_response",
+      logText: `${rivalEmoji} ${rivalName}, yatırımlarına karşılık ${targetCityName} hattını güçlendirdi.`,
+      tone: "info",
+      drDelta: -0.04,
+      stockDelta: 2,
+      destCityOverride: null,
+    };
+  }
+
+  return {
+    kind: "trade",
+    logText: targetCityIdx === playerCityIdx ? `${rivalEmoji} ${rivalName} pazara geldi: ${goodName} getirdi.` : null,
+    tone: "info",
+    drDelta: -0.05,
+    stockDelta: 2,
+    destCityOverride: null,
+  };
+}
+
+export function decayDumpMemory(dumpMem: Record<string, number> | undefined, dr: number[][]): void {
+  if (!dumpMem) return;
+  for (const key of Object.keys(dumpMem)) {
+    const rem = dumpMem[key];
+    if (!Number.isFinite(rem) || rem <= 0) {
+      delete dumpMem[key];
+      continue;
+    }
+    const [ciStr, giStr] = key.split("-");
+    const ci = Number(ciStr), gi = Number(giStr);
+    if (dr[ci] && typeof dr[ci][gi] === "number" && dr[ci][gi] < 1) {
+      dr[ci][gi] = Math.min(1, dr[ci][gi] + Math.min(0.05, 0.03 + rem * 0.01));
+    }
+    const next = Math.round((rem - 0.35) * 100) / 100;
+    if (next <= 0) delete dumpMem[key];
+    else dumpMem[key] = next;
+  }
 }

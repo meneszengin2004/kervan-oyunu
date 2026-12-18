@@ -33,6 +33,8 @@ import {
   getCityEconProfile,
   rollWorldEconEvent,
   stepTradeNetwork,
+  computeCrisisQuestMultiplier,
+  evaluateRivalMove,
 } from "./economy.ts";
 import { createMapEngine } from "../map/MapEngine.ts";
 import type { LonLat, WorldPoint } from "../map/projection.ts";
@@ -64,7 +66,7 @@ import { createProfileViews } from "./profileViews.ts";
 import { createAnalyticsViews } from "./analyticsViews.ts";
 import { createContextViews } from "./contextViews.ts";
 import { createMapUI } from "./mapView.ts";
-import { CNOTE, ENC_LAND, ENC_SEA, ENG, ENS } from "./loreData.ts";
+import { CNOTE, ENC_CHAIN, ENC_LAND, ENC_SEA, ENG, ENS, pickContextualEncounter } from "./loreData.ts";
 import { advanceFixedSteps } from "./simulationClock.ts";
 import { G_META, ALCOHOL_SET, isAlcohol, isMuslimCity, goodWeight, isPerishable, computePerishableSpoilageRisk } from "./goods.ts";
 import { createAudioEngine } from "./audio.ts";
@@ -504,7 +506,10 @@ const edgeRisk = (a: number, b: number): number => {
   const warB = isWarEdge(a, b) ? 0.12 : 0;
   const base = (sea ? (0.17 * (fl ? (SHIP_TYPES[fl.y] || SHIP_TYPES[0]).riskMult : 1)) : 0.21) + warB;
   const corR = (!sea && isCaravanseraiCorridorEdge((S.ks && S.ks[a]) || 0, (S.ks && S.ks[b]) || 0)) ? 0.25 : 1;
-  return Math.max(0.01, Math.max(0.02, base - 0.04 * ((S.ks[a] || 0) + (S.ks[b] || 0))) * (1 - 0.2 * (S.gd || 0)) * (S.fm ? 0.8 : 1) * (era() ? 1.2 : 1) * ssn().rk * corR + terrRisk(a, b) * corR + Math.max(-0.05, worldRiskMod(a, b)));
+  const dpA = dipPerk(C[a].st, isWarEdge(a, b));
+  const dpB = dipPerk(C[b].st, isWarEdge(a, b));
+  const dipRM = Math.max(0.75, Math.min(1.45, (dpA.riskMult + dpB.riskMult) / 2));
+  return Math.max(0.01, Math.max(0.02, base - 0.04 * ((S.ks[a] || 0) + (S.ks[b] || 0))) * (1 - 0.2 * (S.gd || 0)) * (S.fm ? 0.8 : 1) * (era() ? 1.2 : 1) * ssn().rk * dipRM * corR + terrRisk(a, b) * corR + Math.max(-0.05, worldRiskMod(a, b)));
 };
 
 const edgeToll = (a: number, b: number): number => {
@@ -968,11 +973,35 @@ function npcStep() {
         if (rv.w > 6500 && rv.ws < 4 && Math.random() < 0.14) { rv.w -= 1400; rv.ws++; }
       }
       if (S.stock && S.stock[n.a] && S.stock[n.a][n.g] > 1) S.stock[n.a][n.g] = Math.max(1, S.stock[n.a][n.g] - Math.min(3, qty));
-      if (S.stock && S.stock[n.b]) S.stock[n.b][n.g] = Math.min(cityMaxStock(n.b, n.g) + 10, (S.stock[n.b][n.g] || 0) + Math.min(3, qty));
-      if (d[n.b]) d[n.b][n.g] = Math.max(0.62, d[n.b][n.g] - 0.05);
+      const fairCityIdx = S.fair && S.fair.until >= day() ? S.fair.c : null;
+      const assetCnt = Object.keys(S.iqta || {}).length + Object.keys(S.wh || {}).length;
+      const rMove = !rv.bankrupt ? evaluateRivalMove({
+        rivalName: R.n,
+        rivalEmoji: R.e,
+        targetCityIdx: n.b,
+        targetCityName: C[n.b].n,
+        goodName: G[n.g][0],
+        goodIdx: n.g,
+        playerCityIdx: S.at,
+        fairCityIdx,
+        playerAssetCount: assetCnt,
+        rivalWealth: rv.w,
+        playerNetWorth: me,
+      }) : null;
+      const effDest = rMove && rMove.destCityOverride !== null ? rMove.destCityOverride : n.b;
+      if (S.stock && S.stock[effDest]) S.stock[effDest][n.g] = Math.min(cityMaxStock(effDest, n.g) + 10, (S.stock[effDest][n.g] || 0) + (rMove ? rMove.stockDelta : Math.min(3, qty)));
+      if (d[effDest]) d[effDest][n.g] = Math.max(0.58, d[effDest][n.g] + (rMove ? rMove.drDelta : -0.05));
       if (d[n.a]) d[n.a][n.g] = Math.min(1.42, d[n.a][n.g] + 0.03);
       if (S.ports && S.ports[n.b] >= 2 && PORTS_SET.has(n.b) && !rv.bankrupt) { S.gold += 35; }
-      if (n.b === S.at && !S.trip && !rv.bankrupt) { setLog(R.e + " " + R.n + " pazara geldi: " + G[n.g][0] + " getirdi.", "info"); k = 1; }
+      if (rMove && rMove.logText) {
+        S.rivFeed = Array.isArray(S.rivFeed) ? S.rivFeed : [];
+        S.rivFeed.push({ t: Date.now(), txt: rMove.logText, tone: rMove.tone });
+        if (S.rivFeed.length > 6) S.rivFeed.shift();
+        if (!S.trip && (rMove.kind === "undercut" || rMove.kind === "fair_visit" || effDest === S.at)) {
+          setLog(rMove.logText, rMove.tone);
+          k = 1;
+        }
+      }
       npcPlan(n, e);
     }
   });
@@ -1097,8 +1126,24 @@ function rumor() {
   if (S.rm && S.rm.d <= day()) { if (Math.random() < 0.7) S.ev.push({ c: S.rm.c, g: S.rm.g, m: S.rm.up ? 1.4 : 0.7, until: day() + 2 + rnd(3) }); S.rm = null; }
   if (!S.rm && Math.random() < 0.5) S.rm = { c: rnd(C.length), g: rnd(G.length), up: Math.random() < 0.5, d: day() + 1 };
 }
-function orders() { const l: Array<{ g: number; n: number; r: number; done: number }> = [], u = new Set<number>(); while (l.length < 3) { const g = rnd(G.length); if (u.has(g)) continue; u.add(g); const n = Math.max(2, Math.round(340 / G[g][2])); l.push({ g, n, r: Math.round(G[g][2] * n * 1.75), done: 0 }); } S.od = { d: day(), l }; }
-function weekly() { const g = rnd(G.length), n = Math.max(3, Math.round(680 / G[g][2])); S.wk = { d: day(), c: rnd(C.length), g, n, r: Math.round(G[g][2] * n * 2.5), done: 0 }; }
+function orders() {
+  const l: Array<{ g: number; n: number; r: number; done: number; crisisMult?: number }> = [], u = new Set<number>();
+  const hasEv = worldEvFor(S.at).length > 0 || (S.ev || []).some((e) => e.c === S.at && e.until >= day() && e.m > 1);
+  while (l.length < 3) {
+    const g = rnd(G.length); if (u.has(g)) continue; u.add(g);
+    const n = Math.max(2, Math.round(340 / G[g][2]));
+    const scRatio = (S.dr[S.at] && S.dr[S.at][g]) || 1;
+    const cm = computeCrisisQuestMultiplier({ hasWorldEvent: hasEv, scarcityRatio: scRatio });
+    l.push({ g, n, r: Math.round(G[g][2] * n * 1.75 * cm), done: 0, crisisMult: cm > 1 ? cm : undefined });
+  }
+  S.od = { d: day(), l };
+}
+function weekly() {
+  const g = rnd(G.length), c = rnd(C.length), n = Math.max(3, Math.round(680 / G[g][2]));
+  const hasEv = worldEvFor(c).length > 0 || (S.ev || []).some((e) => e.c === c && e.until >= day() && e.m > 1);
+  const cm = computeCrisisQuestMultiplier({ hasWorldEvent: hasEv, scarcityRatio: (S.dr[c] && S.dr[c][g]) || 1 });
+  S.wk = { d: day(), c, g, n, r: Math.round(G[g][2] * n * 2.5 * cm), done: 0, crisisMult: cm > 1 ? cm : undefined };
+}
 function take(g: number, n: number, r: number) { S.inv[g] -= n; if (!S.inv[g]) S.avg[g] = 0; S.gold += r; }
 function fill(i: number) { const o = S.od?.l[i]; if (!o) return; if (o.done || S.inv[o.g] < o.n) setLog("Yeterli malın yok.", "warn"); else { take(o.g, o.n, o.r); o.done = 1; S.rep = (S.rep || 0) + 3; beep(680, 0.15); setLog("Sipariş teslim edildi: +" + o.r + " altın.", "good"); } save(); render(); }
 function wkDo() { const w = S.wk; if (!w) return; if (S.trip || S.at !== w.c || S.inv[w.g] < w.n) setLog("Malı al ve " + C[w.c].n + " pazarına var.", "warn"); else { take(w.g, w.n, w.r); w.done = 1; S.rep = (S.rep || 0) + 8; beep(720, 0.2); setLog("Haftalık sefer tamam: +" + w.r + " altın.", "good"); } save(); render(); }
@@ -1312,6 +1357,37 @@ function encAct(ch: number) {
   let cNote = "", cTone = "info", sfxKind = "alert";
   const addMorale = (d: number) => { t.morale = Math.max(15, Math.min(100, (t.morale ?? 84) + d)); };
   const addFatigue = (d: number) => { t.fatigue = Math.max(0, Math.min(100, (t.fatigue ?? 12) + d)); };
+  if (e.chainStep === 1 && e.chainKey) {
+    const rem = Math.max(1000, t.end - now);
+    if (e.chainKey === "secret_pass") {
+      if (ch === 0) {
+        if (S.gold < 60) { cNote = "Bahşiş için 60 🪙 yetmedi; ana yola çıkıldı."; cTone = "warn"; sfxKind = "warn"; setLog("60 altının olmadığı için kestirme kullanılamadı.", "warn"); }
+        else { S.gold -= 60; rescaleTripLegs(t, now, now + Math.round(rem * 0.65)); S.xp = (S.xp || 0) + 10; addMorale(6); cNote = "Gizli geçitten devriyeye yakalanmadan geçildi (-60 🪙, %35 hızlan)."; cTone = "good"; sfxKind = "depart"; setLog("Gizli geçitten hızla geçildi!", "good"); }
+      } else { addMorale(6); cNote = "Kılavuzla yollar ayrıldı, ana yoldan güvenle devam edildi."; sfxKind = "rest"; setLog("Güvenle ana yola bağlandın.", "info"); }
+    } else if (e.chainKey === "sealed_chest") {
+      if (ch === 0) {
+        S.gold += 180; S.rep = Math.max(0, (S.rep || 0) - 6); addMorale(4);
+        cNote = "Mühürlü sandık açıldı: +180 🪙 değerinde ganimet (-6 itibar)."; cTone = "warn"; sfxKind = "coin";
+        setLog("Sandıktan kıymetli safran çıktı (+180 🪙, -6 itibar).", "warn");
+      } else {
+        const st = C[t.to]?.st || "seljuk";
+        S.gold += 100; S.rep = (S.rep || 0) + 16; S.dip[st] = Math.min(100, (S.dip[st] || 0) + 8); addMorale(8);
+        cNote = "Senetler devlete teslim edildi (+100 🪙, +16 itibar, +8 ilişki)."; cTone = "good"; sfxKind = "milestone";
+        setLog("Subaşı dürüstlüğünü ödüllendirdi: +100 🪙, +16 itibar!", "good");
+      }
+    } else if (e.chainKey === "sunken_galley") {
+      if (ch === 0) {
+        const spFree = totalCap() - L();
+        if (spFree >= 2 && Math.random() < 0.7) {
+          const g = 1; const o = S.inv[g]; S.avg[g] = (S.avg[g] * o) / (o + 2); S.inv[g] = o + 2;
+          S.xp = (S.xp || 0) + 12; addFatigue(8); cNote = "Batıktan 2 ıslanmamış İpek kurtarıldı!"; cTone = "good"; sfxKind = "milestone";
+          setLog("Dalgıç batıktan 2 ipek sandığı çıkardı!", "good");
+        } else { addFatigue(14); addMorale(-4); rescaleTripLegs(t, now, now + Math.round(rem * 1.15)); cNote = "Kabaran dalgalar kurtarmayı zorlaştırdı (+yorgunluk)."; cTone = "bad"; sfxKind = "warn"; setLog("Dalgalar yüzünden sandık kurtarılamadı.", "bad"); }
+      } else { S.gold += 40; addMorale(8); cNote = "Halat kesildi; güvenli dönüş ve küçük buluntu (+40 🪙)."; cTone = "good"; sfxKind = "rest"; setLog("Güvenle dönüldü (+40 🪙 buluntu).", "info"); }
+    }
+    if (cNote) pushTripChronicle(t, cNote, cTone);
+    S.enc = null; playSfx(sfxKind); save(); render(); return;
+  }
   if(e.sea){
     if(e.type===0){
       if(ch===0){
@@ -1347,12 +1423,30 @@ function encAct(ch: number) {
         if(S.gold<145||spFree<2){cNote="Ceneviz takası için altın/yer yetmedi.";cTone="warn";sfxKind="warn";setLog("Altın (145) veya yük yerin (2) yetmedi.","warn")}
         else{const o=S.inv[g];S.gold-=145;S.avg[g]=(S.avg[g]*o+145)/(o+2);S.inv[g]=o+2;cNote=`Ceneviz kalyonundan 2 ${G[g][0]} alındı.`;cTone="good";sfxKind="buy";setLog("Ceneviz kalyonundan 2 "+G[g][0]+" uygun fiyata alındı.","good")}
       }else{for(let k=0;k<4;k++)recAt(PORTS[rnd(PORTS.length)]);S.xp=(S.xp||0)+5;addMorale(4);cNote="Ceneviz kaptanından 4 liman fiyatı alındı.";cTone="good";sfxKind="rest";setLog("Ceneviz kaptanından 4 limanın güncel fiyatları öğrenildi.","good")}
-    }else{
+    }else if(e.type===5){
       const rem=Math.max(1000,t.end-now);
       if(ch===0){
         if(Math.random()<.62){rescaleTripLegs(t,now,now+Math.round(rem*.75));S.xp=(S.xp||0)+8;addMorale(6);cNote="Fırtına rüzgârıyla bora hızla aşıldı.";cTone="good";sfxKind="depart";setLog("Kaptan rüzgârı arkasına aldı, gemi fırtınayı aştı!","good")}
         else{rescaleTripLegs(t,now,now+Math.round(rem*1.2));addMorale(-6);addFatigue(10);cNote="Bora yelkeni zorladı, rota uzadı.";cTone="bad";sfxKind="warn";setLog("Bora yelkeni zorladı, rota biraz uzadı.","bad")}
       }else{rescaleTripLegs(t,now,now+Math.round(rem*1.2));addMorale(5);addFatigue(-8);cNote="Koyda bora dinlenerek atlatıldı.";sfxKind="rest";setLog("Koyda fırtına beklenip güvenle yola çıkıldı.","info")}
+    }else if(e.type===6){
+      const rem=Math.max(1000,t.end-now);
+      if(ch===0){
+        if(Math.random()<.55){rescaleTripLegs(t,now,now+Math.round(rem*.72));S.xp=(S.xp||0)+10;addMorale(6);cNote="Karadeniz sağanağı aşıldı (%28 erken varış).";cTone="good";sfxKind="depart";setLog("Kaptan kuzey sağanağını ustaca yardı!","good")}
+        else{rescaleTripLegs(t,now,now+Math.round(rem*1.24));addFatigue(12);addMorale(-6);cNote="Sağanak güverteyi hırpaladı (+%24 süre).";cTone="bad";sfxKind="warn";setLog("Karadeniz sağanağı gemiyi yavaşlattı.","bad")}
+      }else{rescaleTripLegs(t,now,now+Math.round(rem*1.22));addMorale(6);cNote="Sakin koya çekilip sağanak beklendi.";sfxKind="rest";setLog("Koyda güvenli beklendi.","info")}
+    }else if(e.type===7){
+      const rem=Math.max(1000,t.end-now);
+      if(ch===0){
+        if(Math.random()<.60){rescaleTripLegs(t,now,now+Math.round(rem*.78));S.xp=(S.xp||0)+8;t.noRaid=1;cNote="Açık denizde meltemle korsanlardan kurtulundu.";cTone="good";sfxKind="depart";setLog("Meltem gemiyi korsan izinden hızla uzaklaştırdı!","good")}
+        else{const pay=Math.min(S.gold,80);S.gold-=pay;addMorale(-6);cNote=`Korsan devriyesinden kurtulmak için ${pay} 🪙 harcandı.`;cTone="bad";sfxKind="warn";setLog("Çatışmadan sıyrılmak pahalıya patladı.","bad")}
+      }else{rescaleTripLegs(t,now,now+Math.round(rem*1.15));t.noRaid=1;addMorale(4);cNote="Kıyı kulesine sığınıldı (güvenli geçiş).";sfxKind="rest";setLog("Kıyı kulesi koruması altında seyredildi.","info")}
+    }else if(e.type===8){
+      if(ch===0){
+        pushTripChronicle(t,"Batık kadırga ambarına dalgıç gönderildi...","info");
+        S.enc={type:e.type,sea:1,at:Date.now(),chainStep:1,chainKey:"sunken_galley"};
+        playSfx("alert");save();render();return;
+      }else{S.gold+=65;S.rep=(S.rep||0)+6;addMorale(5);cNote="Batık konumu liman reisine bildirildi (+65 🪙, +6 itibar).";cTone="good";sfxKind="coin";setLog("Liman reisi haber için 65 altın verdi (+6 itibar).","good")}
     }
   }else{
     if(e.type===0){
@@ -1406,13 +1500,37 @@ function encAct(ch: number) {
         if(S.gold<80){cNote="İksir için 80 🪙 yetmedi.";cTone="warn";sfxKind="warn";setLog("80 altının olmadığı için iksir alamadın.","warn")}
         else{S.gold-=80;const rem=Math.max(1000,t.end-now);rescaleTripLegs(t,now,now+Math.round(rem*.65));S.xp=(S.xp||0)+6;addMorale(8);addFatigue(-18);cNote="Lokman Hekim iksiriyle kervan hızlandı!";cTone="good";sfxKind="rest";setLog("Şifalı otlar hayvanları canlandırdı: kervan hızlandı!","good")}
       }else{cNote="Hekime selam verip yola devam edildi.";setLog("Hekime selam verip yoluna devam ettin.","info")}
-    }else{
+    }else if(e.type===8){
       if(ch===0){
         const spFree=totalCap()-L();
         const spiceIdx=Math.random()<.5?11:2;
         if(S.gold<140||spFree<2){cNote="Nadir baharat sandığı için altın/yer yetmedi.";cTone="warn";sfxKind="warn";setLog("140 altın veya 2 boş yük yeri yetmedi.","warn")}
         else{const o=S.inv[spiceIdx];S.gold-=140;S.avg[spiceIdx]=(S.avg[spiceIdx]*o+140)/(o+2);S.inv[spiceIdx]=o+2;cNote=`Seyyardan 2 ${G[spiceIdx][0]} ucuza alındı!`;cTone="good";sfxKind="buy";setLog(`Seyyardan 2 ${G[spiceIdx][0]} (70 🪙/ad.) alındı.`,"good")}
       }else{S.rep=(S.rep||0)+4;addMorale(8);cNote="Seyyarla dostane yol takası yapıldı (+4 itibar, +8 moral).";cTone="good";sfxKind="rest";setLog("Seyyar tüccarla sohbet moral yükseltti (+4 itibar).","good")}
+    }else if(e.type===9){
+      const rem=Math.max(1000,t.end-now);
+      if(ch===0){
+        if(Math.random()<.50){rescaleTripLegs(t,now,now+Math.round(rem*.75));S.xp=(S.xp||0)+10;addMorale(5);cNote="Kış tipisi yarıldı, geçit erken aşıldı!";cTone="good";sfxKind="depart";setLog("Kervan tipiyi aşıp vakit kazandı!","good")}
+        else{rescaleTripLegs(t,now,now+Math.round(rem*1.25));addFatigue(14);addMorale(-6);cNote="Tipide yükler zorlandı (+yorgunluk, +%25 süre).";cTone="bad";sfxKind="warn";setLog("Kilikya/Zagros tipisi kervanı yavaşlattı.","bad")}
+      }else{rescaleTripLegs(t,now,now+Math.round(rem*1.20));addMorale(10);addFatigue(-10);cNote="Kervansaraya sığınıldı (+10 moral).";sfxKind="rest";setLog("Sıcak handa tipi atlatıldı.","info")}
+    }else if(e.type===10){
+      const rem=Math.max(1000,t.end-now);
+      if(ch===0){
+        if(Math.random()<.45){rescaleTripLegs(t,now,now+Math.round(rem*.78));addFatigue(-12);addMorale(8);cNote="Gerçek vaha bulundu: taze su ve hızlı yol!";cTone="good";sfxKind="rest";setLog("Vahada dinlenip hızlandınız!","good")}
+        else{rescaleTripLegs(t,now,now+Math.round(rem*1.22));addFatigue(14);addMorale(-6);cNote="Vaha serap çıktı (+yorgunluk, gecikme).";cTone="bad";sfxKind="warn";setLog("Çöl serabı kervanı oyaladı.","bad")}
+      }else{addFatigue(6);cNote="Mataralar bölüşülüp ana rotada kalındı.";setLog("Su dikkatli kullanılıp yola devam edildi.","info")}
+    }else if(e.type===11){
+      if(ch===0){
+        pushTripChronicle(t,"Gizli geçit kılavuzuyla patikaya sapıldı...","info");
+        S.enc={type:e.type,sea:0,at:Date.now(),chainStep:1,chainKey:"secret_pass"};
+        playSfx("alert");save();render();return;
+      }else{addMorale(4);cNote="Ana yoldan şaşılmadı (+4 moral).";sfxKind="rest";setLog("Güvenli ana yoldan devam edildi.","info")}
+    }else if(e.type===12){
+      if(ch===0){
+        pushTripChronicle(t,"Yol kenarındaki mühürlü sandık inceleniyor...","info");
+        S.enc={type:e.type,sea:0,at:Date.now(),chainStep:1,chainKey:"sealed_chest"};
+        playSfx("alert");save();render();return;
+      }else{S.gold+=50;S.rep=(S.rep||0)+8;addMorale(6);cNote="Mühürlü sandık subaşına bildirildi (+50 🪙, +8 itibar).";cTone="good";sfxKind="milestone";setLog("Subaşı dürüstlüğünü ödüllendirdi (+50 🪙, +8 itibar).","good")}
     }
   }
   if(cNote)pushTripChronicle(t,cNote,cTone);
@@ -1579,7 +1697,7 @@ function load(): GameState {
           } else s.mg = 0;
           s.gz = 1;
         }
-        s.v=13; s.schemaVersion=SAVE_SCHEMA_VERSION; s.playerName=typeof s.playerName==="string"?s.playerName.slice(0,40):""; s.hist=Array.isArray(s.hist)?s.hist:[]; s.riv=Array.isArray(s.riv)?s.riv.filter((r)=>r&&typeof r.w==="number").map((r)=>Object.assign({ws:1,cv:1,bankrupt:0,lastGain:0},r)):[]; s.worldEv=Array.isArray(s.worldEv)?s.worldEv.filter((e)=>e&&typeof e.untilDay==="number"&&(e.city==null||(e.city>=0&&e.city<C.length))):[]; s.agents=Array.isArray(s.agents)?s.agents.filter((a)=>a&&a.c>=0&&a.c<C.length):[]; s.econDay=+(s.econDay||0)||0; s.netCur=+(s.netCur||0)||0; s.stepCur=+(s.stepCur||0)||0; s.chief=+(s.chief||0)||0; s.chainN=+(s.chainN||0)||0; s.loan=(s.loan&&typeof s.loan.a==="number"&&s.loan.a>0)?s.loan:null;
+        s.v=13; s.schemaVersion=SAVE_SCHEMA_VERSION; s.playerName=typeof s.playerName==="string"?s.playerName.slice(0,40):""; s.hist=Array.isArray(s.hist)?s.hist:[]; s.riv=Array.isArray(s.riv)?s.riv.filter((r)=>r&&typeof r.w==="number").map((r)=>Object.assign({ws:1,cv:1,bankrupt:0,lastGain:0},r)):[]; s.worldEv=Array.isArray(s.worldEv)?s.worldEv.filter((e)=>e&&typeof e.untilDay==="number"&&(e.city==null||(e.city>=0&&e.city<C.length))):[]; s.agents=Array.isArray(s.agents)?s.agents.filter((a)=>a&&a.c>=0&&a.c<C.length):[]; s.dumpMem=(s.dumpMem&&typeof s.dumpMem==="object"&&!Array.isArray(s.dumpMem))?s.dumpMem:{}; s.rivFeed=Array.isArray(s.rivFeed)?s.rivFeed.filter((x)=>x&&typeof x.txt==="string").slice(-6):[]; s.econDay=+(s.econDay||0)||0; s.netCur=+(s.netCur||0)||0; s.stepCur=+(s.stepCur||0)||0; s.chief=+(s.chief||0)||0; s.chainN=+(s.chainN||0)||0; s.loan=(s.loan&&typeof s.loan.a==="number"&&s.loan.a>0)?s.loan:null;
         s.tef = (s.tef && typeof s.tef.a === "number" && s.tef.a > 0) ? s.tef : null;
         s.tefOut = Array.isArray(s.tefOut) ? s.tefOut.filter((x) => x && typeof x.a === "number" && x.a > 0) : [];
         s.smugNet = +(s.smugNet || 0) || 0;
@@ -1678,7 +1796,8 @@ const pr = (c: number, g: number) => Math.round(_basePr(c, g) * (c === S.at && i
 const lv = (c: number) => Math.min(5, Math.floor(((S.vol || {})[c] || 0) / 60));
 const rl = () => { const r = S.rep || 0; return r >= 600 ? 4 : r >= 300 ? 3 : r >= 120 ? 2 : r >= 40 ? 1 : 0; };
 const financeSystem = createFinanceSystem({ getState: () => S, C, G, STATES, TAXS, ctDg: (c: number) => ctDg(c), taxSt: (k: string, g?: number) => taxSt(k, g), rl: () => rl(), beep: (f: number, d: number) => beep(f, d), save: () => save(), render: () => render(), setLog: (m: string, t?: string) => setLog(m, t), day: () => day(), nw: () => nw(), TY, rnd: (n: number) => rnd(n) });
-const { dipV, dipTier, DIPN, dipCost, taxHeat, smugRisk, dipGift, MUSL, loanType, loanRate, loanLimit, loanTake, loanPay, haciz, loanDay, loanHtml, VK, vkN, vkE, vkBuild, tefLimit, tefTake, tefPay, tefRaid, tefDay, tefLend, tefCollect, buySmugNet, tefHtml, vkHtml } = financeSystem;
+const { dipV, dipTier, dipPerk, DIPN, dipCost, taxHeat, smugRisk, dipGift, MUSL, loanType, loanRate, loanLimit, loanTake, loanPay, haciz, loanDay, loanHtml, VK, vkN, vkE, vkBuild, tefLimit, tefTake, tefPay, tefRaid, tefDay, tefLend, tefCollect, buySmugNet, tefHtml, vkHtml } = financeSystem;
+const dipPerkInfo = (ci: number) => dipPerk(C[ci]?.st || "seljuk", !!warAt(ci));
 
 const ENS_REG: Record<string, readonly string[]> = ENS;
 const ENCL=[
@@ -1733,7 +1852,12 @@ function cityInfoHtml(i: number){return contextViews.cityInfoHtml(i)}
 
 function dipHtml(){
   const used=[...new Set(C.map(c=>c.st))];
-  return `<h3>Diplomasi</h3><p class="key">Elçi ve hediye göndererek devletlerle ilişkini geliştir; satış yaptıkça da yavaşça artar. Dost devlette gümrük %1, Müttefikte %2, Kardeş devlette %3 düşer, kaçakçılıkta yakalanma riski azalır.</p>`+used.map(k=>{const v=dipV(k),t=dipTier(k),st=STATES_REG[k];return `<div class="row ach"><div class="nm"><i class="st-dot" style="background:${st.c}"></i> <b>${st.sn}</b>${st.r?` <span style="opacity:.82;font-weight:500">• 👑 ${st.r}</span>`:""}<small>${DIPN[t]} • ilişki ${v}/100 • gümrük %${Math.round(taxSt(k)*100)} • gelir ${stateAnnualCustoms(k).toLocaleString("tr-TR")} 🪙/yıl</small></div>${v>=100?`<span class="px">Tam</span>`:`<button data-action="dipGift" data-arg="${k}">🎁 ${dipCost(k)}</button>`}</div>`}).join("");
+  return `<h3>Diplomasi</h3><p class="key">Elçi ve hediye göndererek 50+ devletle ilişkini geliştir; satış yaptıkça da artar. Yüksek itibar gümrük indirimi, güvenli geçiş ve satış primi sağlar; gergin/savaş halindeki pazarlarda risk artarken kıtlık primi yükselir.</p>`+used.map(k=>{
+    const v=dipV(k),t=dipTier(k),st=STATES_REG[k];
+    const inW=activeWars().some(w=>w.a===k||w.b===k);
+    const dp=dipPerk(k,inW);
+    return `<div class="row ach"><div class="nm"><i class="st-dot" style="background:${st.c}"></i> <b>${st.sn}</b> <span class="tag ${dp.tone==="good"?"good":dp.tone==="bad"?"bad":"muted"}">${escapeHtml(dp.label)}</span>${st.r?` <span style="opacity:.82;font-weight:500">• 👑 ${st.r}</span>`:""}<small>${DIPN[t]} • ilişki ${v}/100 • ${escapeHtml(dp.perkText)} • gümrük %${Math.round(taxSt(k)*100)} • gelir ${stateAnnualCustoms(k).toLocaleString("tr-TR")} 🪙/yıl</small></div>${v>=100?`<span class="px">Tam</span>`:`<button data-action="dipGift" data-arg="${k}">🎁 ${dipCost(k)}</button>`}</div>`;
+  }).join("");
 }
 function smugHtml(){
   const T=TAXS_REG[C[S.at].st];
@@ -1779,7 +1903,7 @@ let histSync = function(): number {
 
 function histHtml(){return contextViews.histHtml()}
 
-const taxSt = (k: string, g?: number): number => { const T = TAXS[k] || TAXS.seljuk; return Math.max(.01, T.r + (g != null && LUX_GOODS.includes(g) ? T.lx : 0) - 0.015 * rl() - 0.01 * dipTier(k) + histTax(k) - (S.fm ? 0.03 : 0) - gqTaxBonus() + (era() && ERA_ST.includes(k) ? 0.03 : 0)); };
+const taxSt = (k: string, g?: number): number => { const T = TAXS[k] || TAXS.seljuk; const dp = dipPerk(k); return Math.max(.01, T.r + (g != null && LUX_GOODS.includes(g) ? T.lx : 0) - 0.015 * rl() - dp.taxDiscount + histTax(k) - (S.fm ? 0.03 : 0) - gqTaxBonus() + (era() && ERA_ST.includes(k) ? 0.03 : 0)); };
 const iqtaTaxBonus = (c: number): number => 0.02 * ((S.iqta && S.iqta[c]) || 0);
 const iqtaSaleBonus = (c: number): number => { const l = (S.iqta && S.iqta[c]) || 0; return l === 3 ? 0.10 : 0.03 * l; };
 const tierNetWorth=()=>S?(S.gold+S.inv.reduce((a,n,i)=>a+n*(G[i]?G[i][2]:0),0)+S.cv.length*700+S.ws.length*900+iqtaTotalValue()+portsTotalValue()+fleetTotalValue()+whTotalValue()+propsTotalValue()-(S.loan?S.loan.a:0)-(S.tef?S.tef.a:0)):0;
@@ -1810,7 +1934,11 @@ function stateAnnualCustoms(k: string): number {
 function taxHtml(){return contextViews.taxHtml()}
 
 const tb = (c: number, g: number): number => (LUX_GOODS.includes(g) ? TR.reduce((a, t, i) => a + (S.tr[i] && t.c.includes(c) ? 0.08 * (1 + era()) : 0), 0) : 0) + (PORTS.includes(c) ? ssn().port : 0);
-const _spRaw = (c: number, g: number): number => Math.floor(_basePr(c, g) * (CF.spread + .01 * (S.sk[0] || 0)) * (1 + .02 * lv(c) + tb(c, g) + sofraBonus(c) + iqtaSaleBonus(c) + gqSaleBonus(c) + (PORTS_SET.has(c) && activeFlagship() && worldEvFor(c).some((e) => e.kind === "blockade") ? 0.20 : 0) + (isFair(c) ? .08 : 0) + .01 * Math.min(20, S.leg || 0)) * (1 - tax(c, g)) * (1 + ctSp(c, g)));
+const _spRaw = (c: number, g: number): number => {
+  const dp = dipPerk(C[c].st, !!warAt(c));
+  const scBonus = ((S.dr[c] && S.dr[c][g]) || 1) >= 1.12 || !!warAt(c) ? dp.scarceBonus : 0;
+  return Math.floor(_basePr(c, g) * (CF.spread + .01 * (S.sk[0] || 0)) * dp.profitMult * (1 + .02 * lv(c) + tb(c, g) + sofraBonus(c) + iqtaSaleBonus(c) + gqSaleBonus(c) + scBonus + (PORTS_SET.has(c) && activeFlagship() && worldEvFor(c).some((e) => e.kind === "blockade") ? 0.20 : 0) + (isFair(c) ? .08 : 0) + .01 * Math.min(20, S.leg || 0)) * (1 - tax(c, g)) * (1 + ctSp(c, g)));
+};
 /* Bir malı satın aldığın şehirde aynı malı satarken fiyat, alış fiyatının %97'sini aşamaz:
    aynı pazarda al-sat döngüsü artık kâr getirmez; gerçek ticaret şehirler arasındadır. */
 const sp = (c: number, g: number): number => { const v = _spRaw(c, g); return (S.src && S.src[g] === c && S.inv[g] > 0) ? Math.min(v, Math.floor(_basePr(c, g) * .97)) : v; };
@@ -1915,8 +2043,10 @@ function tick(){
         if(!t.evDone&&p>=.28&&p<=.60){
           t.evDone=1;
           if(Math.random()<.82){
-            const list=t.hasSea?ENC_SEA:ENC_LAND;
-            S.enc={type:rnd(list.length),sea:t.hasSea?1:0,at:Date.now()};
+            const curU=(t.path&&t.path[t.passed||0])??t.from,curV=(t.path&&t.path[Math.min(t.path.length-1,(t.passed||0)+1)])??t.to;
+            const terr=terrainOf(curU,curV);
+            const encIdx=pickContextualEncounter({hasSea:!!t.hasSea,seasonIdx:ssnIdx(),hasPass:!!terr.pass,isDesert:terr.z?.[7]==="des",isBlackSea:C[t.to]?.p[1]>40||C[t.from]?.p[1]>40});
+            S.enc={type:encIdx,sea:t.hasSea?1:0,at:Date.now()};
             t.evCount=(t.evCount||0)+1;
             if("mt".includes(tab))playSfx("alert");
             k=1;
@@ -1924,8 +2054,10 @@ function tick(){
         }else if(t.evDone===1&&totalDur>=22000&&(t.evCount||0)<2&&p>=.68&&p<=.88){
           t.evDone=2;
           if(Math.random()<.55){
-            const list=t.hasSea?ENC_SEA:ENC_LAND;
-            S.enc={type:rnd(list.length),sea:t.hasSea?1:0,at:Date.now()};
+            const curU=(t.path&&t.path[t.passed||0])??t.from,curV=(t.path&&t.path[Math.min(t.path.length-1,(t.passed||0)+1)])??t.to;
+            const terr=terrainOf(curU,curV);
+            const encIdx=pickContextualEncounter({hasSea:!!t.hasSea,seasonIdx:ssnIdx(),hasPass:!!terr.pass,isDesert:terr.z?.[7]==="des",isBlackSea:C[t.to]?.p[1]>40||C[t.from]?.p[1]>40});
+            S.enc={type:encIdx,sea:t.hasSea?1:0,at:Date.now()};
             t.evCount=(t.evCount||0)+1;
             if("mt".includes(tab))playSfx("alert");
             k=1;
@@ -2424,7 +2556,7 @@ const MapEng = createMapEngine({
    yalnızca mapUI.show() ile eşitler. Canvas hiçbir zaman yeniden yaratılmaz.
    ===================================================================== */
 
-const contextViews=createContextViews(()=>({S,day,RIV,curEmpireTier,nw,ENCL,encTab,render,C,STATES,ctT,CNOTE,G,CAPS,TAXS,tax,loanType,yr,EV,syncTaxYear,stateAnnualCustoms,taxSt}));
+const contextViews=createContextViews(()=>({S,day,RIV,curEmpireTier,nw,ENCL,encTab,render,C,STATES,ctT,CNOTE,G,CAPS,TAXS,tax,loanType,yr,EV,syncTaxYear,stateAnnualCustoms,taxSt,dipPerkInfo}));
 
 /* ---------- Simge yardımcısı (SVG sprite) ---------- */
 const ic = (n: string, c?: string): string => `<svg class="ic${c ? " " + c : ""}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -2448,6 +2580,7 @@ const mapUI=createMapUI(()=>({
   setMapCenter: (v: WorldPoint) => { mapCenter = v; },
   setMapInited: (v: boolean) => { mapInited = v; },
   getSpoilageRisk,
+  dipPerkInfo,
 }));
 const fleetSimulation=createFleetSimulation({
   getState:()=>S,ui:fleetUI,C,G,PORTS,PORTS_SET,ADJ,CF,SHIP_TYPES,FLEET_MAX,
@@ -2830,8 +2963,13 @@ function overlays(){
   }
   // karşılaşma
   if(!h&&S.trip&&S.enc&&S.tut){
-    const E=S.enc.sea?ENC_SEA[S.enc.type]:ENC_LAND[S.enc.type];
-    if(E)h+=`<div class="scrim"></div><div class="sheet enc" role="alertdialog" aria-label="${E.t}"><div class="sheet-grip"></div><h2>${S.enc.sea?ic("ship"):ic("warn")} ${E.t}</h2><p>${E.d}</p><div class="sheet-acts"><button class="btn pri" data-action="encAct" data-arg="0">${E.a}</button><button class="btn" data-action="encAct" data-arg="1">${E.b}</button>${E.c?`<button class="btn" data-action="encAct" data-arg="2">${E.c}</button>`:""}</div></div>`;
+    const chainDef=S.enc.chainStep===1&&S.enc.chainKey?ENC_CHAIN[S.enc.chainKey]:null;
+    if(chainDef){
+      h+=`<div class="scrim"></div><div class="sheet enc" role="alertdialog" aria-label="${escapeHtml(chainDef.t)}"><div class="sheet-grip"></div><h2>${S.enc.sea?ic("ship"):ic("warn")} ${escapeHtml(chainDef.t)}</h2><p>${escapeHtml(chainDef.d)}</p><div class="sheet-acts"><button class="btn pri" data-action="encAct" data-arg="0">${escapeHtml(chainDef.a)}</button><button class="btn" data-action="encAct" data-arg="1">${escapeHtml(chainDef.b)}</button></div></div>`;
+    }else{
+      const E=S.enc.sea?ENC_SEA[S.enc.type]:ENC_LAND[S.enc.type];
+      if(E)h+=`<div class="scrim"></div><div class="sheet enc" role="alertdialog" aria-label="${escapeHtml(E.t)}"><div class="sheet-grip"></div><h2>${S.enc.sea?ic("ship"):ic("warn")} ${escapeHtml(E.t)}</h2><p>${escapeHtml(E.d)}</p><div class="sheet-acts"><button class="btn pri" data-action="encAct" data-arg="0">${escapeHtml(E.a)}</button><button class="btn" data-action="encAct" data-arg="1">${escapeHtml(E.b)}</button>${E.c?`<button class="btn" data-action="encAct" data-arg="2">${escapeHtml(E.c)}</button>`:""}</div></div>`;
+    }
   }
   // miktar seçici
   if(!h&&qtyGood>=0&&tab==="m"&&!S.trip){
@@ -3398,7 +3536,8 @@ try{
     }
     if (!S.tut || isPaused || dynastySummary) return;
     if (S.trip && S.enc) {
-      const E = S.enc.sea ? ENC_SEA[S.enc.type] : ENC_LAND[S.enc.type];
+      const inChain = S.enc.chainStep === 1 && !!S.enc.chainKey;
+      const E = inChain ? null : (S.enc.sea ? ENC_SEA[S.enc.type] : ENC_LAND[S.enc.type]);
       if (e.key === "1") encAct(0);
       else if (e.key === "2") encAct(1);
       else if (e.key === "3" && E && E.c) encAct(2);

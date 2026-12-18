@@ -9,11 +9,17 @@ import {
   HISTORICAL_POP,
   MUSLIM_STATES,
   computeCityProdCap,
+  computeCrisisQuestMultiplier,
+  computeDiplomacyPerk,
+  computeDumpPriceImpact,
+  decayDumpMemory,
+  evaluateRivalMove,
   getCityEconProfile,
   getEmpireTier,
   rollWorldEconEvent,
   stepTradeNetwork,
 } from "./economy.ts";
+import { ENC_CHAIN, ENC_LAND, ENC_SEA, pickContextualEncounter } from "./loreData.ts";
 
 const CAPS = new Set(["Konya", "Konstantinopolis", "Kahire", "Bağdat", "Şam", "Tebriz", "Nikaia", "Trabzon", "Tûnus"]);
 const PORTS = [3, 4, 5, 12, 15, 18, 21, 23, 25, 26, 28, 36, 40, 42, 43, 44];
@@ -148,3 +154,172 @@ test("cross-reference integrity between economy tables and geoData", () => {
   const nikaiaCapWithoutBonus = computeCityProdCap(nikaiaIdx, new Set(), PORTS_SET, CTR);
   assert.ok(nikaiaCapWithBonus > nikaiaCapWithoutBonus, "Nikaia should receive capital production capacity bonus");
 });
+
+test("dump price impact depresses price sharply and recovers through stepTradeNetwork", () => {
+  const light = computeDumpPriceImpact({ prevDr: 1.0, qty: 1, maxStock: 18, baseImpact: 0.02 });
+  const heavy = computeDumpPriceImpact({ prevDr: 1.0, qty: 6, maxStock: 18, baseImpact: 0.02 });
+  assert.equal(light.pressureAdded, 0, "small sale should not add dump memory");
+  assert.ok(heavy.pressureAdded > 0, "heavy dump should record dump memory");
+  assert.ok(heavy.nextDr < light.nextDr, "heavy dump should depress local price more sharply");
+  assert.ok(heavy.nextDr >= 0.55, "price ratio must respect 0.55 floor");
+
+  const floorRes = computeDumpPriceImpact({ prevDr: 0.58, qty: 20, maxStock: 10, baseImpact: 0.05 });
+  assert.equal(floorRes.nextDr, 0.55, "dump floor must clamp cleanly at 0.55");
+
+  const dr = C.map(() => G.map(() => 1));
+  const stock = C.map(() => G.map(() => 10));
+  dr[0][0] = 0.60;
+  const dumpMem: Record<string, number> = { "0-0": heavy.pressureAdded };
+  const beforeDr = dr[0][0];
+  const beforeMem = dumpMem["0-0"];
+  stepTradeNetwork({
+    stock,
+    dr,
+    maxStockFn: () => 18,
+    activeEvents: [],
+    portsSet: PORTS_SET,
+    cursor: 0,
+    batchSize: 1,
+    dumpPressure: dumpMem,
+  });
+  assert.ok(dr[0][0] > beforeDr, "stepTradeNetwork must recover depressed dump price");
+  assert.ok((dumpMem["0-0"] ?? 0) < beforeMem, "dump memory must decay each tick");
+
+  // Full decay removes key cleanly
+  for (let i = 0; i < 15; i++) decayDumpMemory(dumpMem, dr);
+  assert.equal("0-0" in dumpMem, false, "fully decayed dump key should be pruned");
+  assert.ok(dr[0][0] <= 1.0, "dump recovery must not overshoot 1.0");
+});
+
+test("crisis quest multipliers scale rewards under world events and scarcity with upper cap", () => {
+  assert.equal(computeCrisisQuestMultiplier({ hasWorldEvent: false, scarcityRatio: 1.0 }), 1);
+  assert.equal(computeCrisisQuestMultiplier({ hasWorldEvent: false, scarcityRatio: 1.15 }), 1.15);
+  assert.equal(computeCrisisQuestMultiplier({ hasWorldEvent: true, scarcityRatio: 1.0 }), 1.35);
+  assert.equal(computeCrisisQuestMultiplier({ hasWorldEvent: true, scarcityRatio: 1.35 }), 1.65);
+});
+
+test("diplomacy perks translate state reputation and war into concrete trade modifiers", () => {
+  const tense = computeDiplomacyPerk(0, false);
+  assert.equal(tense.tier, -1);
+  assert.equal(tense.tone, "bad");
+  assert.ok(tense.taxDiscount < 0, "hostile state should impose customs surcharge");
+  assert.ok(tense.riskMult > 1, "hostile state should raise transit risk");
+
+  const neutral = computeDiplomacyPerk(15, false);
+  assert.equal(neutral.tier, 0);
+  assert.equal(neutral.taxDiscount, 0);
+  assert.equal(neutral.riskMult, 1);
+
+  const ally = computeDiplomacyPerk(60, false);
+  assert.equal(ally.tier, 2);
+  assert.ok(ally.taxDiscount >= 0.03);
+  assert.ok(ally.riskMult < 0.9);
+  assert.ok(ally.profitMult > 1);
+
+  const brotherWar = computeDiplomacyPerk(95, true);
+  assert.equal(brotherWar.tier, 3);
+  assert.equal(brotherWar.tone, "bad");
+  assert.ok(brotherWar.label.includes("Savaş"));
+  assert.ok(brotherWar.scarceBonus >= 0.1, "active war should boost scarcity premium");
+  assert.ok(brotherWar.riskMult > computeDiplomacyPerk(95, false).riskMult);
+});
+
+test("evaluateRivalMove covers fair visits, undercutting, expansion responses, and trade", () => {
+  const fair = evaluateRivalMove({
+    rivalName: "İbn Kemal",
+    rivalEmoji: "🐫",
+    targetCityIdx: 0,
+    targetCityName: "Konya",
+    goodName: "İpek",
+    goodIdx: 1,
+    playerCityIdx: 2,
+    fairCityIdx: 5,
+    playerAssetCount: 0,
+    rivalWealth: 500,
+    playerNetWorth: 1000,
+    rng: () => 0.1,
+  });
+  assert.equal(fair.kind, "fair_visit");
+  assert.equal(fair.destCityOverride, 5);
+  assert.ok(fair.logText?.includes("panayıra"));
+
+  const undercut = evaluateRivalMove({
+    rivalName: "İbn Kemal",
+    rivalEmoji: "🐫",
+    targetCityIdx: 2,
+    targetCityName: "Sivas",
+    goodName: "Bakır",
+    goodIdx: 8,
+    playerCityIdx: 2,
+    fairCityIdx: null,
+    playerAssetCount: 0,
+    rivalWealth: 500,
+    playerNetWorth: 1000,
+    rng: () => 0.2,
+  });
+  assert.equal(undercut.kind, "undercut");
+  assert.equal(undercut.tone, "warn");
+  assert.ok(undercut.drDelta < -0.05);
+
+  const expand = evaluateRivalMove({
+    rivalName: "İbn Kemal",
+    rivalEmoji: "🐫",
+    targetCityIdx: 4,
+    targetCityName: "Sinop",
+    goodName: "Kereste",
+    goodIdx: 3,
+    playerCityIdx: 2,
+    fairCityIdx: null,
+    playerAssetCount: 3,
+    rivalWealth: 1200,
+    playerNetWorth: 1500,
+    rng: () => 0.2,
+  });
+  assert.equal(expand.kind, "expand_response");
+  assert.ok(expand.logText?.includes("yatırımlarına"));
+
+  const quiet = evaluateRivalMove({
+    rivalName: "İbn Kemal",
+    rivalEmoji: "🐫",
+    targetCityIdx: 4,
+    targetCityName: "Sinop",
+    goodName: "Tuz",
+    goodIdx: 4,
+    playerCityIdx: 2,
+    fairCityIdx: null,
+    playerAssetCount: 0,
+    rivalWealth: 500,
+    playerNetWorth: 1000,
+    rng: () => 0.9,
+  });
+  assert.equal(quiet.kind, "trade");
+  assert.equal(quiet.logText, null);
+});
+
+test("contextual encounters favor seasonal/regional hazards and link valid chain follow-ups", () => {
+  for (const ev of [...ENC_LAND, ...ENC_SEA]) {
+    if (ev.chainKey) {
+      assert.ok(
+        Object.prototype.hasOwnProperty.call(ENC_CHAIN, ev.chainKey),
+        `missing ENC_CHAIN entry for "${ev.chainKey}"`
+      );
+      const follow = ENC_CHAIN[ev.chainKey];
+      assert.ok(follow.t && follow.d && follow.a && follow.b);
+    }
+  }
+
+  let winterPassHits = 0;
+  let summerDesertHits = 0;
+  let blackSeaHits = 0;
+  const N = 100;
+  for (let i = 0; i < N; i++) {
+    const r = () => (i + 0.5) / N;
+    if (pickContextualEncounter({ hasSea: false, seasonIdx: 3, hasPass: true, rng: r }) === 9) winterPassHits++;
+    if (pickContextualEncounter({ hasSea: false, seasonIdx: 1, isDesert: true, rng: r }) === 10) summerDesertHits++;
+    if (pickContextualEncounter({ hasSea: true, seasonIdx: 0, isBlackSea: true, rng: r }) === 6) blackSeaHits++;
+  }
+  assert.ok(winterPassHits > 15, `expected winter blizzard weighting, got ${winterPassHits}/${N}`);
+  assert.ok(summerDesertHits > 15, `expected summer desert weighting, got ${summerDesertHits}/${N}`);
+  assert.ok(blackSeaHits > 15, `expected Black Sea squall weighting, got ${blackSeaHits}/${N}`);
+});
+

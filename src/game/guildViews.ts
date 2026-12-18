@@ -19,12 +19,16 @@ export function createGuildViews(readDeps: () => GuildViewDependencies) {
   h+=`</div>`;
   const w=S.wk;
   if(w){
-    h+=`<h3>Haftalık Lonca Seferi</h3><div class="card ${w.done?"tq-b":"gold-b"}"><h4><span>🚩 ${C[w.c].n} Seferi</span><small>${w.done?`<span class="tag good">Tamamlandı ✓</span>`:`Ödül ${w.r} 🪙`}</small></h4><div class="qdesc">${C[w.c].n} pazarına ${w.n} adet ${G[w.g][1]} ${G[w.g][0]} teslim et. Elinde: <b class="tabnum">${S.inv[w.g]}</b></div>${!w.done&&S.at===w.c&&!S.trip?`<button class="btn pri block" data-action="wkDo">Seferi Teslim Et</button>`:""}</div>`;
+    const wBadge=w.crisisMult&&w.crisisMult>1?` <span class="tag hi">🔥 Kriz ×${w.crisisMult.toFixed(2)}</span>`:"";
+    h+=`<h3>Haftalık Lonca Seferi</h3><div class="card ${w.done?"tq-b":"gold-b"}"><h4><span>🚩 ${C[w.c].n} Seferi${wBadge}</span><small>${w.done?`<span class="tag good">Tamamlandı ✓</span>`:`Ödül ${w.r} 🪙`}</small></h4><div class="qdesc">${C[w.c].n} pazarına ${w.n} adet ${G[w.g][1]} ${G[w.g][0]} teslim et. Elinde: <b class="tabnum">${S.inv[w.g]}</b></div>${!w.done&&S.at===w.c&&!S.trip?`<button class="btn pri block" data-action="wkDo">Seferi Teslim Et</button>`:""}</div>`;
   }
   const o=S.od;
   if(o){
     h+=`<h3>Günlük Lonca Siparişleri</h3><p class="key">Siparişler ${Math.max(0,5-(day()-o.d))} gün sonra yenilenir.</p><div class="desk-grid">`;
-    h+=o.l.map((x,i)=>`<div class="row"><div class="nm">${G[x.g][1]} <b>${x.n} ${G[x.g][0]}</b><small>Ödül ${x.r} altın · Elinde ${S.inv[x.g]}</small></div>${x.done?`<span class="tag good">Teslim edildi</span>`:`<button class="btn sm pri" data-action="fillOrder" data-arg="${i}">Teslim et</button>`}</div>`).join("");
+    h+=o.l.map((x,i)=>{
+      const cBadge=x.crisisMult&&x.crisisMult>1?` <span class="tag hi">🔥 ×${x.crisisMult.toFixed(2)}</span>`:"";
+      return `<div class="row"><div class="nm">${G[x.g][1]} <b>${x.n} ${G[x.g][0]}</b>${cBadge}<small>Ödül ${x.r} altın · Elinde ${S.inv[x.g]}</small></div>${x.done?`<span class="tag good">Teslim edildi</span>`:`<button class="btn sm pri" data-action="fillOrder" data-arg="${i}">Teslim et</button>`}</div>`;
+    }).join("");
     h+=`</div>`;
   }
   return h;

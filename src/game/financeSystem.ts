@@ -1,4 +1,5 @@
 import type { FinanceDependencies, GameState } from "./types.ts";
+import { computeDiplomacyPerk } from "./economy.ts";
 import { MUSLIM_ST } from "./goods.ts";
 import { escapeHtml } from "./html.ts";
 
@@ -12,6 +13,7 @@ export function createFinanceSystem(deps: FinanceDependencies) {
   const { C, G, STATES, TAXS, ctDg, taxSt, rl, beep, save, render, setLog, day, nw, TY, rnd } = deps;
 const dipV=(k: string)=>Math.floor((S.dip||{})[k]||0);
 const dipTier=(k: string)=>{const v=dipV(k);return v>=90?3:v>=60?2:v>=30?1:0};
+const dipPerk=(k: string, inWar = false)=>computeDiplomacyPerk(dipV(k), inWar);
 const DIPN=["Tanıdık","Dost","Müttefik","Kardeş Devlet"];
 const dipCost=(k: string)=>Math.round((120+8*dipV(k))*(1-ctDg(S.at)));
 const taxHeat=(k: string)=>`hsl(${Math.round(130-130*Math.min(1,Math.max(0,(taxSt(k)-.04)/.09)))},65%,45%)`;
@@ -184,7 +186,7 @@ function vkHtml(){
 }
 
   return {
-    dipV,dipTier,DIPN,dipCost,taxHeat,smugRisk,dipGift,MUSL,loanType,loanRate,
+    dipV,dipTier,dipPerk,DIPN,dipCost,taxHeat,smugRisk,dipGift,MUSL,loanType,loanRate,
     loanLimit,loanTake,loanPay,haciz,loanDay,loanHtml,VK,vkN,vkE,vkBuild,
     tefLimit,tefTake,tefPay,tefRaid,tefDay,tefLend,tefCollect,buySmugNet,tefHtml,vkHtml,
   };

@@ -1,4 +1,5 @@
 import type { GameState, TradeActionDependencies } from "./types.ts";
+import { computeDumpPriceImpact } from "./economy.ts";
 /** Purchase, sale and overland trip actions for the market loop. */
 export function createTradeActions(deps: TradeActionDependencies) {
   const { getState } = deps;
@@ -32,7 +33,17 @@ function sell(g: number, n: number){
   if(isAlcohol(g)&&isMuslimCity(S.at)){setLog("Müslüman ülkelerde alkol ve şarap satışı yasaktır.","bad");sfx("warn",260,.15);return}
   if(n<0)n=S.inv[g];
   let k=0,r=0;const d=S.dr[S.at],sm=!!S.smug,caught=sm&&Math.random()<smugRisk(S.at);
-  ensureStock();const stk=S.stock[S.at],imp=Math.max(CF.impact,0.28/Math.max(6,cityMaxStock(S.at,g)));while(k<n&&S.inv[g]>0){const p=sm?Math.floor(sp(S.at,g)/(1-tax(S.at,g))):sp(S.at,g);if(!caught){S.gold+=p;stk[g]=Math.min(cityMaxStock(S.at,g)+18,stk[g]+1)}r+=p;S.inv[g]--;k++;if(!caught){S.vol[S.at]=(S.vol[S.at]||0)+1;S.rep=(S.rep||0)+.1;d[g]=Math.max(.58,d[g]-imp)}}
+  ensureStock();const stk=S.stock[S.at],mxStk=cityMaxStock(S.at,g),imp=Math.max(CF.impact,0.28/Math.max(6,mxStk)),drStart=d[g]??1;
+  while(k<n&&S.inv[g]>0){const p=sm?Math.floor(sp(S.at,g)/(1-tax(S.at,g))):sp(S.at,g);if(!caught){S.gold+=p;stk[g]=Math.min(mxStk+18,stk[g]+1)}r+=p;S.inv[g]--;k++;if(!caught){S.vol[S.at]=(S.vol[S.at]||0)+1;S.rep=(S.rep||0)+.1;d[g]=Math.max(.55,d[g]-imp)}}
+  if(!caught&&k>=3){
+    const dump=computeDumpPriceImpact({prevDr:drStart,qty:k,maxStock:mxStk,baseImpact:CF.impact});
+    d[g]=Math.min(d[g],dump.nextDr);
+    if(dump.pressureAdded>0){
+      S.dumpMem=S.dumpMem||{};
+      const key=`${S.at}-${g}`;
+      S.dumpMem[key]=Math.min(4,Math.round(((S.dumpMem[key]||0)+dump.pressureAdded)*100)/100);
+    }
+  }
   if(!k){setLog("Satacak mal yok.","warn");sfx("warn",300,.1)}
   else if(caught){
     const fine=Math.min(S.gold,Math.round(r*.4)),st=C[S.at].st;

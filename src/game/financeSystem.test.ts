@@ -181,3 +181,38 @@ test("diplomacy gifts, waqf construction, smuggling risk, and tefeci lifecycle w
     Math.random = origRandom;
   }
 });
+
+test("dipPerk reflects reputation tiers and active war in Turkish modifier text", () => {
+  const { state, sys } = makeFinanceHarness(1);
+
+  state.dip.seljuk = 0;
+  const hostile = sys.dipPerk("seljuk", false);
+  assert.equal(hostile.tier, -1);
+  assert.equal(hostile.tone, "bad");
+  assert.ok(hostile.perkText.includes("Gümrük +%"));
+  assert.ok(hostile.perkText.includes("Risk +%"));
+
+  state.dip.seljuk = 20;
+  const neutral = sys.dipPerk("seljuk", false);
+  assert.equal(neutral.tier, 0);
+  assert.equal(neutral.taxDiscount, 0);
+
+  state.dip.seljuk = 36;
+  const friend = sys.dipPerk("seljuk", false);
+  assert.equal(friend.tier, 1);
+  assert.ok(friend.perkText.includes("Gümrük -%"));
+
+  state.dip.seljuk = 60;
+  const ally = sys.dipPerk("seljuk", false);
+  assert.equal(ally.tier, 2);
+  assert.ok(ally.taxDiscount >= 0.03);
+  assert.ok(ally.profitMult > 1);
+
+  state.dip.seljuk = 92;
+  const brotherWar = sys.dipPerk("seljuk", true);
+  assert.equal(brotherWar.tier, 3);
+  assert.equal(brotherWar.tone, "bad");
+  assert.ok(brotherWar.label.includes("Savaş"));
+  assert.ok(brotherWar.perkText.includes("kıtlık primi"));
+});
+

@@ -157,7 +157,7 @@ function step(){
         }
       }
     }
-    const netRes=stepTradeNetwork({stock:S.stock,dr:S.dr,maxStockFn:cityMaxStock,activeEvents:S.worldEv,portsSet:PORTS_SET,cursor:S.netCur||0,batchSize:24});
+    const netRes=stepTradeNetwork({stock:S.stock,dr:S.dr,maxStockFn:cityMaxStock,activeEvents:S.worldEv,portsSet:PORTS_SET,cursor:S.netCur||0,batchSize:24,dumpPressure:S.dumpMem});
     S.netCur=netRes.nextCursor;
     agentDailyTick();
   }
