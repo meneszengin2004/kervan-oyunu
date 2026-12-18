@@ -348,7 +348,6 @@ export interface MapRuntimeDeps {
   SILK: string[];
   SILK_CHAINS?: string[][];
   HAN_SPOTS?: readonly LonLat[];
-  SHIPS: readonly LonLat[];
   DESERT_DUNES: readonly LonLat[];
   RIVER_LABELS: readonly (readonly (string | number)[])[];
   LAND_E: readonly LonLat[];
@@ -549,11 +548,6 @@ export interface GeoSeaLabel {
   curve: number;
 }
 
-export interface GeoShip {
-  p: WorldPoint;
-  f: number;
-}
-
 export interface GeoCache {
   land: Path2D;
   seas: GeoPolygon[];
@@ -576,7 +570,6 @@ export interface GeoCache {
   seaLbl: GeoSeaLabel[];
   lakeLbl: GeoPointLabel[];
   riverLbl: GeoPointLabel[];
-  ships: GeoShip[];
 }
 
 export interface UnitRef {
@@ -602,8 +595,7 @@ export interface MapEngineState {
   W: number;
   H: number;
   dpr: number;
-  ro: ResizeObserver | null;
-  onWinResize: (() => void) | null;
+  unobserveResize: (() => void) | null;
   mini: HTMLCanvasElement | null;
   miniCtx: CanvasRenderingContext2D | null;
   baseBmpCache: BitmapCache;

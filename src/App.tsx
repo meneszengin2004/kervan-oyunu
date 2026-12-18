@@ -353,8 +353,19 @@ export default function App() {
 
             <div className="tb-panel">
               <div className="tb-panel-head">
-                <span className="tb-panel-h">Sefer Hazırlığı</span>
-                <span className="tb-panel-sub">1 Mart 1229 · Bahar Seferi</span>
+                <div>
+                  <span className="tb-panel-h">Sefer Hazırlığı</span>
+                  <span className="tb-panel-sub"> · 1 Mart 1229</span>
+                </div>
+                <button
+                  id="tutSkipBtn"
+                  type="button"
+                  className="tb-skip"
+                  onClick={() => actions.tutOk(true)}
+                  aria-label="Rehberi atla ve doğrudan oyuna başla"
+                >
+                  Rehberi Atla →
+                </button>
               </div>
 
               <div className="tb-form">

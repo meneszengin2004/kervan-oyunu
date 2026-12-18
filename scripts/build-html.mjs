@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = process.cwd();
-const outPath = path.join(root, "public", "KERVAN-v45-HARITA-DUZELTILMIS.html");
+const { version } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+const outPath = path.join(root, "public", `kervan-v${version}.html`);
 
 execSync("npx vite build", {
   cwd: root,

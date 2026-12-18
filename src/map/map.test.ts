@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BLACK_SEA, C, LAND_E, LAND_POLY, MARMARA_SEA, PERSIAN_GULF, SILK_CHAINS, STATES, TERR } from '../game/geoData.ts';
+import { BLACK_SEA, C, CASPIAN_SEA, LAND_E, LAND_POLY, MARMARA_SEA, PERSIAN_GULF, SEA_E, SILK_CHAINS, STATES, TERR } from '../game/geoData.ts';
 import { hitTestCity, ScreenMarker } from './hitTest.ts';
 import {
   computeLabelLayout,
@@ -617,5 +617,220 @@ test('DEFAULT_REALMS, DEFAULT_SEA_LABELS, and DEFAULT_LAKE_LABELS maintain valid
     assert.ok(Object.prototype.hasOwnProperty.call(STATES, st), `Unknown realm state ${st}`);
   }
 });
+
+import { createMapEngine } from './MapEngine.ts';
+import { computeLiveSeaVessels } from './shipTraffic.ts';
+import type { GeoEdgeSea, MapRuntimeDeps } from './state.ts';
+import type { ViewportAdapter } from './viewport.ts';
+
+function testSeaCtrl(xy: [number, number][], a: number, b: number): [number, number] {
+  const [ax, ay] = xy[a];
+  const [bx, by] = xy[b];
+  return [(ax + bx) / 2, (ay + by) / 2 - 14];
+}
+
+test('computeLiveSeaVessels tracks active SEA_E routes, reacts to fleet/ports, and freezes on reducedMotion', () => {
+  const xy = C.map((c) => XYp(c.p[0], c.p[1]));
+  const seaEdges: GeoEdgeSea[] = SEA_E.map(([a, b]) => {
+    const [cx, cy] = testSeaCtrl(xy, a, b);
+    const [x1, y1] = xy[a];
+    const [x2, y2] = xy[b];
+    return {
+      a,
+      b,
+      cx,
+      cy,
+      k: a < b ? `${a}-${b}` : `${b}-${a}`,
+      bounds: [
+        Math.min(x1, x2, cx) - 8,
+        Math.min(y1, y2, cy) - 8,
+        Math.max(x1, x2, cx) + 8,
+        Math.max(y1, y2, cy) + 8,
+      ],
+    };
+  });
+
+  // Fallback ambient traffic when fleet and ports are empty
+  const ambientT0 = computeLiveSeaVessels({
+    seaE: seaEdges,
+    xy,
+    cities: C,
+    fleet: [],
+    ports: {},
+    now: 10_000,
+    reducedMotion: false,
+  });
+  const ambientT1 = computeLiveSeaVessels({
+    seaE: seaEdges,
+    xy,
+    cities: C,
+    fleet: [],
+    ports: {},
+    now: 16_500,
+    reducedMotion: false,
+  });
+  assert.ok(ambientT0.length >= 16, 'Expected balanced ambient sea vessels across SEA_E');
+  assert.equal(ambientT0.every((v) => v.isPlayerBacked === false), true);
+  assert.equal(
+    ambientT0.every((v) => (v.f === 1 || v.f === -1) && Number.isFinite(v.p[0]) && Number.isFinite(v.p[1])),
+    true,
+  );
+  // Ships advance smoothly over time along SEA_E quadratic Bezier curves
+  const movedCount = ambientT0.filter(
+    (v, idx) => Math.hypot(v.p[0] - ambientT1[idx].p[0], v.p[1] - ambientT1[idx].p[1]) > 1,
+  ).length;
+  assert.ok(movedCount >= 12, `Expected ships to sail over time, moved=${movedCount}`);
+
+  // Player fleet + upgraded port prioritizes those routes as player-backed
+  const targetEdge = seaEdges[0];
+  const boosted = computeLiveSeaVessels({
+    seaE: seaEdges,
+    xy,
+    cities: C,
+    ports: { [targetEdge.a]: 2 },
+    fleet: [{ at: targetEdge.a, to: targetEdge.b, path: [targetEdge.a, targetEdge.b], end: 50_000 }],
+    now: 12_000,
+    reducedMotion: false,
+  });
+  const matched = boosted.find((v) => v.edgeKey === targetEdge.k);
+  assert.ok(matched, 'Player active fleet edge must appear in live sea vessels');
+  assert.equal(matched.isPlayerBacked, true);
+
+  // Reduced motion freezes positions, facing, bob, and sway identically across timestamps
+  const frozenA = computeLiveSeaVessels({
+    seaE: seaEdges,
+    xy,
+    cities: C,
+    now: 10_000,
+    reducedMotion: true,
+  });
+  const frozenB = computeLiveSeaVessels({
+    seaE: seaEdges,
+    xy,
+    cities: C,
+    now: 95_000,
+    reducedMotion: true,
+  });
+  assert.deepEqual(frozenA, frozenB);
+  assert.equal(frozenA.every((v) => v.bob === 0 && v.sway === 0), true);
+});
+
+test('createMapEngine runs cleanly in Node with a mocked ViewportAdapter (zero window globals)', () => {
+  const mockViewport: ViewportAdapter = {
+    getDevicePixelRatio: () => 2,
+    getInitialDprCap: () => 1.5,
+    isCoarsePointer: () => true,
+    hasTouchInput: () => true,
+    prefersDarkTheme: () => true,
+    prefersReducedMotion: () => true,
+    getDocumentThemeAttr: () => null,
+    isDocumentHidden: () => false,
+    getBodyDatasetState: () => 'play',
+    isElementOpen: () => false,
+    getElementById: () => null,
+    detectSoftwareCanvas: () => false,
+    observeResize: () => () => {},
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    now: () => 1234,
+    epochNow: () => 1_700_000_000_000,
+  };
+
+  let zoom = 1.6;
+  let center: [number, number] = [1700, 980];
+  let sel: number | null = null;
+  let selRoad: [number, number] | null = null;
+
+  const mockDeps: MapRuntimeDeps = {
+    C,
+    G: [['İpek', '🧵', 120, 260]],
+    STATES,
+    TAXS: {},
+    TZ: [],
+    ADJ: {},
+    PORTS: [0],
+    RIV: [],
+    CAPS: new Set(['Konya']),
+    MAJOR_HUBS: new Set(['Tebriz']),
+    SILK: [],
+    DESERT_DUNES: [],
+    RIVER_LABELS: [],
+    LAND_E,
+    SEA_E,
+    BLACK_SEA,
+    CASPIAN_SEA,
+    MARMARA_SEA,
+    PERSIAN_GULF,
+    LAND_POLY,
+    CYPRUS_POLY: [],
+    AEGEAN_ISLS: [],
+    TERR,
+    RIVERS: [],
+    lakes: [],
+    MTN: [],
+    ORIG: { st: {} },
+    getState: () => ({ at: 0, inv: [0], avg: [0] }),
+    getSel: () => sel,
+    setSel: (v) => {
+      sel = v;
+    },
+    getSelRoad: () => selRoad,
+    setSelRoad: (v) => {
+      selRoad = v;
+    },
+    getMapGood: () => -1,
+    getMapZoom: () => zoom,
+    setMapZoom: (v) => {
+      zoom = v;
+    },
+    getMapCenter: () => center,
+    setMapCenter: (v) => {
+      center = v;
+    },
+    getRouteMode: () => 'safe',
+    getHistVer: () => 0,
+    XY: (i) => XYp(C[i].p[0], C[i].p[1]),
+    cur: (st) => st,
+    sp: () => 100,
+    lv: () => 1,
+    ssnIdx: () => 0,
+    day: () => 1,
+    isFair: () => false,
+    isSeaEdge: () => false,
+    edgeRisk: () => 0.05,
+    isWarEdge: () => false,
+    warAt: () => null,
+    activeWars: () => [],
+    taxSt: () => 0.1,
+    taxHeat: () => '',
+    landCtrl: () => null,
+    seaCurveCtrl: (a, b) => {
+      const p0 = XYp(C[a].p[0], C[a].p[1]);
+      const p1 = XYp(C[b].p[0], C[b].p[1]);
+      return [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 - 14];
+    },
+    cityRadarInfo: () => null,
+    findPath: (a, b) => ({ path: [a, b] }),
+    posOnPath: (path) => XYp(C[path[0] || 0].p[0], C[path[0] || 0].p[1]),
+    pick: () => {},
+    beep: () => {},
+    refreshMapUI: () => {},
+  };
+
+  const engine = createMapEngine(mockDeps, mockViewport);
+  assert.equal(engine.E.dprCap, 1.5);
+  assert.equal(engine.ready, false);
+  engine.E.W = 800;
+  engine.E.H = 600;
+  assert.equal(engine.zMin(), 1);
+  assert.ok(engine.scale() > 0);
+  assert.ok(engine.defaultZoom() >= 1.35);
+  engine.invalidateState();
+  assert.equal(engine.E.dirtyState, true);
+  engine.unmount();
+});
+
 
 

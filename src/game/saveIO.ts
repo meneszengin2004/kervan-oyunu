@@ -1,5 +1,5 @@
 import type { GameState } from "./types.ts";
-import { isSaveEnvelope, migrateSaveSchema } from "./saveValidation.ts";
+import { isSaveEnvelope, migrateSaveSchema, SAVE_SCHEMA_VERSION } from "./saveValidation.ts";
 
 export interface SaveIODependencies {
   storageKey: string;
@@ -19,6 +19,12 @@ export interface SaveIODependencies {
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+function needsSchemaMigration(rawParsed: unknown): boolean {
+  if (!rawParsed || typeof rawParsed !== "object" || Array.isArray(rawParsed)) return false;
+  const sv = (rawParsed as { schemaVersion?: unknown }).schemaVersion;
+  return typeof sv !== "number" || !Number.isFinite(sv) || sv < SAVE_SCHEMA_VERSION;
 }
 
 export function createSaveIO(deps: SaveIODependencies) {
@@ -86,7 +92,9 @@ export function createSaveIO(deps: SaveIODependencies) {
     const r = new FileReader();
     r.onload = () => {
       try {
-        const parsed = migrateSaveSchema(JSON.parse(String(r.result || "")));
+        const rawParsed: unknown = JSON.parse(String(r.result || ""));
+        const migrated = needsSchemaMigration(rawParsed);
+        const parsed = migrateSaveSchema(rawParsed);
         if (!isSaveEnvelope(parsed, deps.cityCount, deps.goodCount)) {
           throw new Error("Geçersiz veya desteklenmeyen kayıt dosyası");
         }
@@ -95,7 +103,12 @@ export function createSaveIO(deps: SaveIODependencies) {
         deps.applyTheme();
         deps.musSync();
         deps.resetMapOnLoad();
-        deps.setLog("Kayıt başarıyla yüklendi (Yıl " + deps.yr() + ").", "good");
+        deps.setLog(
+          migrated
+            ? "Eski kayıt dosyası yeni sürüme güvenle güncellendi (Yıl " + deps.yr() + ")."
+            : "Kayıt başarıyla yüklendi (Yıl " + deps.yr() + ").",
+          "good",
+        );
         deps.render();
       } catch (e: unknown) {
         deps.setLog("Kayıt yüklenemedi: " + errMsg(e), "bad");
@@ -157,7 +170,9 @@ export function createSaveIO(deps: SaveIODependencies) {
         throw new Error("Kayıt kodu 10 MB sınırını aşıyor");
       }
       const raw = decodeURIComponent(escape(atob(code)));
-      const parsed = migrateSaveSchema(JSON.parse(raw));
+      const rawParsed: unknown = JSON.parse(raw);
+      const migrated = needsSchemaMigration(rawParsed);
+      const parsed = migrateSaveSchema(rawParsed);
       if (!isSaveEnvelope(parsed, deps.cityCount, deps.goodCount)) {
         throw new Error("Geçersiz veya desteklenmeyen kayıt kodu");
       }
@@ -166,7 +181,12 @@ export function createSaveIO(deps: SaveIODependencies) {
       deps.applyTheme();
       deps.musSync();
       deps.resetMapOnLoad();
-      deps.setLog("Kayıt kodu başarıyla yüklendi (Yıl " + deps.yr() + ").", "good");
+      deps.setLog(
+        migrated
+          ? "Eski kayıt kodu yeni sürüme güvenle güncellendi (Yıl " + deps.yr() + ")."
+          : "Kayıt kodu başarıyla yüklendi (Yıl " + deps.yr() + ").",
+        "good",
+      );
       deps.render();
     } catch (e: unknown) {
       deps.setLog("Geçersiz kayıt kodu: " + errMsg(e), "bad");

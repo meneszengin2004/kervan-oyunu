@@ -20,7 +20,6 @@ import {
   RIVERS,
   SEA_E,
   SEA_MID,
-  SHIPS,
   SILK,
   SILK_CHAINS,
   STATES,
@@ -790,19 +789,32 @@ function initTutForm() {
   }
 }
 
-function tutOk() {
+function tutOk(skip = false) {
   const nmEl = $<HTMLInputElement>("#startName"), ctEl = $<HTMLSelectElement>("#startCity");
-  const nm = ((nmEl && nmEl.value.trim()) || "Selçuklu Tüccarı").slice(0, 40);
+  const isInitialStart = !S.trips && !S.nSell && !S.nBuy;
+  const fallbackName = S.playerName || "Selçuklu Tüccarı";
+  const nm = ((nmEl && nmEl.value.trim()) || fallbackName).slice(0, 40);
   S.playerName = nm;
-  if (ctEl && !S.trips && !S.nSell && !S.nBuy) {
+  if (ctEl && isInitialStart) {
     const ci = +ctEl.value;
     if (!Number.isNaN(ci) && C[ci]) {
       S.at = ci; S.seen = S.seen || {}; S.seen[ci + "-0"] = 1; mapInited = false;
     }
   }
+  isPaused = false;
+  dynastySummary = null;
+  qtyGood = -1;
+  mktOpen = -1;
   S.tut = 1;
-  setLog("Hoş geldin " + nm + "! " + C[S.at].n + " şehrinden ticaret yolculuğun başlıyor.", "good");
-  save(); render();
+  if (isInitialStart) {
+    setLog(
+      skip
+        ? "Rehber atlandı, " + C[S.at].n + " şehrinde ticaret başlıyor."
+        : "Hoş geldin " + nm + "! " + C[S.at].n + " şehrinden ticaret yolculuğun başlıyor.",
+      skip ? "info" : "good",
+    );
+  }
+  saveFlush(); render();
 }
 
 const audioEngine = createAudioEngine({
@@ -1424,14 +1436,21 @@ function keepBroken() {
   try { localStorage.setItem(KEY + "_bozuk_" + Date.now(), raw); setTimeout(() => { if (typeof setLog === "function") setLog("Kaydın okunamadı; eski kayıt yedeklendi, yeni oyun başlatılıyor.", "bad"); }, 300); }
   catch { saveBlocked = 1; setTimeout(() => { if (typeof setLog === "function") setLog("Kaydın okunamadı ve yedeklenemedi; bu oturumda kayıt yapılmayacak.", "bad"); }, 300); }
 }
+let pendingMigrationToast = false;
 function load(): GameState {
   saveBlocked = 0;
+  pendingMigrationToast = false;
   try {
     let j = localStorage.getItem(KEY), mig = 0;
     if (!j) { j = localStorage.getItem("kervan_selcuklu_v7"); mig = j ? 1 : 0; }
     if (j) {
       j = j.split("Nikosia").join("Nikosia").split("Hasankeyf").join("Hasankeyf");
-      const raw = migrateSaveSchema(JSON.parse(j));
+      const rawBefore: unknown = JSON.parse(j);
+      const rawSchemaVer = rawBefore && typeof rawBefore === "object" && !Array.isArray(rawBefore)
+        ? (rawBefore as { schemaVersion?: unknown }).schemaVersion
+        : undefined;
+      const schemaMigrated = typeof rawSchemaVer !== "number" || !Number.isFinite(rawSchemaVer) || rawSchemaVer < SAVE_SCHEMA_VERSION;
+      const raw = migrateSaveSchema(rawBefore);
       if (isSaveEnvelope(raw, C.length, G.length)) {
         const s = raw as unknown as LegacyMutableSave;
         if (!s.gz) {
@@ -1523,7 +1542,10 @@ function load(): GameState {
         s.iqta = (s.iqta && typeof s.iqta === "object") ? s.iqta : {};
         s.dip = s.dip || {};
         s.stTaxYr = (s.stTaxYr && typeof s.stTaxYr === "object") ? s.stTaxYr : {};
-        if (mig) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} }
+        if (mig || schemaMigrated) {
+          pendingMigrationToast = true;
+          try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
+        }
         return s as GameState;
       }
     }
@@ -2123,7 +2145,6 @@ const MapEng = createMapEngine({
   SILK,
   SILK_CHAINS,
   HAN_SPOTS,
-  SHIPS,
   DESERT_DUNES,
   RIVER_LABELS,
   LAND_E,
@@ -3063,6 +3084,10 @@ loginBonus();
   if(n1)n1.textContent=`Haritadaki ${C.length} şehirde ${G.length} çeşit mal ticareti yap.`;
 }
 render();
+if (pendingMigrationToast) {
+  pendingMigrationToast = false;
+  setTimeout(() => toast("Kayıt dosyanız yeni sürüme güvenle güncellendi.", "info"), 180);
+}
 setInterval(tick,1000);
 
 /* alt gezinme */
@@ -3133,9 +3158,12 @@ try{
     const inInput = ae && (ae.tagName === "INPUT" || ae.tagName === "SELECT" || ae.tagName === "TEXTAREA");
     const tutEl = document.getElementById("tut");
     if (tutEl && tutEl.style.display === "flex" && !S.tut) {
-      if (e.key === "Enter" || (e.key === " " && !inInput)) {
+      if (e.key === "Escape") {
         e.preventDefault();
-        tutOk();
+        tutOk(true);
+      } else if (e.key === "Enter" || (e.key === " " && !inInput)) {
+        e.preventDefault();
+        tutOk(false);
       }
       return;
     }

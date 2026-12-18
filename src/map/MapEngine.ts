@@ -44,6 +44,8 @@ import {
   PAL,
 } from './state.ts';
 
+import { createBrowserViewportAdapter, ViewportAdapter } from './viewport.ts';
+
 export {
   computeBaseKey,
   computeLabelScaleKey,
@@ -53,53 +55,23 @@ export {
   isPersistentMode,
   MG,
 };
-export type { MapEngineState, MapRuntimeDeps };
+export type { MapEngineState, MapRuntimeDeps, ViewportAdapter };
+export { createBrowserViewportAdapter };
 
-let _softwareCanvas: boolean | null = null;
-function detectSoftwareCanvas(): boolean {
-  if (_softwareCanvas !== null) return _softwareCanvas;
-  try {
-    if (typeof document === 'undefined') return (_softwareCanvas = false);
-    const c = document.createElement('canvas');
-    const gl = (c.getContext('webgl') ||
-      c.getContext('experimental-webgl')) as WebGLRenderingContext | null;
-    if (!gl) return (_softwareCanvas = false);
-    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const renderer = dbg
-      ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '')
-      : String(gl.getParameter(gl.RENDERER) || '');
-    _softwareCanvas = /swiftshader|llvmpipe|software|mesa offscreen|angle.*swiftshader/i.test(
-      renderer,
-    );
-  } catch {
-    _softwareCanvas = false;
-  }
-  return _softwareCanvas;
-}
-
-export function createMapEngine(deps: MapRuntimeDeps) {
+export function createMapEngine(
+  deps: MapRuntimeDeps,
+  viewport: ViewportAdapter = createBrowserViewportAdapter(),
+) {
   const { C, G, STATES, PORTS, CAPS, MAJOR_HUBS } = deps;
   const PORTS_SET = new Set(PORTS);
-  const preferSwCanvas = detectSoftwareCanvas();
+  const preferSwCanvas = viewport.detectSoftwareCanvas();
 
   const patterns = new PatternCache();
   const textCache = new TextWidthCache();
   const pathCache = new PathCache(64);
   let lastMiniDrawKey = '';
 
-  const initialDprCap = (() => {
-    try {
-      const v = Number(localStorage.getItem('kervan_dpr'));
-      if (v >= 1.25 && v <= 2) return v;
-    } catch {
-      // depolama hatalarını yoksay
-    }
-    const isMobileTouch =
-      typeof window !== 'undefined' &&
-      ((navigator.maxTouchPoints || 0) > 0 || !!window.matchMedia?.('(pointer:coarse)').matches);
-    if (isMobileTouch) return 1.5;
-    return (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 8 : 8) <= 4 ? 1.5 : 2;
-  })();
+  const initialDprCap = viewport.getInitialDprCap();
 
   const E: MapEngineState = {
     cv: null,
@@ -108,8 +80,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     W: 0,
     H: 0,
     dpr: 1,
-    ro: null,
-    onWinResize: null,
+    unobserveResize: null,
     mini: null,
     miniCtx: null,
     baseBmpCache: new BitmapCache(),
@@ -195,20 +166,15 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       E.loggedErrs.add(key);
       logError(`[MapEngine:${scope}]`, err);
       E.lastErr = `${scope}: ${msg}`;
-      E.errUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 9000;
+      E.errUntil = viewport.now() + 9000;
     }
   }
 
-  let _mq: MediaQueryList | null = null;
   function themeNow(): MapTheme {
-    const r = document.documentElement;
-    const t = r.getAttribute('data-theme');
+    const t = viewport.getDocumentThemeAttr();
     if (t === 'dark') return 'dark';
     if (t === 'light') return 'light';
-    if (!_mq && typeof window.matchMedia === 'function') {
-      _mq = window.matchMedia('(prefers-color-scheme: dark)');
-    }
-    return _mq && _mq.matches ? 'dark' : 'light';
+    return viewport.prefersDarkTheme() ? 'dark' : 'light';
   }
 
   function baseKeyNow(): string {
@@ -538,10 +504,10 @@ export function createMapEngine(deps: MapRuntimeDeps) {
 
   function request(): void {
     if (E.raf || !E.cv) return;
-    E.raf = requestAnimationFrame(loop);
+    E.raf = viewport.requestAnimationFrame(loop);
   }
 
-  ctrl = createInteractionController(E, deps, ensureMarkers, request);
+  ctrl = createInteractionController(E, deps, ensureMarkers, request, viewport);
 
   function updateMini(): void {
     const cv = E.mini;
@@ -551,7 +517,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     const w = cv.clientWidth;
     const h = cv.clientHeight;
     if (!w || !h || w <= 0 || h <= 0) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(viewport.getDevicePixelRatio(), 2);
     const mw = Math.round(w * dpr);
     const mh = Math.round(h * dpr);
     if (mw <= 0 || mh <= 0) return;
@@ -733,9 +699,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
         }
 
         if (!drawnFromCache) {
-          const coarseOrTouch =
-            typeof window !== 'undefined' &&
-            ((navigator.maxTouchPoints || 0) > 0 || !!window.matchMedia?.('(pointer:coarse)').matches);
+          const coarseOrTouch = viewport.hasTouchInput();
           const maxCachePx = coarseOrTouch ? 2048 : 3200;
           const maxDim = Math.floor(maxCachePx / Math.max(1, ratio));
           const largeViewport = W * ratio > 1400 || H * ratio > 1400;
@@ -804,19 +768,36 @@ export function createMapEngine(deps: MapRuntimeDeps) {
 
     const rx = E.cv.width / W;
     const ry = E.cv.height / H;
+    const reducedMotion = viewport.prefersReducedMotion();
+    const sheetOpen = viewport.isElementOpen('mxSheet', 'open');
+    const nowPerf = viewport.now();
     ctx.setTransform(rx, 0, 0, ry, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     drawSeasonTint(ctx, deps, W, H);
     drawWorldLabels(ctx, E, deps, textCache, ensureMarkers, ensureLabels, s, vx, vy, W, H);
-    drawShips(ctx, E, s, vx, vy, W, H, now);
-    drawHighlights(ctx, E, deps, vx, vy, now);
-    drawCitiesAndLabels(ctx, E, deps, PORTS_SET, ensureMarkers, ensureLabels, s, ox, oy, W, H, now);
+    drawShips(ctx, E, deps, s, vx, vy, W, H, now, reducedMotion);
+    drawHighlights(ctx, E, deps, vx, vy, now, reducedMotion);
+    drawCitiesAndLabels(
+      ctx,
+      E,
+      deps,
+      PORTS_SET,
+      ensureMarkers,
+      ensureLabels,
+      s,
+      ox,
+      oy,
+      W,
+      H,
+      now,
+      reducedMotion,
+    );
     drawUnits(ctx, E, deps, vx, vy, now);
-    drawWeather(ctx, E, deps, W, H, now);
-    drawCompassAndScale(ctx, E, s, W, H);
-    drawHoverTooltip(ctx, E, deps, W, H);
-    drawErrorBadge(ctx, E, W);
+    drawWeather(ctx, E, deps, W, H, now, reducedMotion);
+    drawCompassAndScale(ctx, E, s, W, H, sheetOpen);
+    drawHoverTooltip(ctx, E, deps, W, H, now);
+    drawErrorBadge(ctx, E, W, nowPerf);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     try {
@@ -828,10 +809,10 @@ export function createMapEngine(deps: MapRuntimeDeps) {
 
   function loop(ts: number): void {
     E.raf = 0;
-    if (!E.cv || document.hidden) return;
+    if (!E.cv || viewport.isDocumentHidden()) return;
     let lastDrawMs = 0;
     try {
-      const now = Date.now();
+      const now = viewport.epochNow();
       const th = themeNow();
       if (th !== E.theme) {
         E.theme = th;
@@ -844,9 +825,9 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       const movingNow = ctrl.isMoving();
       const cacheWarm = !!(E.baseBmpCache.bmp && E.baseCache);
       if (!movingNow || cacheWarm || E.dpr < 1.75 || ts - E.lastDrawTs >= 32) {
-        const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+        const t0 = viewport.now();
         drawFrame(now);
-        lastDrawMs = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
+        lastDrawMs = viewport.now() - t0;
         E.lastDrawTs = ts;
       }
       if (typeof deps.hudTick === 'function') deps.hudTick(ts);
@@ -855,19 +836,19 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     }
     const moving = ctrl.isMoving();
     const S = deps.getState();
-    clearTimeout(E.tmr);
+    viewport.clearTimeout(E.tmr);
     E.tmr = 0;
     if (moving) {
-      E.raf = requestAnimationFrame(loop);
+      E.raf = viewport.requestAnimationFrame(loop);
     } else {
-      const bodyState = typeof document !== 'undefined' ? document.body?.dataset?.state : '';
+      const bodyState = viewport.getBodyDatasetState();
       const overlayPaused = bodyState === 'title' || bodyState === 'paused' || bodyState === 'gameover';
       const cvVisible = !!E.cv && E.cv.getClientRects().length > 0 && E.W > 0 && E.H > 0;
       if (!overlayPaused && cvVisible) {
         const hasActiveMotion = !!(S.trip || E.trackUnit || E.pinnedUnit);
         const baseDelay = hasActiveMotion ? 85 : S.fx === 1 ? 140 : 320;
         const idleDelay = Math.max(baseDelay, Math.min(2000, Math.round(lastDrawMs * 2.5)));
-        E.tmr = window.setTimeout(() => {
+        E.tmr = viewport.setTimeout(() => {
           E.tmr = 0;
           request();
         }, idleDelay);
@@ -885,7 +866,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       E.baseBmpCache.invalidate();
       lastMiniDrawKey = '';
       if (!E.resizeRaf) {
-        E.resizeRaf = requestAnimationFrame(() => {
+        E.resizeRaf = viewport.requestAnimationFrame(() => {
           E.resizeRaf = 0;
           resize(true);
         });
@@ -894,7 +875,7 @@ export function createMapEngine(deps: MapRuntimeDeps) {
     }
     const W = Math.max(120, Math.round(r.width));
     const H = Math.max(120, Math.round(r.height));
-    const dpr = Math.min(window.devicePixelRatio || 1, E.dprCap);
+    const dpr = Math.min(viewport.getDevicePixelRatio(), E.dprCap);
     const targetW = Math.max(1, Math.round(W * dpr));
     const targetH = Math.max(1, Math.round(H * dpr));
     const cssW = W + 'px';
@@ -943,42 +924,27 @@ export function createMapEngine(deps: MapRuntimeDeps) {
       E.minD = built.minD;
     }
     ctrl.bindGestures();
-    if (window.ResizeObserver) {
-      if (E.ro) E.ro.disconnect();
-      E.ro = new ResizeObserver(() => resize());
-      E.ro.observe(wrap);
-    }
-    if (!E.onWinResize) {
-      E.onWinResize = () => resize();
-      window.addEventListener('resize', E.onWinResize);
-      window.addEventListener('orientationchange', E.onWinResize);
-      if (window.visualViewport) window.visualViewport.addEventListener('resize', E.onWinResize);
-    }
+    if (E.unobserveResize) E.unobserveResize();
+    E.unobserveResize = viewport.observeResize(wrap, () => resize());
     syncState();
     resize(true);
-    if (E.resizeRaf) cancelAnimationFrame(E.resizeRaf);
-    E.resizeRaf = requestAnimationFrame(() => {
+    if (E.resizeRaf) viewport.cancelAnimationFrame(E.resizeRaf);
+    E.resizeRaf = viewport.requestAnimationFrame(() => {
       E.resizeRaf = 0;
       if (E.cv && E.wrap && E.cv.isConnected) resize(true);
     });
   }
 
   function unmount(): void {
-    if (E.ro) {
-      E.ro.disconnect();
-      E.ro = null;
+    if (E.unobserveResize) {
+      E.unobserveResize();
+      E.unobserveResize = null;
     }
-    if (E.onWinResize) {
-      window.removeEventListener('resize', E.onWinResize);
-      window.removeEventListener('orientationchange', E.onWinResize);
-      if (window.visualViewport) window.visualViewport.removeEventListener('resize', E.onWinResize);
-      E.onWinResize = null;
-    }
-    cancelAnimationFrame(E.raf);
+    viewport.cancelAnimationFrame(E.raf);
     E.raf = 0;
-    cancelAnimationFrame(E.resizeRaf);
+    viewport.cancelAnimationFrame(E.resizeRaf);
     E.resizeRaf = 0;
-    clearTimeout(E.tmr);
+    viewport.clearTimeout(E.tmr);
     E.tmr = 0;
     E.cv = null;
     E.ctx = null;

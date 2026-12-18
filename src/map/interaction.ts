@@ -12,6 +12,7 @@ import {
   zMinForViewport,
 } from './projection.ts';
 import { MapEngineState, MapRuntimeDeps, UnitKind, UnitRef } from './state.ts';
+import { createBrowserViewportAdapter, ViewportAdapter } from './viewport.ts';
 
 export const ZMAX = 9;
 
@@ -47,6 +48,7 @@ export function createInteractionController(
   deps: MapRuntimeDeps,
   ensureMarkers: (s: number) => MarkerLayout[],
   request: () => void,
+  viewport: ViewportAdapter = createBrowserViewportAdapter(),
 ): InteractionController {
   const baseScale = () => fitScale(E.W, E.H);
   const scale = () => baseScale() * deps.getMapZoom();
@@ -69,7 +71,7 @@ export function createInteractionController(
   };
 
   function onViewChange(): void {
-    const zl = document.getElementById('mapZoomLbl');
+    const zl = viewport.getElementById('mapZoomLbl');
     if (zl) {
       const t = deps.getMapZoom().toFixed(1) + '×';
       if (zl.textContent !== t) zl.textContent = t;
@@ -77,10 +79,10 @@ export function createInteractionController(
   }
 
   const isZoomingNow = (): boolean =>
-    !!(E.pinch || E.pz || E.fly || performance.now() - E.wheelT < 180);
+    !!(E.pinch || E.pz || E.fly || viewport.now() - E.wheelT < 180);
 
   const isMoving = (): boolean =>
-    !!(E.drag || E.pinch || E.inertia || E.fly || E.pz || performance.now() - E.wheelT < 180);
+    !!(E.drag || E.pinch || E.inertia || E.fly || E.pz || viewport.now() - E.wheelT < 180);
 
   function hitUnit(
     x: number,
@@ -89,11 +91,7 @@ export function createInteractionController(
   ): { kind: UnitKind; idx: number; dist: number } | null {
     const units = E.screenUnits;
     if (!units || !units.length) return null;
-    const coarse =
-      !!forceCoarse ||
-      (typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(pointer:coarse)').matches);
+    const coarse = !!forceCoarse || viewport.isCoarsePointer();
     const pad = coarse ? 9 : 4;
     for (let k = units.length - 1; k >= 0; k--) {
       const u = units[k];
@@ -115,11 +113,7 @@ export function createInteractionController(
       sy: m.wsy + oy,
       r: m.r,
     }));
-    const coarse =
-      !!forceCoarse ||
-      (typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(pointer:coarse)').matches);
+    const coarse = !!forceCoarse || viewport.isCoarsePointer();
     return hitTestCity(x, y, screenM, E.lab, E.pri, coarse);
   }
 
@@ -127,11 +121,7 @@ export function createInteractionController(
     const g = E.geo;
     if (!g) return null;
     const s = scale();
-    const coarse =
-      !!forceCoarse ||
-      (typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(pointer:coarse)').matches);
+    const coarse = !!forceCoarse || viewport.isCoarsePointer();
     let best: [number, number] | null = null;
     let bd = coarse ? 20 : 12;
     const mc = deps.getMapCenter();
@@ -189,7 +179,7 @@ export function createInteractionController(
       x1: clampedTarget[0],
       y1: clampedTarget[1],
       z1: zTarget,
-      t0: performance.now(),
+      t0: viewport.now(),
       dur: dur || 380,
     };
     request();
@@ -286,7 +276,7 @@ export function createInteractionController(
       onViewChange();
     }
     if (E.trackUnit && !E.drag && !E.pinch && !E.fly && !E.inertia) {
-      const wp = getUnitWorldPos(deps, E.trackUnit.kind, E.trackUnit.idx, Date.now());
+      const wp = getUnitWorldPos(deps, E.trackUnit.kind, E.trackUnit.idx, viewport.epochNow());
       if (wp) {
         const mc = deps.getMapCenter();
         deps.setMapCenter([mc[0] + (wp[0] - mc[0]) * 0.22, mc[1] + (wp[1] - mc[1]) * 0.22]);
@@ -300,7 +290,7 @@ export function createInteractionController(
   function tap(x: number, y: number, isTouch = false): void {
     const uHit = hitUnit(x, y, isTouch);
     const hit = hitTest(x, y, isTouch);
-    const now = performance.now();
+    const now = viewport.now();
     if (
       !uHit &&
       now - E.lastTapTs < 320 &&
@@ -322,7 +312,7 @@ export function createInteractionController(
       E.trackUnit = { kind: uHit.kind, idx: uHit.idx };
       if (deps.getSelRoad()) deps.setSelRoad(null);
       deps.beep(520, 0.04);
-      const wp = getUnitWorldPos(deps, uHit.kind, uHit.idx);
+      const wp = getUnitWorldPos(deps, uHit.kind, uHit.idx, viewport.epochNow());
       if (wp) flyTo(wp[0], wp[1], Math.max(deps.getMapZoom(), 2.6), 340);
       deps.refreshMapUI();
       request();
@@ -377,7 +367,7 @@ export function createInteractionController(
       E.pz = null;
       E.moved = false;
       if (E.ptrs.size === 1) {
-        const now = performance.now();
+        const now = viewport.now();
         E.drag = { x, y, t: now, sx: x, sy: y, lx: x, ly: y, lt: now };
         E.vx = E.vy = 0;
       } else if (E.ptrs.size === 2) {
@@ -453,7 +443,7 @@ export function createInteractionController(
       if (!d) return;
       const dx = x - d.lx;
       const dy = y - d.ly;
-      const tn = performance.now();
+      const tn = viewport.now();
       if (!E.moved && Math.hypot(x - d.sx, y - d.sy) > 6) {
         E.moved = true;
         E.trackUnit = null;
@@ -497,7 +487,7 @@ export function createInteractionController(
           E.vx = E.vy = 0;
           if (E.ptrs.size === 1) {
             const [p] = [...E.ptrs.values()];
-            const now = performance.now();
+            const now = viewport.now();
             E.drag = { x: p.x, y: p.y, t: now, sx: p.x, sy: p.y, lx: p.x, ly: p.y, lt: now };
             E.moved = true;
           }
@@ -515,11 +505,11 @@ export function createInteractionController(
         d &&
         E.moved &&
         e.type === 'pointerup' &&
-        performance.now() - d.lt < 120 &&
+        viewport.now() - d.lt < 120 &&
         Math.hypot(E.vx, E.vy) > 0.05
       ) {
         E.inertia = 1;
-        E.inertiaT = performance.now();
+        E.inertiaT = viewport.now();
       }
       request();
     };
@@ -530,7 +520,7 @@ export function createInteractionController(
 
     el.onwheel = (e: WheelEvent) => {
       e.preventDefault();
-      E.wheelT = performance.now();
+      E.wheelT = viewport.now();
       E.inertia = 0;
       E.fly = null;
       E.trackUnit = null;
@@ -555,7 +545,7 @@ export function createInteractionController(
       E.vx = -dxPx * 0.0045;
       E.vy = -dyPx * 0.0045;
       E.inertia = 1;
-      E.inertiaT = performance.now();
+      E.inertiaT = viewport.now();
       request();
     };
 
@@ -586,7 +576,7 @@ export function createInteractionController(
         e.stopPropagation();
         smoothPan(0, 90);
       } else if (k === 'Escape') {
-        const searchBox = document.getElementById('mxSearch');
+        const searchBox = viewport.getElementById('mxSearch');
         const searchOpen = !!(searchBox && !searchBox.hidden);
         const hadUnit = !!(E.pinnedUnit || E.trackUnit);
         E.pinnedUnit = null;

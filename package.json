@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "node scripts/clean.mjs",
     "lint": "tsc --noEmit",
-    "test": "tsx src/game/mechanics.test.ts && tsx src/game/economy.test.ts && tsx src/game/saveValidation.test.ts && tsx src/game/saveScheduler.test.ts && tsx src/game/tradeAnalysis.test.ts && tsx src/game/html.test.ts && tsx src/map/map.test.ts",
+    "test": "tsx src/game/mechanics.test.ts && tsx src/game/economy.test.ts && tsx src/game/saveValidation.test.ts && tsx src/game/saveScheduler.test.ts && tsx src/game/tradeAnalysis.test.ts && tsx src/game/html.test.ts && tsx src/map/map.test.ts && tsx --test src/game/routing.test.ts src/game/marketSimulation.test.ts src/game/dayProgression.test.ts src/game/fleetSimulation.test.ts src/game/financeSystem.test.ts src/game/investments.test.ts src/game/balanceAudit.test.ts",
+    "test:e2e": "node tests/e2e/smoke.mjs",
     "check": "npm run lint && npm test && npm run build"
   },
   "dependencies": {
