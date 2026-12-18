@@ -34,7 +34,7 @@ export function isPersistentMode(mg: number): boolean {
 }
 
 export type MapTheme = 'light' | 'dark';
-export type RouteMode = 'safe' | 'fast' | string;
+export type RouteMode = 'safe' | 'fast' | 'cheap' | string;
 export type UnitKind = 'trip' | 'cv' | 'fleet' | 'npc';
 
 export interface Palette {
@@ -380,6 +380,8 @@ export interface MapRuntimeDeps {
   getMapCenter: () => WorldPoint;
   setMapCenter: (v: WorldPoint) => void;
   getRouteMode: () => RouteMode;
+  getRouteWaypoints?: () => number[];
+  setSheetCollapsed?: (collapsed: boolean) => void;
   getHistVer: () => number;
   /** İsteğe bağlı harici durum revizyonu: sağlanırsa dirtyState algısını hızlandırır. */
   getStateRev?: () => number;
@@ -643,7 +645,9 @@ export interface MapEngineState {
   pathSet: Set<number>;
   pathKey: string;
   altPath: number[];
-  altMode: 'safe' | 'fast';
+  altMode: 'safe' | 'fast' | 'cheap';
+  altPaths: { mode: 'safe' | 'fast' | 'cheap'; path: number[] }[];
+  waypoints: number[];
   a: number;
   dest: number | null;
   nbrs: Set<number>;
@@ -759,14 +763,17 @@ export function computeStateInputSig(params: {
   sel: number | null;
   mg: number;
   mode: RouteMode;
+  waypoints?: readonly number[];
   day: number;
   ssnIdx: number;
   hist: number;
   stateRev?: number;
 }): string {
-  const { S, sel, mg, mode, day, ssnIdx, hist, stateRev } = params;
+  const { S, sel, mg, mode, waypoints, day, ssnIdx, hist, stateRev } = params;
+  const wpKey = waypoints && waypoints.length ? waypoints.join(',') : '';
   if (typeof stateRev === 'number') {
-    return `${stateRev}|${sel ?? ''}|${mg}|${mode}|${day}|${ssnIdx}|${hist}`;
+    const base = `${stateRev}|${sel ?? ''}|${mg}|${mode}|${day}|${ssnIdx}|${hist}`;
+    return wpKey ? `${base}|wp:${wpKey}` : base;
   }
   const T = S.trip;
   const evLen = S.ev ? S.ev.length : 0;
@@ -781,6 +788,7 @@ export function computeStateInputSig(params: {
     sel ?? '',
     mg,
     mode,
+    wpKey,
     day,
     ssnIdx,
     hist,

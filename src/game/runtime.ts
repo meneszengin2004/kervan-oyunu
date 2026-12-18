@@ -48,7 +48,8 @@ import { logError } from "./logger.ts";
 import { isSaveEnvelope, migrateSaveSchema, sanitizeSeenPrices, SAVE_SCHEMA_VERSION } from "./saveValidation.ts";
 import { createSaveScheduler } from "./saveScheduler.ts";
 import { analyzeGoodRoute } from "./tradeAnalysis.ts";
-import { findShortestRoute } from "./routing.ts";
+import { findShortestRoute, MAX_ROUTE_STOPS } from "./routing.ts";
+import type { MapSearchFilter } from "./mapView.ts";
 import { createInvestmentSystem, IQTA_MAX } from "./investments.ts";
 import { createFleetSimulation } from "./fleetSimulation.ts";
 import { createFinanceSystem } from "./financeSystem.ts";
@@ -443,11 +444,22 @@ const edgeRisk = (a: number, b: number): number => {
   return Math.max(0.01, Math.max(0.02, base - 0.04 * ((S.ks[a] || 0) + (S.ks[b] || 0))) * (1 - 0.2 * (S.gd || 0)) * (S.fm ? 0.8 : 1) * (era() ? 1.2 : 1) * ssn().rk * corR + terrRisk(a, b) * corR + Math.max(-0.05, worldRiskMod(a, b)));
 };
 
-// Dijkstra En Kısa Kara + Deniz Yolu
+const edgeToll = (a: number, b: number): number => {
+  const sea = isSeaEdge(a, b);
+  const t = terrainOf(a, b);
+  const passFee = t.pass ? Math.round((t.pass[3] || 0) * 180) : 0;
+  const taxFee = Math.round(tax(b) * 80);
+  const ownedPort = sea && ((S.ports && S.ports[a] > 0) || (S.ports && S.ports[b] > 0));
+  const seaFee = sea ? (ownedPort ? 10 : 28) : 0;
+  return passFee + taxFee + seaFee;
+};
+
+// Dijkstra En Kısa Kara + Deniz Yolu (En Hızlı / En Güvenli / En Ucuz)
 let routeMode: RouteMode = "fast";
 let findPath = function (a: number, b: number, useRest?: boolean, mode?: string): RoutePlan {
   if (a === b) return { path: [a], secs: 0, risk: 0, hasSea: false };
   const safe = mode === "safe";
+  const cheap = mode === "cheap";
   const route = findShortestRoute({
     nodeCount: C.length,
     from: a,
@@ -455,7 +467,9 @@ let findPath = function (a: number, b: number, useRest?: boolean, mode?: string)
     neighbors: (node) => ADJ[node],
     edgeCost: (u, ed) => {
       const secs = edgeSecs(u, ed.to, useRest), rk = edgeRisk(u, ed.to);
-      return { seconds: secs, weight: safe ? (secs * (1 + rk * 7) + (ed.sea ? 8 : 0) - (S.ks[ed.to] || 0) * 3) : secs };
+      if (safe) return { seconds: secs, weight: secs * (1 + rk * 7) + (ed.sea ? 8 : 0) - (S.ks[ed.to] || 0) * 3 };
+      if (cheap) return { seconds: secs, weight: secs * 0.4 + edgeToll(u, ed.to) * 0.85 };
+      return { seconds: secs, weight: secs };
     },
   });
   if (!route) return { path: [a], secs: Infinity, risk: 0.65, hasSea: false };
@@ -2172,6 +2186,13 @@ const MapEng = createMapEngine({
   getMapCenter: () => mapCenter,
   setMapCenter: (v) => { mapCenter = v; },
   getRouteMode: () => routeMode,
+  getRouteWaypoints: () => routeWaypoints,
+  setSheetCollapsed: (collapsed) => {
+    if (mapSheetCollapsed !== collapsed) {
+      mapSheetCollapsed = collapsed;
+      mapUI.refresh();
+    }
+  },
   getHistVer: () => histVer,
   XY,
   cur,
@@ -2314,7 +2335,9 @@ const contextViews=createContextViews(()=>({S,day,RIV,curEmpireTier,nw,ENCL,encT
 /* ---------- Simge yardımcısı (SVG sprite) ---------- */
 const ic = (n: string, c?: string): string => `<svg class="ic${c ? " " + c : ""}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
-let showMinimap=true,mapSearchOpen=false,mapToolsOpen=false,mapPillsOpen=false;
+let showMinimap=true,mapSearchOpen=false,mapToolsOpen=false,mapPillsOpen=false,mapSheetCollapsed=false;
+let routeWaypoints: number[] = [];
+let mapSearchFilter: MapSearchFilter = "all";
 const LAND_MQ=typeof window.matchMedia==="function"?window.matchMedia("(orientation:landscape) and (max-height:600px)"):null;
 const isLand=()=>!!(LAND_MQ&&LAND_MQ.matches);
 if(LAND_MQ)LAND_MQ.addEventListener("change",()=>{if(typeof tab!=="undefined"&&tab==="t"&&S){MapEng.resize(true);mapUI.refresh();}});
@@ -2325,6 +2348,7 @@ const mapUI=createMapUI(()=>({
   mapGood,mapFull,showMinimap,mapLegend,mapToolsOpen,mapPillsOpen,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
   activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
   ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,routeMode,
+  routeWaypoints,mapSearchFilter,mapSheetCollapsed,edgeToll,
   ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,countCorridorEdges,fmt,
   setMapZoom: (v: number) => { mapZoom = v; },
   setMapCenter: (v: WorldPoint) => { mapCenter = v; },
@@ -2346,7 +2370,7 @@ const {newDay}=dayProgression;
 function pick(i: number){
   if(i<0||i>=C.length)return;
   const same=sel===i;
-  sel=i;selRoad=null;
+  sel=i;selRoad=null;mapSheetCollapsed=false;
   beep(same?330:520,.04);
   if(!same){
     // seçili şehir görünümün dışına çıkmışsa nazikçe getir
@@ -2395,24 +2419,81 @@ function setFull(b: boolean){
   setTimeout(()=>{MapEng.resize(true);MapEng.request()},30);
 }
 function toggleFull(){setFull(!mapFull)}
-function setRouteMode(m: string){routeMode=m==="safe"?"safe":"fast";mapUI.refresh()}
+function setRouteMode(m: string){routeMode=m==="safe"||m==="cheap"?m:"fast";mapUI.refresh()}
+function addWaypoint(ci: number){
+  if(!Number.isInteger(ci)||ci<0||ci>=C.length||ci===S.at)return;
+  if(routeWaypoints.includes(ci)||routeWaypoints.length>=MAX_ROUTE_STOPS)return;
+  routeWaypoints=[...routeWaypoints,ci];
+  beep(560,.04);
+  mapUI.refresh();
+}
+function removeWaypoint(ci: number){
+  routeWaypoints=routeWaypoints.filter(w=>w!==ci);
+  beep(360,.03);
+  mapUI.refresh();
+}
+function clearWaypoints(){
+  routeWaypoints=[];
+  mapUI.refresh();
+}
+function toggleMapSheetCollapsed(val?: boolean){
+  mapSheetCollapsed=val===undefined?!mapSheetCollapsed:!!val;
+  mapUI.refresh();
+}
+function setMapSearchFilter(f: string){
+  const valid: MapSearchFilter[]=["all","ports","owned","guild","profit"];
+  mapSearchFilter=valid.includes(f as MapSearchFilter)?(f as MapSearchFilter):"all";
+  mapUI.syncHud();
+  onMapSearch(mapSearchQ);
+}
+function matchesSearchFilter(ci: number): boolean {
+  if(mapSearchFilter==="all")return true;
+  if(mapSearchFilter==="ports")return PORTS_SET.has(ci);
+  if(mapSearchFilter==="owned"){
+    return !!((S.wh&&S.wh[ci]&&S.wh[ci].lv>0)||(S.iqta&&S.iqta[ci]>0)||(S.ports&&S.ports[ci]>0)||(S.ks&&S.ks[ci]>0)||(S.props||[]).some(p=>p.c===ci)||(S.ws||[]).some(w=>w.c===ci));
+  }
+  if(mapSearchFilter==="guild"){
+    const hasTender=(S.tenders||[]).some(t=>t.city===ci&&t.untilDay>=day());
+    const hasWk=!!(S.wk&&!S.wk.done&&S.wk.c===ci);
+    const cityName=C[ci].n;
+    const hasDailyOrWeekly=[...(S.dq?.l||[]),...(S.wq?.l||[])].some(q=>!q.c&&typeof q.x==="string"&&q.x.includes(cityName));
+    return hasTender||hasWk||hasDailyOrWeekly;
+  }
+  if(mapSearchFilter==="profit"){
+    if(ci===S.at)return false;
+    const hasFair=!!(S.fair&&S.fair.c===ci&&S.fair.until>=day());
+    const hasShortage=(S.ev||[]).some(e=>e.c===ci&&e.until>=day()&&e.m>1);
+    if(hasFair||hasShortage)return true;
+    const arb=evaluateCityArbitrage({
+      fromCityIdx:S.at,targetCityIdx:ci,inv:S.inv,avg:S.avg,gold:S.gold,
+      freeCap:Math.max(0,totalCap()-L()),fromBuyPrices:G.map((_,gi)=>pr(S.at,gi)),
+      fromStock:S.stock[S.at]||[],seen:S.seen||{},
+    });
+    return arb.totalHoldProfit>0||(!!arb.bestBuyLead&&arb.bestBuyLead.totalProfit>0);
+  }
+  return true;
+}
 
 /* arama: eski HTML kimliklerini korur (#mapSearchRes) */
 function onMapSearch(val: string){
   mapSearchQ=val;
   const box=document.getElementById("mapSearchRes");if(!box)return;
   const q=(val||"").trim().toLocaleLowerCase("tr-TR");
+  const filterNames: Record<MapSearchFilter,string>={all:"Önemli şehirler",ports:"Liman şehirleri",owned:"Ambar & mülklerim",guild:"Lonca görevi hedefleri",profit:"Kârlı pazar fırsatları"};
+  const filtered=C.map((c,i)=>({c,i})).filter(x=>matchesSearchFilter(x.i));
   if(!q){
-    // boşken: yakın ve önemli şehirler
-    const near=C.map((c,i)=>({c,i})).filter(x=>x.i!==S.at&&(CAPS.has(x.c.n)||MAJOR_HUBS.has(x.c.n))).slice(0,8);
-    box.innerHTML=`<div class="mx-sr-h">Önemli şehirler</div>`+near.map(x=>searchRow(x)).join("");return;
+    const list=mapSearchFilter==="all"
+      ?filtered.filter(x=>x.i!==S.at&&(CAPS.has(x.c.n)||MAJOR_HUBS.has(x.c.n))).slice(0,8)
+      :filtered.slice(0,12);
+    box.innerHTML=`<div class="mx-sr-h">${filterNames[mapSearchFilter]}</div>`+(list.length?list.map(searchRow).join(""):`<div class="mx-sr-h">Bu filtreye uygun şehir yok</div>`);return;
   }
-  const m=C.map((c,i)=>({c,i})).filter(x=>cityDisplayName(x.c.n).toLocaleLowerCase("tr-TR").includes(q)).slice(0,10);
+  const m=filtered.filter(x=>cityDisplayName(x.c.n).toLocaleLowerCase("tr-TR").includes(q)).slice(0,10);
   box.innerHTML=m.length?m.map(searchRow).join(""):`<div class="mx-sr-h">Eşleşen şehir yok</div>`;
 }
 function searchRow({c,i}: { c: (typeof C)[number]; i: number }){
-  const rt=i===S.at?null:findPath(S.at,i,true);
-  return `<button class="mx-sr" data-action="jumpToCity" data-arg="${i}"><span><b>${cityDisplayName(c.n)}</b> ${stateBadgeHtml(c.st)}</span><small>${rt?(rt.hasSea?"⛵ ":"🐪 ")+rt.secs+" sn":"Buradasın"}</small></button>`;
+  const rt=i===S.at?null:findPath(S.at,i,true,routeMode);
+  const tag=PORTS_SET.has(i)?"⚓ ":"";
+  return `<button class="mx-sr" data-action="jumpToCity" data-arg="${i}"><span>${tag}<b>${cityDisplayName(c.n)}</b> ${stateBadgeHtml(c.st)}</span><small>${rt?(rt.hasSea?"⛵ ":"🐪 ")+rt.secs+" sn":"Buradasın"}</small></button>`;
 }
 
 /* her karede (harita çizim döngüsünden) hafif HUD güncellemesi */
@@ -2848,6 +2929,11 @@ const clickActionHandlers: Record<string, (el: ActionTarget, ev: Event) => void>
   goMarketFromMap: () => { tab = "m"; setFull(false); render(); },
   buyAndGo: (el) => buyAndGo(Number(el.dataset.arg), Number(el.dataset.arg2), Number(el.dataset.arg3)),
   setRouteMode: (el) => setRouteMode(el.dataset.arg || "fast"),
+  addWaypoint: (el) => addWaypoint(Number(el.dataset.arg)),
+  removeWaypoint: (el) => removeWaypoint(Number(el.dataset.arg)),
+  clearWaypoints: () => clearWaypoints(),
+  setMapSearchFilter: (el) => setMapSearchFilter(el.dataset.arg || "all"),
+  toggleMapSheetCollapsed: () => toggleMapSheetCollapsed(),
   flyToCity: (el) => {
     const ci = Number(el.dataset.arg);
     if (C[ci]) MapEng.flyTo(...XY(ci), Math.max(mapZoom, 3.2), 420);

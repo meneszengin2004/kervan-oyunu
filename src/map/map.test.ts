@@ -1050,5 +1050,20 @@ test('Phase 6: map micro-status badges gate cleanly by zoom and avoid placed cit
   assert.notEqual(chosenAngle, Math.PI * 0.25, 'Should avoid colliding with label plate to the SE');
 });
 
+test('Phase 7: coarse mobile touch hit-tolerance expands tap target for small ports without neighbor theft', () => {
+  const markers = [
+    { sx: 100, sy: 100, r: 2.5 },
+    { sx: 138, sy: 100, r: 6.5 },
+  ];
+  const pris = new Uint8Array([3, 1]);
+
+  // 28px away from small port (100,100) hits on coarse touch (30px halo) but misses on fine pointer (15px halo)
+  assert.equal(hitTestCity(72, 100, markers, null, pris, true), 0);
+  assert.equal(hitTestCity(72, 100, markers, null, pris, false), -1);
+
+  // Tap closer to small port (112,100 -> 12px from #0 vs 26px from larger #1) selects #0 cleanly
+  assert.equal(hitTestCity(112, 100, markers, null, pris, true), 0);
+});
+
 
 

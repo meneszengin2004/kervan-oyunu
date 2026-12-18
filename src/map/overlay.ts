@@ -1,4 +1,9 @@
-export { drawCitiesAndLabels, drawHighlights, drawWorldLabels } from './cityOverlay.ts';
+export {
+  drawCitiesAndLabels,
+  drawHighlights,
+  drawWaypointPins,
+  drawWorldLabels,
+} from './cityOverlay.ts';
 export {
   C_BAD,
   C_GOOD,

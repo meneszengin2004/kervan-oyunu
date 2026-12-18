@@ -612,35 +612,56 @@ export function drawHighlights(
     }
   };
 
-  if (!T && E.altPath && E.altPath.length > 1) {
+  const alts =
+    E.altPaths && E.altPaths.length > 0
+      ? E.altPaths
+      : E.altPath && E.altPath.length > 1
+        ? [{ mode: E.altMode, path: E.altPath }]
+        : [];
+  if (!T && alts.length > 0) {
     const dk = E.theme === 'dark';
-    const isAltSafe = E.altMode === 'safe';
-    ctx.save();
-    ctx.setLineDash([]);
-    ctx.strokeStyle = isAltSafe
-      ? dk
-        ? 'rgba(84,184,132,.16)'
-        : 'rgba(34,118,86,.16)'
-      : dk
-        ? 'rgba(229,184,75,.16)'
-        : 'rgba(184,122,28,.16)';
-    ctx.lineWidth = 5;
-    traceRoute(E.altPath);
-    ctx.stroke();
+    for (const alt of alts) {
+      if (!alt.path || alt.path.length < 2) continue;
+      const halo =
+        alt.mode === 'safe'
+          ? dk
+            ? 'rgba(84,184,132,.16)'
+            : 'rgba(34,118,86,.16)'
+          : alt.mode === 'cheap'
+            ? dk
+              ? 'rgba(104,178,208,.18)'
+              : 'rgba(34,110,142,.16)'
+            : dk
+              ? 'rgba(229,184,75,.16)'
+              : 'rgba(184,122,28,.16)';
+      const stroke =
+        alt.mode === 'safe'
+          ? dk
+            ? 'rgba(104,204,158,.62)'
+            : 'rgba(34,118,86,.56)'
+          : alt.mode === 'cheap'
+            ? dk
+              ? 'rgba(128,204,232,.66)'
+              : 'rgba(28,112,148,.58)'
+            : dk
+              ? 'rgba(235,190,82,.62)'
+              : 'rgba(184,116,24,.56)';
+      const dash = alt.mode === 'cheap' ? [4, 5] : [7, 6];
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = halo;
+      ctx.lineWidth = 5;
+      traceRoute(alt.path);
+      ctx.stroke();
 
-    ctx.setLineDash([7, 6]);
-    ctx.strokeStyle = isAltSafe
-      ? dk
-        ? 'rgba(104,204,158,.58)'
-        : 'rgba(34,118,86,.52)'
-      : dk
-        ? 'rgba(235,190,82,.58)'
-        : 'rgba(184,116,24,.52)';
-    ctx.lineWidth = 2.4;
-    traceRoute(E.altPath);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
+      ctx.setLineDash(dash);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.4;
+      traceRoute(alt.path);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
   }
 
   const path = E.path;
@@ -698,6 +719,46 @@ export function drawHighlights(
       ctx.restore();
     }
   }
+
+}
+
+export function drawWaypointPins(
+  ctx: CanvasRenderingContext2D,
+  E: MapEngineState,
+  deps: MapRuntimeDeps,
+  vx: (x: number) => number,
+  vy: (y: number) => number,
+): void {
+  const g = E.geo;
+  const T = deps.getState().trip;
+  if (!g || T || !E.waypoints || E.waypoints.length === 0) return;
+
+  ctx.save();
+  ctx.font = '700 10.5px system-ui,-apple-system,sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let wi = 0; wi < E.waypoints.length; wi++) {
+    const ci = E.waypoints[wi];
+    if (ci < 0 || ci >= g.xy.length) continue;
+    const [wx, wy] = g.xy[ci];
+    const px = vx(wx);
+    const py = vy(wy) - 16;
+    ctx.beginPath();
+    ctx.arc(px, py + 1.2, 9.6, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(20,16,8,0.34)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(px, py, 9, 0, Math.PI * 2);
+    ctx.fillStyle = wi === E.waypoints.length - 1 ? '#0b7a84' : '#b5651d';
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = '#fbf3dc';
+    ctx.stroke();
+    ctx.fillStyle = '#fbf3dc';
+    ctx.fillText(String(wi + 1), px, py + 0.5);
+  }
+  ctx.restore();
 }
 
 export function drawCitiesAndLabels(

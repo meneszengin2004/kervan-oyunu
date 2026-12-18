@@ -226,10 +226,12 @@ export function createInteractionController(
   }
 
   function stepAnims(ts: number): void {
+    const dtSmooth = Math.min(48, Math.max(8, ts - (E.lastTs || ts - 16)));
     if (E.pinch) {
       const p = E.pinch;
       const cur = deps.getMapZoom();
-      let next = cur + (p.zt - cur) * 0.38;
+      const alpha = 1 - Math.exp(-dtSmooth / 34);
+      let next = cur + (p.zt - cur) * alpha;
       if (Math.abs(p.zt - next) < 0.002) next = p.zt;
       deps.setMapZoom(next);
       const s = scale();
@@ -241,7 +243,8 @@ export function createInteractionController(
     if (E.pz) {
       const p = E.pz;
       const cur = deps.getMapZoom();
-      let next = cur + (p.zt - cur) * 0.32;
+      const alpha = 1 - Math.exp(-dtSmooth / 46);
+      let next = cur + (p.zt - cur) * alpha;
       if (Math.abs(p.zt - next) < 0.002) {
         next = p.zt;
         E.pz = null;
@@ -600,6 +603,31 @@ export function createInteractionController(
         }
       }
     };
+
+    const sheetEl = viewport.getElementById('mxSheet');
+    if (sheetEl && deps.setSheetCollapsed) {
+      let sy0: number | null = null;
+      sheetEl.ontouchstart = (ev: TouchEvent) => {
+        if (E.W >= 768 || ev.touches.length !== 1) return;
+        const target = ev.target instanceof HTMLElement ? ev.target : null;
+        if (sheetEl.scrollTop <= 2 || (target && target.closest('.sh-mob-bar'))) {
+          sy0 = ev.touches[0].clientY;
+        } else {
+          sy0 = null;
+        }
+      };
+      sheetEl.ontouchend = (ev: TouchEvent) => {
+        if (sy0 === null || E.W >= 768) {
+          sy0 = null;
+          return;
+        }
+        const y1 = ev.changedTouches[0]?.clientY ?? sy0;
+        const dy = y1 - sy0;
+        sy0 = null;
+        if (dy > 44) deps.setSheetCollapsed?.(true);
+        else if (dy < -40) deps.setSheetCollapsed?.(false);
+      };
+    }
   }
 
   function bindMiniGestures(cv: HTMLCanvasElement): void {

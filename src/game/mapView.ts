@@ -3,7 +3,15 @@ import type { CityArbitrageReport, SeenEntry } from "./mechanics.ts";
 import type { City, GameState, Good, RoutePlan, StateInfo, TaxInfo, WorldEconomyEvent } from "./types.ts";
 import type { MountainPass, TerrainZone, TraitDef, WarDef, WorkshopDef } from "./worldData.ts";
 import { escapeHtml } from "./html.ts";
+import {
+  chainMultiStopRoute,
+  compareRouteProfiles,
+  MAX_ROUTE_STOPS,
+  type RouteProfile,
+} from "./routing.ts";
 import { describePathWeather, type RouteWeatherSegment } from "./weather.ts";
+
+export type MapSearchFilter = "all" | "ports" | "owned" | "guild" | "profit";
 
 export interface MapViewEngine {
   resize(force?: boolean): void;
@@ -63,6 +71,10 @@ export interface MapViewDependencies {
   render: () => void;
   findPath: (from: number, to: number, allowSea: boolean, mode?: string) => RoutePlan;
   routeMode: string;
+  routeWaypoints: number[];
+  mapSearchFilter: MapSearchFilter;
+  mapSheetCollapsed: boolean;
+  edgeToll: (a: number, b: number) => number;
   ensureStock: () => void;
   evaluateCityArbitrage: (params: {
     fromCityIdx: number;
@@ -159,6 +171,13 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
     <div class="mx-zoom" id="mapZoomLbl">${mapZoom.toFixed(1)}×</div>
     <div class="mx-search" id="mxSearch" hidden>
       <div class="mx-search-in">${ic("search")}<input id="mxSearchInp" type="search" placeholder="Şehir ara…" autocomplete="off" data-action="onMapSearch" aria-label="Şehir ara"><button data-action="closeMapSearch" aria-label="Aramayı kapat">${ic("close")}</button></div>
+      <div class="mx-sfilters" id="mxSearchFilters" role="tablist" aria-label="Şehir filtreleri">
+        <button type="button" class="mx-sfilter on" data-action="setMapSearchFilter" data-arg="all">Tümü</button>
+        <button type="button" class="mx-sfilter" data-action="setMapSearchFilter" data-arg="ports">Limanlar</button>
+        <button type="button" class="mx-sfilter" data-action="setMapSearchFilter" data-arg="owned">Ambar/Mülk</button>
+        <button type="button" class="mx-sfilter" data-action="setMapSearchFilter" data-arg="guild">Lonca Görevi</button>
+        <button type="button" class="mx-sfilter" data-action="setMapSearchFilter" data-arg="profit">Kârlı Pazar</button>
+      </div>
       <div id="mapSearchRes" class="mx-search-res"></div>
     </div>
     <canvas id="mapmini" class="mx-mini" aria-label="Mini harita"></canvas>
@@ -251,6 +270,10 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
     const mn=$$("mapmini");if(mn)mn.style.display=showMinimap?"":"none";
     const lb=$$("mxLegBtn");if(lb)lb.classList.toggle("on",!!mapLegend);
     const lg=$$("mxLegend");if(lg){lg.hidden=!mapLegend;if(mapLegend)lg.innerHTML=this.legendHtml()}
+    const { mapSearchFilter } = readDeps();
+    document.querySelectorAll<HTMLElement>("#mxSearchFilters .mx-sfilter").forEach(b=>{
+      b.classList.toggle("on", (b.dataset.arg || "all") === mapSearchFilter);
+    });
     // üst bilgi hapları
     const wars=activeWars();
     const activeWorldEvs=(S.worldEv||[]).filter(e=>e.untilDay>=day()).slice(0,2);
@@ -307,8 +330,9 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
 
+    const { mapSheetCollapsed } = readDeps();
     const sheet=document.getElementById("mxSheet");
-    if(sheet){const mapSheet=sheet as HTMLElement & {_h?:string};const h=this.sheetHtml();if(mapSheet._h!==h){mapSheet.innerHTML=h;mapSheet._h=h}mapSheet.classList.toggle("open",!!h);const w=document.getElementById("mapWrap");if(w)w.classList.toggle("has-sheet",!!h)}
+    if(sheet){const mapSheet=sheet as HTMLElement & {_h?:string};const h=this.sheetHtml();if(mapSheet._h!==h){mapSheet.innerHTML=h;mapSheet._h=h}mapSheet.classList.toggle("open",!!h);mapSheet.classList.toggle("collapsed",!!h&&!!mapSheetCollapsed);const w=document.getElementById("mapWrap");if(w){w.classList.toggle("has-sheet",!!h);w.classList.toggle("sheet-collapsed",!!h&&!!mapSheetCollapsed)}}
     MapEng.sync();
   },
 
@@ -320,7 +344,9 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
 
-    if(selRoad&&!S.trip)return this.roadCard();
+    const { mapSheetCollapsed } = readDeps();
+    const mobBar=(label:string)=>`<button type="button" class="sh-mob-bar" data-action="toggleMapSheetCollapsed" aria-expanded="${mapSheetCollapsed?"false":"true"}" aria-label="${mapSheetCollapsed?"Alt paneli genişlet":"Alt paneli küçült"}"><span class="sh-mob-grip"></span><span class="sh-mob-lbl">${escapeHtml(label)}</span><span class="sh-mob-chev">${mapSheetCollapsed?"▴":"▾"}</span></button>`;
+    if(selRoad&&!S.trip)return mobBar(`${C[selRoad[0]].n} ⇄ ${C[selRoad[1]].n}`)+this.roadCard();
     const T=S.trip;
     if(T){
       const path=T.path||[T.from,T.to];
@@ -329,7 +355,7 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       const curNode=path[T.passed||0]??T.from;
       const molaFree=(S.ks&&S.ks[curNode]>0)||0;
       const wxHint=describePathWeather(ssnIdx(),collectWeatherSegs(path));
-      let h=`<div class="sh-trip">
+      let h=mobBar(mid.join(" → "))+`<div class="sh-trip">
         <div class="sh-row"><div class="sh-ico trip">${ic(T.hasSea?"ship":"caravan")}</div>
         <div class="sh-main"><b>${mid.join(" → ")}</b><small>${T.hasSea?"Deniz & kara":"Kara"} · Moral %${Math.round(T.morale??84)} · kalan <span id="left" data-eta="1"></span></small></div>
         ${(!T.molaUsed&&!S.enc)?`<button class="btn sm" data-action="restOnTrip" title="Kervansarayda dinlen">🕌 Mola <em>${molaFree?"0":"35"}</em></button>`:""}
@@ -340,7 +366,7 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       return h;
     }
     if(sel===null||sel===undefined||!C[sel])return "";
-    return this.cityCard(sel,false);
+    return mobBar(cityDisplayName(C[sel].n))+this.cityCard(sel,false);
   },
 
   roadCard(){
@@ -373,7 +399,7 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       mapGood,mapFull,showMinimap,mapLegend,mapZoom,mapInited,defaultZoomForViewport,XY,MapEng,
       activeWars,ssn,yr,day,cityDisplayName,sel,selRoad,isSeaEdge,terrainOf,km,edgeSecs,SILK,tax,TAXS,
       ssnIdx,go,ic,ctT,seenFreshnessInfo,stateBadgeHtml,lv,tab,setFull,render,findPath,
-      routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
+      routeMode,routeWaypoints,edgeToll,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
 
     const c=C[i],st=STATES[c.st],cap=CAPS.has(c.n)||i===0;
@@ -388,7 +414,15 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
     if(here){
       return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}<div class="sh-act"><button class="btn pri" data-action="goMarketFromMap">${ic("market")} Pazara git</button></div></div>`;
     }
-    const rt=findPath(S.at,i,true,routeMode),alt=findPath(S.at,i,true,routeMode==="safe"?"fast":"safe");
+    const activeProfile: RouteProfile = routeMode === "safe" || routeMode === "cheap" ? routeMode : "fast";
+    const rt=findPath(S.at,i,true,activeProfile);
+    const profiles=compareRouteProfiles({
+      from:S.at,
+      to:i,
+      findByMode:(a,b,m)=>findPath(a,b,true,m),
+      edgeToll,
+    });
+    const activeProfOpt=profiles.find(p=>p.mode===activeProfile)||profiles[0];
     const rk=Math.round(rt.risk*100);
     const rkc=rk>=28?"bad":rk>=16?"mid":"good";
     const evs=(S.ev||[]).filter(e=>e.c===i&&e.until>=day()).map(e=>`${G[e.g][0]} ${e.m>1?"kıtlığı":"bolluğu"}`);
@@ -424,16 +458,65 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       ?`<div class="sh-lead"><div><b>🛒 Buradan Alıp Götür:</b> ${arb.bestBuyLead.qty} ${G[arb.bestBuyLead.goodIdx][0]} (${arb.bestBuyLead.unitBuy} → ${arb.bestBuyLead.targetSell} 🪙, <b class="pos">+${fmt(arb.bestBuyLead.totalProfit)} 🪙</b>)</div>${noTravel?`<button class="btn sm pri" disabled title="Sefer sürerken alım yapılamaz">Yükle &amp; Git</button>`:`<button class="btn sm pri" data-action="buyAndGo" data-arg="${i}" data-arg2="${arb.bestBuyLead.goodIdx}" data-arg3="${arb.bestBuyLead.qty}">Yükle &amp; Git</button>`}</div>`
       :(fresh.known?`<div class="sh-arb-block">Bu şehir için kârlı alış arbitrajı görünmüyor.</div>`:"");
     const arbSection=`<div class="sh-arb">${sellBlock}${lossBlock}${buyBlock}</div>`;
+    const inWp=routeWaypoints.includes(i);
+    const wpFull=routeWaypoints.length>=MAX_ROUTE_STOPS&&!inWp;
+    let wpBox="";
+    if(routeWaypoints.length>0&&!noTravel){
+      const wpSummary=chainMultiStopRoute({
+        from:S.at,
+        waypoints:routeWaypoints,
+        secsPerDay:24,
+        findLeg:(a,b)=>findPath(a,b,true,activeProfile),
+        edgeKm:(a,b)=>km(a,b),
+        edgePass:(a,b)=>{
+          const p=terrainOf(a,b).pass;
+          return p?{name:p[0],tollPct:p[3]}:null;
+        },
+        edgeToll,
+        legProfit:(a,b)=>{
+          const rArb=evaluateCityArbitrage({
+            fromCityIdx:a,
+            targetCityIdx:b,
+            inv:a===S.at?S.inv:G.map(()=>0),
+            avg:S.avg,
+            gold:S.gold,
+            freeCap:Math.max(0,totalCap()-L()),
+            fromBuyPrices:G.map((_,gi)=>pr(a,gi)),
+            fromStock:(S.stock[a]||[]),
+            seen:S.seen||{},
+          });
+          return a===S.at?rArb.totalHoldProfit+(rArb.bestBuyLead?.totalProfit||0):(rArb.bestBuyLead?.totalProfit||0);
+        },
+      });
+      const chips=wpSummary.waypoints.map((wi,idx)=>`<span class="sh-wp-chip"><b>${idx+1}</b> ${escapeHtml(cityDisplayName(C[wi].n))} <button type="button" data-action="removeWaypoint" data-arg="${wi}" aria-label="${escapeHtml(cityDisplayName(C[wi].n))} durağını çıkar">×</button></span>`).join(`<span class="sh-wp-arr">→</span>`);
+      const passLine=wpSummary.passes.length?`<div class="sh-wp-meta">⛰️ Geçitler: ${escapeHtml(wpSummary.passes.join(", "))}</div>`:"";
+      const firstWp=wpSummary.waypoints[0];
+      wpBox=`<div class="sh-wp-box">
+        <div class="sh-wp-head"><span>Çoklu Durak Planı (${wpSummary.waypoints.length}/${MAX_ROUTE_STOPS})</span><button type="button" class="sh-wp-clr" data-action="clearWaypoints">Temizle</button></div>
+        <div class="sh-wp-list">${chips}</div>
+        <div class="sh-wp-metrics"><span>~${wpSummary.totalDays} gün</span><span>${wpSummary.totalKm} km</span><span>%${Math.round(wpSummary.combinedRisk*100)} risk</span><span>${wpSummary.totalTollCost} 🪙 masraf</span>${wpSummary.estimatedProfit>0?`<span class="pos">+${fmt(wpSummary.estimatedProfit)} 🪙</span>`:""}</div>
+        ${passLine}
+        ${wpSummary.reachable&&firstWp!==undefined?`<button type="button" class="btn sm gold sh-wp-go" data-action="go" data-arg="${firstWp}">${ic("route")} İlk Durağa Çık (${escapeHtml(cityDisplayName(C[firstWp].n))})</button>`:`<div class="sh-wp-meta bad">Seçili durakların birine ulaşılamıyor.</div>`}
+      </div>`;
+    }
+    const modeBtns=profiles.map(p=>{
+      const ico=p.mode==="fast"?"hourglass":p.mode==="safe"?"shield":"coin";
+      return `<button type="button" class="seg${activeProfile===p.mode?" on":""}" data-action="setRouteMode" data-arg="${p.mode}" title="${escapeHtml(p.summary)}">${ic(ico)}<span>${p.label}</span><small>${escapeHtml(p.deltaLabel)}</small></button>`;
+    }).join("");
     const wxHint=describePathWeather(ssnIdx(),collectWeatherSegs(rt.path));
     const stat=(l:string,v:string|number,cl="")=>`<div class="sh-stat ${cl}"><small>${l}</small><b>${v}</b></div>`;
+    const wpBtn=noTravel?"":(inWp
+      ?`<button type="button" class="btn sm sh-wp-btn on" data-action="removeWaypoint" data-arg="${i}" title="Rotadan çıkar">✓ Durak</button>`
+      :`<button type="button" class="btn sm sh-wp-btn" data-action="addWaypoint" data-arg="${i}"${wpFull?" disabled":""} title="Çoklu durak rotasına ekle">+ Durak</button>`);
     return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}
-      <div class="sh-stats">${stat("Süre",rt.secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Yol",rt.hasSea?"Deniz+kara":"Kara")}${stat("Durak",rt.path.length-2<=0?"doğrudan":(rt.path.length-2)+" şehir")}${countCorridorEdges(rt.path,S.ks||[])?stat("Koridor",countCorridorEdges(rt.path,S.ks||[])+" hat","pos"):""}</div>
+      <div class="sh-stats">${stat("Süre",rt.secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Masraf",activeProfOpt.tollCost+" 🪙")}${stat("Yol",rt.hasSea?"Deniz+kara":"Kara")}${countCorridorEdges(rt.path,S.ks||[])?stat("Koridor",countCorridorEdges(rt.path,S.ks||[])+" hat","pos"):""}</div>
       <div class="sh-weather ${wxHint.tone}"><span class="sh-wx-ico">${wxHint.icon}</span><span><b>${escapeHtml(wxHint.title)}:</b> ${escapeHtml(wxHint.detail)}</span></div>
       ${rt.path.length>2?`<div class="sh-route">${rt.path.map(k=>cityDisplayName(C[k].n)).join(" → ")}</div>`:""}
       ${evs.length?`<div class="sh-note">${ic("scroll")} ${evs.join(" • ")}</div>`:""}
       ${arbSection}
-      <div class="sh-modes"><button class="seg${routeMode==="fast"?" on":""}" data-action="setRouteMode" data-arg="fast">${ic("hourglass")} Hızlı <small>${routeMode==="fast"?rt.secs:alt.secs} sn</small></button><button class="seg${routeMode==="safe"?" on":""}" data-action="setRouteMode" data-arg="safe">${ic("shield")} Güvenli <small>%${Math.round((routeMode==="safe"?rt:alt).risk*100)}</small></button></div>
-      <div class="sh-act">${noTravel?`<span class="sh-dis">Sefer sürüyor</span>`:`<button class="btn pri" data-action="go" data-arg="${i}">${ic("route")} Sefere çık</button>`}<button class="btn" data-action="flyToCity" data-arg="${i}" aria-label="Şehre odaklan" title="Şehre odaklan">${ic("target")}</button></div></div>`;
+      <div class="sh-modes sh-modes-3">${modeBtns}</div>
+      ${wpBox}
+      <div class="sh-act">${noTravel?`<span class="sh-dis">Sefer sürüyor</span>`:`<button class="btn pri" data-action="go" data-arg="${i}">${ic("route")} Sefere çık</button>`}${wpBtn}<button class="btn" data-action="flyToCity" data-arg="${i}" aria-label="Şehre odaklan" title="Şehre odaklan">${ic("target")}</button></div></div>`;
   }
 };
   return mapUI;

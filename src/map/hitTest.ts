@@ -22,12 +22,12 @@ export function hitTestCity(
 ): number {
   const n = markers.length;
 
-  // Pass 1: direct hit on marker circle (with modest touch padding)
+  // Pass 1: direct hit on marker circle (with scale-aware touch padding)
   let bestDirect = -1;
   let bestDirectDist = Infinity;
   for (let i = 0; i < n; i++) {
     const m = markers[i];
-    const directR = Math.max(m.r + 5, coarse ? 14 : 9.5);
+    const directR = Math.max(m.r + (coarse ? 9 : 5), coarse ? 17 : 9.5);
     const d = Math.hypot(m.sx - x, m.sy - y);
     if (d <= directR) {
       if (
@@ -51,7 +51,7 @@ export function hitTestCity(
       const m = markers[i];
       const bx = m.sx + L.dx;
       const by = m.sy + L.dy;
-      if (x >= bx - 2 && x <= bx + L.fullW + 2 && y >= by - 1 && y <= by + L.fullH + 1) {
+      if (x >= bx - (coarse ? 5 : 2) && x <= bx + L.fullW + (coarse ? 5 : 2) && y >= by - (coarse ? 4 : 1) && y <= by + L.fullH + (coarse ? 4 : 1)) {
         const d = Math.hypot(m.sx - x, m.sy - y);
         if (d < bestLabDist) {
           bestLabDist = d;
@@ -63,7 +63,7 @@ export function hitTestCity(
   }
 
   // Pass 3: touch halo fallback picking strictly closest marker center
-  const haloR = coarse ? 26 : 15;
+  const haloR = coarse ? 30 : 15;
   let bestHalo = -1;
   let bestHaloDist = Infinity;
   for (let i = 0; i < n; i++) {

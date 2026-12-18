@@ -24,6 +24,7 @@ import {
   drawSeasonTint,
   drawShips,
   drawUnits,
+  drawWaypointPins,
   drawWeather,
   drawWorldLabels,
   LBL_FONT,
@@ -129,6 +130,8 @@ export function createMapEngine(
     pathKey: '',
     altPath: [],
     altMode: 'safe',
+    altPaths: [],
+    waypoints: [],
     a: 0,
     dest: null,
     nbrs: new Set<number>(),
@@ -241,6 +244,8 @@ export function createMapEngine(
     const sel = deps.getSel();
     const mg = deps.getMapGood();
     const mode = deps.getRouteMode();
+    const rawWaypoints = deps.getRouteWaypoints ? deps.getRouteWaypoints() : [];
+    const waypoints = rawWaypoints.filter((w, idx) => w >= 0 && w < C.length && rawWaypoints.indexOf(w) === idx).slice(0, 3);
     const dayNow = deps.day();
     const ssnNow = deps.ssnIdx();
     const nextInputSig = computeStateInputSig({
@@ -248,6 +253,7 @@ export function createMapEngine(
       sel,
       mg,
       mode,
+      waypoints,
       day: dayNow,
       ssnIdx: ssnNow,
       hist: E.hist,
@@ -272,24 +278,50 @@ export function createMapEngine(
     const wevCount = S.worldEv ? S.worldEv.length : 0;
     pathCache.syncEpoch(`${dayNow}|${ssnNow}|${E.hist}|${wevCount}|${ksCount}|${S.rested ?? 0}`);
 
-    const path = T?.path
-      ? T.path
-      : dest !== null && dest !== undefined && dest !== a
-        ? pathCache.getOrCompute(a, dest, mode, () => deps.findPath(a, dest, true, mode).path)
-        : [];
-    const altMode: 'safe' | 'fast' = mode === 'safe' ? 'fast' : 'safe';
-    const altRaw =
-      !T && dest !== null && dest !== undefined && dest !== a
-        ? pathCache.getOrCompute(a, dest, altMode, () => deps.findPath(a, dest, true, altMode).path)
-        : [];
+    let path: number[] = [];
+    const altPaths: { mode: 'safe' | 'fast' | 'cheap'; path: number[] }[] = [];
+    let altMode: 'safe' | 'fast' | 'cheap' = mode === 'safe' ? 'fast' : 'safe';
+
+    const cleanWp = !T ? waypoints.filter((w) => w !== a) : [];
+    if (T?.path) {
+      path = T.path;
+    } else if (cleanWp.length > 0) {
+      const chain: number[] = [a];
+      for (const wp of cleanWp) {
+        const leg = pathCache.getOrCompute(chain[chain.length - 1], wp, mode, () =>
+          deps.findPath(chain[chain.length - 1], wp, true, mode).path,
+        );
+        if (leg.length > 1) {
+          for (let k = 1; k < leg.length; k++) chain.push(leg[k]);
+        }
+      }
+      path = chain.length > 1 ? chain : [];
+    } else if (dest !== null && dest !== undefined && dest !== a) {
+      path = pathCache.getOrCompute(a, dest, mode, () => deps.findPath(a, dest, true, mode).path);
+      const pKey = path.join(',');
+      const seenKeys = new Set<string>([pKey]);
+      const candidates: ('fast' | 'safe' | 'cheap')[] = ['fast', 'safe', 'cheap'];
+      for (const cm of candidates) {
+        if (cm === mode) continue;
+        const altRaw = pathCache.getOrCompute(a, dest, cm, () => deps.findPath(a, dest, true, cm).path);
+        const aKey = altRaw.join(',');
+        if (altRaw.length > 1 && !seenKeys.has(aKey)) {
+          seenKeys.add(aKey);
+          altPaths.push({ mode: cm, path: altRaw });
+        }
+      }
+      if (altPaths.length > 0) altMode = altPaths[0].mode;
+    }
 
     E.path = path;
     E.pathSet = new Set(path);
     E.pathKey = path.join(',');
+    E.waypoints = cleanWp;
     E.altMode = altMode;
-    E.altPath = altRaw.length > 1 && altRaw.join(',') !== E.pathKey ? altRaw : [];
+    E.altPaths = altPaths;
+    E.altPath = altPaths.length > 0 ? altPaths[0].path : [];
     E.a = a;
-    E.dest = dest ?? null;
+    E.dest = cleanWp.length > 0 ? cleanWp[cleanWp.length - 1] : (dest ?? null);
     const adjMap = deps.ADJ as Record<number, { to: number }[]>;
     const adjA = adjMap[a] || [];
     E.nbrs = new Set(T ? [] : adjA.map((e) => e.to));
@@ -834,6 +866,7 @@ export function createMapEngine(
       now,
       reducedMotion,
     );
+    drawWaypointPins(ctx, E, deps, vx, vy);
     drawUnits(ctx, E, deps, vx, vy, now);
     drawWeather(ctx, E, deps, W, H, now, reducedMotion, s, ox, oy);
     drawCompassAndScale(ctx, E, s, W, H, sheetOpen);
