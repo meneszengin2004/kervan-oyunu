@@ -2,6 +2,7 @@ import type { CityEconProfile } from "./economy.ts";
 import type { CityArbitrageReport, SeenEntry } from "./mechanics.ts";
 import type { City, GameState, Good, RoutePlan, StateInfo, TaxInfo, WorldEconomyEvent } from "./types.ts";
 import type { MountainPass, TerrainZone, TraitDef, WarDef, WorkshopDef } from "./worldData.ts";
+import { escapeHtml } from "./html.ts";
 
 export interface MapViewEngine {
   resize(force?: boolean): void;
@@ -96,7 +97,7 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
   const ad=ADJ[i]||[],avg=ad.length?ad.reduce((s,e)=>s+edgeRisk(i,e.to),0)/ad.length:.2;
   const sec=Math.max(0,Math.min(100,Math.round(100-avg*220))),vol=Math.round((S.vol||{})[i]||0);
   const wsList=prof.workshopAffinities.map(k=>WS[k]?.e+WS[k]?.n.split(" ")[0]).join(", ");
-  const evs=worldEvFor(i).map(e=>`<span class="tag">${e.title}</span>`).join(" ");
+  const evs=worldEvFor(i).map(e=>`<span class="tag">${escapeHtml(e.title)}</span>`).join(" ");
   const histNote=!prof.isEstimate&&HISTORICAL_POP[C[i].n]?.note?`<div class="sh-econ-cell wide">📜 ${HISTORICAL_POP[C[i].n].note}</div>`:"";
   return `<div class="sh-econ-grid">
     <div class="sh-econ-cell"><small>Uzmanlık &amp; Nüfus</small><b>${prof.specialtyLabel}</b> · ~${prof.population.toLocaleString("tr-TR")}${prof.isEstimate?" <small style=\"display:inline;color:var(--mut);text-transform:none\">(tahmin)</small>":""}</div>
@@ -117,8 +118,8 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       routeMode,ensureStock,evaluateCityArbitrage,totalCap,L,pr,isAlcohol,isMuslimCity,
       countCorridorEdges,fmt,setMapZoom,setMapCenter,setMapInited } = readDeps();
 
-    const modes=MAP_MODES.map(m=>`<button class="mx-chip${mapGood===m.v?" on":""}" data-mv="${m.v}" onclick="setMapGood(${m.v})">${ic(m.i)}<span>${m.l}</span></button>`).join("");
-    const goodSel=`<label class="mx-chip mx-sel${mapGood>=0?" on":""}">${ic("coin")}<select id="mxGood" aria-label="Mal fiyat katmanı" onchange="setMapGood(this.value)"><option value="-1"${mapGood<0?" selected":""}>Mal fiyatı…</option>${G.map((g,i)=>`<option value="${i}"${mapGood===i?" selected":""}>${g[1]} ${g[0]}</option>`).join("")}</select></label>`;
+    const modes=MAP_MODES.map(m=>`<button class="mx-chip${mapGood===m.v?" on":""}" data-mv="${m.v}" data-action="setMapGood" data-arg="${m.v}">${ic(m.i)}<span>${m.l}</span></button>`).join("");
+    const goodSel=`<label class="mx-chip mx-sel${mapGood>=0?" on":""}">${ic("coin")}<select id="mxGood" aria-label="Mal fiyat katmanı" data-action="setMapGood"><option value="-1"${mapGood<0?" selected":""}>Mal fiyatı…</option>${G.map((g,i)=>`<option value="${i}"${mapGood===i?" selected":""}>${g[1]} ${g[0]}</option>`).join("")}</select></label>`;
     return `<section class="mapx${mapFull?" fs":""}" id="mapShell">
   <div class="mx-stage" id="mapWrap">
     <canvas id="mapc" role="img" aria-label="1229 ticaret haritası"></canvas>
@@ -128,20 +129,20 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       <div class="mx-pills${mapPillsOpen?" open":""}" id="mxPills"></div>
     </div>
     <div class="mx-ctrl${mapToolsOpen?" tools-open":""}" id="mxCtrl">
-      <button onclick="toggleMapSearch()" aria-label="Şehir ara" id="mxSearchBtn">${ic("search")}</button>
-      <button onclick="zoomMap(.6)" aria-label="Yakınlaştır">${ic("plus")}</button>
-      <button onclick="zoomMap(-.6)" aria-label="Uzaklaştır">${ic("minus")}</button>
-      <button onclick="focusCity()" aria-label="Konumuma odakla">${ic("locate")}</button>
-      <button onclick="toggleMapTools()" id="mxMoreBtn" class="mx-more-btn${mapToolsOpen?" on":""}" aria-label="Diğer harita araçları" aria-expanded="${mapToolsOpen?"true":"false"}">${ic("more")}</button>
+      <button data-action="toggleMapSearch" aria-label="Şehir ara" title="Şehir ara" id="mxSearchBtn">${ic("search")}</button>
+      <button data-action="zoomMap" data-arg="0.6" aria-label="Yakınlaştır" title="Yakınlaştır">${ic("plus")}</button>
+      <button data-action="zoomMap" data-arg="-0.6" aria-label="Uzaklaştır" title="Uzaklaştır">${ic("minus")}</button>
+      <button data-action="focusCity" aria-label="Konumuma odakla" title="Konumuma odakla">${ic("locate")}</button>
+      <button data-action="toggleMapTools" id="mxMoreBtn" class="mx-more-btn${mapToolsOpen?" on":""}" aria-label="Diğer harita araçları" aria-expanded="${mapToolsOpen?"true":"false"}">${ic("more")}</button>
       <div class="mx-ctrl-extra" id="mxCtrlExtra">
-        <button onclick="toggleFull()" id="mxFull" aria-label="Tam ekran">${ic(mapFull?"fullx":"full")}</button>
-        <button onclick="toggleMinimap()" id="mxMiniBtn" aria-label="Mini harita" class="${showMinimap?"on":""}">${ic("map2")}</button>
-        <button onclick="toggleLegend()" id="mxLegBtn" aria-label="Lejant" class="${mapLegend?"on":""}">${ic("info")}</button>
+        <button data-action="toggleFull" id="mxFull" aria-label="Tam ekran" title="Tam ekran">${ic(mapFull?"fullx":"full")}</button>
+        <button data-action="toggleMinimap" id="mxMiniBtn" aria-label="Mini harita" title="Mini harita" class="${showMinimap?"on":""}">${ic("map2")}</button>
+        <button data-action="toggleLegend" id="mxLegBtn" aria-label="Lejant" title="Lejant" class="${mapLegend?"on":""}">${ic("info")}</button>
       </div>
     </div>
     <div class="mx-zoom" id="mapZoomLbl">${mapZoom.toFixed(1)}×</div>
     <div class="mx-search" id="mxSearch" hidden>
-      <div class="mx-search-in">${ic("search")}<input id="mxSearchInp" type="search" placeholder="Şehir ara…" autocomplete="off" oninput="onMapSearch(this.value)" aria-label="Şehir ara"><button onclick="toggleMapSearch(false)" aria-label="Kapat">${ic("close")}</button></div>
+      <div class="mx-search-in">${ic("search")}<input id="mxSearchInp" type="search" placeholder="Şehir ara…" autocomplete="off" data-action="onMapSearch" aria-label="Şehir ara"><button data-action="closeMapSearch" aria-label="Aramayı kapat">${ic("close")}</button></div>
       <div id="mapSearchRes" class="mx-search-res"></div>
     </div>
     <canvas id="mapmini" class="mx-mini" aria-label="Mini harita"></canvas>
@@ -242,7 +243,7 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
     const pills=mapFull?[`<span class="mx-pill">${ssn().e} ${ssn().n} • ${yr()}</span>`]:[];
     if(wars.length)pills.push(`<span class="mx-pill war">${ic("swords")} ${wars.length} savaş</span>`);
     if(fair&&fair.until>=day())pills.push(`<span class="mx-pill gold">✦ ${cityDisplayName(C[fair.c].n)} panayırı</span>`);
-    activeWorldEvs.forEach(e=>{const rem=Math.max(1,e.untilDay-day()+1);pills.push(`<span class="mx-pill${e.kind==="revival"||e.kind==="privilege"?" gold":" war"}" title="${String(e.desc||"").replace(/"/g,"&quot;")}">🌍 ${e.title} (${rem}g)</span>`);});
+    activeWorldEvs.forEach(e=>{const rem=Math.max(1,e.untilDay-day()+1);pills.push(`<span class="mx-pill${e.kind==="revival"||e.kind==="privilege"?" gold":" war"}" title="${escapeHtml(e.desc||"")}">🌍 ${escapeHtml(e.title)} (${rem}g)</span>`);});
     const sumParts:string[]=[];
     if(wars.length)sumParts.push(`${ic("swords")} ${wars.length}`);
     if(hasFair)sumParts.push("✦ Panayır");
@@ -254,7 +255,7 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       if(!pills.length){pe.innerHTML="";}
       else{
         const hasWarTone=wars.length>0||activeWorldEvs.some(e=>!(e.kind==="revival"||e.kind==="privilege"));
-        pe.innerHTML=`<button type="button" class="mx-pill mx-pills-sum${hasWarTone?" war":" gold"}${mapPillsOpen?" on":""}" id="mxPillsToggle" onclick="toggleMapPills()" aria-expanded="${mapPillsOpen?"true":"false"}">${sumParts.join(" · ")} <span class="mx-pills-chev">${mapPillsOpen?"▴":"▾"}</span></button><div class="mx-pills-list">${pills.join("")}</div>`;
+        pe.innerHTML=`<button type="button" class="mx-pill mx-pills-sum${hasWarTone?" war":" gold"}${mapPillsOpen?" on":""}" id="mxPillsToggle" data-action="toggleMapPills" aria-label="Harita olay özetleri" aria-expanded="${mapPillsOpen?"true":"false"}">${sumParts.join(" · ")} <span class="mx-pills-chev">${mapPillsOpen?"▴":"▾"}</span></button><div class="mx-pills-list">${pills.join("")}</div>`;
       }
     }
   },
@@ -311,8 +312,8 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       let h=`<div class="sh-trip">
         <div class="sh-row"><div class="sh-ico trip">${ic(T.hasSea?"ship":"caravan")}</div>
         <div class="sh-main"><b>${mid.join(" → ")}</b><small>${T.hasSea?"Deniz & kara":"Kara"} · Moral %${Math.round(T.morale??84)} · kalan <span id="left" data-eta="1"></span></small></div>
-        ${(!T.molaUsed&&!S.enc)?`<button class="btn sm" onclick="restOnTrip()" title="Kervansarayda dinlen">🕌 Mola <em>${molaFree?"0":"35"}</em></button>`:""}
-        ${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn sm gold" onclick="boostTrip()">${ic("trend")} Hızlan <em>120</em></button>`:""}</div>
+        ${(!T.molaUsed&&!S.enc)?`<button class="btn sm" data-action="restOnTrip" title="Kervansarayda dinlen">🕌 Mola <em>${molaFree?"0":"35"}</em></button>`:""}
+        ${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn sm gold" data-action="boostTrip">${ic("trend")} Hızlan <em>120</em></button>`:""}</div>
         <div class="pb"><i id="bar"></i></div></div>`;
       if(sel!==null&&sel!==undefined&&C[sel])h+=this.cityCard(sel,true);
       return h;
@@ -337,11 +338,11 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
     const kind=sea?"Deniz yolu":(main?"İpek Yolu ana hattı":"Kara yolu");
     const tr=t.z?t.z[0]+(t.z[5]>1.02?" (yavaş)":t.z[5]<.98?" (hızlı)":""):(sea?"Açık deniz":"Açık arazi");
     const stat=(l:string,v:string|number,cl="")=>`<div class="sh-stat ${cl}"><small>${l}</small><b>${v}</b></div>`;
-    return `<div class="sh-city"><div class="sh-head"><div class="sh-title"><b>${C[a].n} ⇄ ${C[b].n}</b></div><button class="sh-x" onclick="selRoad=null;mapUI.refresh()" aria-label="Kapat">${ic("close")}</button></div>
+    return `<div class="sh-city"><div class="sh-head"><div class="sh-title"><b>${C[a].n} ⇄ ${C[b].n}</b></div><button class="sh-x" data-action="clearSelRoad" aria-label="Yol kartını kapat">${ic("close")}</button></div>
       <div class="sh-sub">${kind} • ${tr}${t.pass?` • ${t.pass[0]}`:""}</div>
       <div class="sh-stats">${stat("Mesafe",k+" km")}${stat("Süre",secs+" sn")}${stat("Baskın riski","%"+rk,rkc)}${stat("Han",han+" seviye")}</div>
       <div class="sh-econ">${ic("tax")} Vergi: ${C[a].n} %${Math.round(tax(a)*100)} • ${C[b].n} %${Math.round(tax(b)*100)}<br>${ic("warn")} Sefer ücretsizdir; maliyet, baskında yük kaybı riskidir (%${rk}).${t.z&&t.z[7]==="des"?"<br>Çölde yolculuk uzar, risk artar.":""}${t.z&&t.z[7]==="mtn"&&ssnIdx()===3?"<br>Kışın dağ geçitleri yavaşlar.":""}${sea&&ssnIdx()>=2?"<br>Güz ve kış fırtınaları deniz seferini uzatır.":""}</div>
-      <div class="sh-act"><button class="btn pri" onclick="go(${b})">${ic("route")} Sefer: ${C[b].n}</button><button class="btn" onclick="go(${a})" aria-label="Ters yön: ${C[a].n}" title="Ters yön: ${C[a].n}">⇄</button></div></div>`;
+      <div class="sh-act"><button class="btn pri" data-action="go" data-arg="${b}">${ic("route")} Sefer: ${C[b].n}</button><button class="btn" data-action="go" data-arg="${a}" aria-label="Ters yön: ${C[a].n}" title="Ters yön: ${C[a].n}">⇄</button></div></div>`;
   },
 
   cityCard(i: number, noTravel: boolean){
@@ -357,12 +358,12 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
     const T=ctT(i);
     const fresh=seenFreshnessInfo(i);
     const head=`<div class="sh-head"><div class="sh-title"><b>${cityDisplayName(c.n)}</b>${stateBadgeHtml(c.st)}${cap?`<span class="tag cap">başkent</span>`:""}<span class="sh-fresh ${fresh.cls}">${fresh.label}</span></div>
-      <button class="sh-x" onclick="sel=null;mapUI.refresh()" aria-label="Kapat">${ic("close")}</button></div>`;
+      <button class="sh-x" data-action="clearSel" aria-label="Şehir kartını kapat">${ic("close")}</button></div>`;
     const sub=`<div class="sh-sub">${st.r?`${ic("user")} ${st.r} • `:""}${TAXS[c.st]?`${TAXS[c.st].n} %${Math.round(tax(i)*100)}`:""} • Refah ${lv(i)}/5${(S.ks[i]||0)?` • Han ${S.ks[i]}/3`:""}${isMuslimCity(i)?" • 🔒 Alkol yasak":""}</div>`;
     let trait="";
     if(T.length)trait=`<div class="sh-tags">${T.map(t=>`<span class="tag">${t.e} ${t.n}</span>`).join("")}</div>`;
     if(here){
-      return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}<div class="sh-act"><button class="btn pri" onclick="tab='m';setFull(false);render()">${ic("market")} Pazara git</button></div></div>`;
+      return `<div class="sh-city">${head}${sub}${trait}${cityEcon(i)}<div class="sh-act"><button class="btn pri" data-action="goMarketFromMap">${ic("market")} Pazara git</button></div></div>`;
     }
     const rt=findPath(S.at,i,true,routeMode),alt=findPath(S.at,i,true,routeMode==="safe"?"fast":"safe");
     const rk=Math.round(rt.risk*100);
@@ -397,7 +398,7 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       :(L()>0&&!fresh.known?`<div class="sh-arb-block">Elde ${L()} yük var ancak ${cityDisplayName(c.n)} fiyatları henüz bilinmiyor.</div>`:"");
     const lossBlock=lossLeads.length?`<div class="sh-arb-block loss"><div class="sh-arb-title"><span>⚠️ Zarar / Kısıtlı Mallar</span></div>${lossLeads.slice(0,3).join(" · ")}</div>`:"";
     const buyBlock=arb.bestBuyLead
-      ?`<div class="sh-lead"><div><b>🛒 Buradan Alıp Götür:</b> ${arb.bestBuyLead.qty} ${G[arb.bestBuyLead.goodIdx][0]} (${arb.bestBuyLead.unitBuy} → ${arb.bestBuyLead.targetSell} 🪙, <b class="pos">+${fmt(arb.bestBuyLead.totalProfit)} 🪙</b>)</div>${noTravel?`<button class="btn sm pri" disabled title="Sefer sürerken alım yapılamaz">Yükle &amp; Git</button>`:`<button class="btn sm pri" onclick="buyAndGo(${i},${arb.bestBuyLead.goodIdx},${arb.bestBuyLead.qty})">Yükle &amp; Git</button>`}</div>`
+      ?`<div class="sh-lead"><div><b>🛒 Buradan Alıp Götür:</b> ${arb.bestBuyLead.qty} ${G[arb.bestBuyLead.goodIdx][0]} (${arb.bestBuyLead.unitBuy} → ${arb.bestBuyLead.targetSell} 🪙, <b class="pos">+${fmt(arb.bestBuyLead.totalProfit)} 🪙</b>)</div>${noTravel?`<button class="btn sm pri" disabled title="Sefer sürerken alım yapılamaz">Yükle &amp; Git</button>`:`<button class="btn sm pri" data-action="buyAndGo" data-arg="${i}" data-arg2="${arb.bestBuyLead.goodIdx}" data-arg3="${arb.bestBuyLead.qty}">Yükle &amp; Git</button>`}</div>`
       :(fresh.known?`<div class="sh-arb-block">Bu şehir için kârlı alış arbitrajı görünmüyor.</div>`:"");
     const arbSection=`<div class="sh-arb">${sellBlock}${lossBlock}${buyBlock}</div>`;
     const stat=(l:string,v:string|number,cl="")=>`<div class="sh-stat ${cl}"><small>${l}</small><b>${v}</b></div>`;
@@ -406,8 +407,8 @@ const prof=cityProfile(i),gn=(k: number)=>G[k]?G[k][1]+G[k][0]:"";
       ${rt.path.length>2?`<div class="sh-route">${rt.path.map(k=>cityDisplayName(C[k].n)).join(" → ")}</div>`:""}
       ${evs.length?`<div class="sh-note">${ic("scroll")} ${evs.join(" • ")}</div>`:""}
       ${arbSection}
-      <div class="sh-modes"><button class="seg${routeMode==="fast"?" on":""}" onclick="setRouteMode('fast')">${ic("hourglass")} Hızlı <small>${routeMode==="fast"?rt.secs:alt.secs} sn</small></button><button class="seg${routeMode==="safe"?" on":""}" onclick="setRouteMode('safe')">${ic("shield")} Güvenli <small>%${Math.round((routeMode==="safe"?rt:alt).risk*100)}</small></button></div>
-      <div class="sh-act">${noTravel?`<span class="sh-dis">Sefer sürüyor</span>`:`<button class="btn pri" onclick="go(${i})">${ic("route")} Sefere çık</button>`}<button class="btn" onclick="MapEng.flyTo(...XY(${i}),Math.max(mapZoom,3.2),420)" aria-label="Şehre odaklan" title="Şehre odaklan">${ic("target")}</button></div></div>`;
+      <div class="sh-modes"><button class="seg${routeMode==="fast"?" on":""}" data-action="setRouteMode" data-arg="fast">${ic("hourglass")} Hızlı <small>${routeMode==="fast"?rt.secs:alt.secs} sn</small></button><button class="seg${routeMode==="safe"?" on":""}" data-action="setRouteMode" data-arg="safe">${ic("shield")} Güvenli <small>%${Math.round((routeMode==="safe"?rt:alt).risk*100)}</small></button></div>
+      <div class="sh-act">${noTravel?`<span class="sh-dis">Sefer sürüyor</span>`:`<button class="btn pri" data-action="go" data-arg="${i}">${ic("route")} Sefere çık</button>`}<button class="btn" data-action="flyToCity" data-arg="${i}" aria-label="Şehre odaklan" title="Şehre odaklan">${ic("target")}</button></div></div>`;
   }
 };
   return mapUI;

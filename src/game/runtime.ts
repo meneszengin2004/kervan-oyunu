@@ -548,15 +548,15 @@ function hanCardHtml(): string {
     return `<div class="card tq-b slj-card">${seljukStarSvg("#0b7a84")}<h4><span>🕌 ${C[S.at].n} Kervansarayı</span><small>Bugün konaklandı ✓</small></h4><div class="qdesc">${S.rested ? "Kervan dinç (sonraki yolculuk %15 hızlı). " : ""}${sofraBonus(S.at) > 0 ? "Ahi sofrası bereketi aktif (+%4 satış). " : ""}Yarın veya başka bir şehirde yeniden konaklayabilirsin.</div></div>`;
   }
   if (!hanOpen) {
-    return `<div class="card gold-b slj-card" style="display:flex;justify-content:space-between;align-items:center;gap:10px">${seljukStarSvg("#d4a22c")}<div><b>🕌 ${C[S.at].n} Kervansarayı</b><small style="display:block;color:var(--mut);font-size:13px">Konakla: istihbarat, dinç kervan veya Ahi itibarı (${costTxt})</small></div><button onclick="hanOpen=1;render()">Konakla</button></div>`;
+    return `<div class="card gold-b slj-card" style="display:flex;justify-content:space-between;align-items:center;gap:10px">${seljukStarSvg("#d4a22c")}<div><b>🕌 ${C[S.at].n} Kervansarayı</b><small style="display:block;color:var(--mut);font-size:13px">Konakla: istihbarat, dinç kervan veya Ahi itibarı (${costTxt})</small></div><button data-action="openHan">Konakla</button></div>`;
   }
   return `<div class="card gold-b slj-card">${seljukStarSvg("#d4a22c")}
     <h4><span>🕌 ${C[S.at].n} Kervansarayı</span><small>Ücret: ${costTxt}</small></h4>
     <div class="qdesc">Yol yorgunluğunu at ve kervansaray imkânlarından birini seç:</div>
     <div class="bt">
-      <button onclick="stayHan(0)">📜 İstihbarat (4 şehir)</button>
-      <button onclick="stayHan(1)">🐎 Kervan Bakımı (+%15 hız)</button>
-      <button onclick="stayHan(2)">🍲 Ahi Sofrası (+4 itibar)</button>
+      <button data-action="stayHan" data-arg="0">📜 İstihbarat (4 şehir)</button>
+      <button data-action="stayHan" data-arg="1">🐎 Kervan Bakımı (+%15 hız)</button>
+      <button data-action="stayHan" data-arg="2">🍲 Ahi Sofrası (+4 itibar)</button>
     </div>
   </div>`;
 }
@@ -605,7 +605,7 @@ function accW(k: string, t: string | null, html: string, meta?: string) {
     const m = html.match(/^\s*<h3>([\s\S]*?)<\/h3>/);
     if (m) { t = m[1]; html = html.slice(m[0].length); } else t = "Bölüm";
   }
-  return `<details class="acc"${accOpen[k] ? " open" : ""} ontoggle="accSet('${k}',this.open)"><summary><span>${t}</span><span class="am">${meta || ""}</span></summary><div class="accb">${html}</div></details>`;
+  return `<details class="acc"${accOpen[k] ? " open" : ""} data-action="accSet" data-arg="${k}"><summary><span>${t}</span><span class="am">${meta || ""}</span></summary><div class="accb">${html}</div></details>`;
 }
 function corridorEdgeTotal() {
   let n = 0; const ks = (S && S.ks) || [];
@@ -626,21 +626,21 @@ function hanTab(){
   let h=`<p class="key">Han, kara ve deniz kervanlarına konaklama ve güvenlik sağlar (Sv.2+ ücretsiz). Ardışık iki şehirde han kurduğunda <b>Kervansaray Koridoru</b> oluşur: o hatta <b>+%20 hız</b> ve <b>-%75 baskın riski</b>! Aktif koridor hattı: <b>${corTot}</b>.</p>`;
   C.forEach((c,i)=>{
     const l=S.ks[i]||0;
-    h+=`<div class="row"><div class="nm"><b>${c.n}</b> hanı ${stateBadgeHtml(c.st)}<small>Seviye ${l}/3</small></div>${l<3?`<button onclick="up('ks',${i})">${KSC[l]} altın</button>`:`<span class="px">Tam</span>`}</div>`;
+    h+=`<div class="row"><div class="nm"><b>${c.n}</b> hanı ${stateBadgeHtml(c.st)}<small>Seviye ${l}/3</small></div>${l<3?`<button data-action="up" data-arg="ks" data-arg2="${i}">${KSC[l]} altın</button>`:`<span class="px">Tam</span>`}</div>`;
   });
   const sHan=h;h="";
-  h+=`<div class="row"><div class="nm"><b>Muhafız birliği</b><small>Seviye ${S.gd}/3, kara ve deniz riski azalır</small></div>${S.gd<3?`<button onclick="up('gd',0)">${GDC[S.gd]} altın</button>`:`<span class="px">Tam</span>`}</div>`;
-  h+=`<div class="row"><div class="nm"><b>Sigorta</b><small>Haydut ve korsan kaybının yarısını öder</small></div>${S.ins?`<span class="px">Var</span>`:`<button onclick="up('ins',0)">${INSC} altın</button>`}</div>`;
+  h+=`<div class="row"><div class="nm"><b>Muhafız birliği</b><small>Seviye ${S.gd}/3, kara ve deniz riski azalır</small></div>${S.gd<3?`<button data-action="up" data-arg="gd" data-arg2="0">${GDC[S.gd]} altın</button>`:`<span class="px">Tam</span>`}</div>`;
+  h+=`<div class="row"><div class="nm"><b>Sigorta</b><small>Haydut ve korsan kaybının yarısını öder</small></div>${S.ins?`<span class="px">Var</span>`:`<button data-action="up" data-arg="ins" data-arg2="0">${INSC} altın</button>`}</div>`;
   const sGd=h;h="";
   h+=`<p class="key">Ahi itibarın: ${RN[rl()]}. Gümrük vergisi %${Math.round(tax()*100)}.</p>`;
-  h+=`<div class="row"><div class="nm"><b>Sultan fermanı</b><small>Usta itibarı gerekir. Gümrük %3 düşer, baskın riski azalır</small></div>${S.fm?`<span class="px">Var</span>`:`<button onclick="dl('fm',0)">2500 altın</button>`}</div>`;
-  TR.forEach((t,i)=>{h+=`<div class="row"><div class="nm"><b>${t.n} anlaşması</b><small>Kalfa itibarı gerekir. ${t.c.map(j=>C[j].n).join(", ")} şehirlerinde lüks mallar +%8</small></div>${S.tr[i]?`<span class="px">Var</span>`:`<button onclick="dl('tr',${i})">1200 altın</button>`}</div>`});
+  h+=`<div class="row"><div class="nm"><b>Sultan fermanı</b><small>Usta itibarı gerekir. Gümrük %3 düşer, baskın riski azalır</small></div>${S.fm?`<span class="px">Var</span>`:`<button data-action="dl" data-arg="fm" data-arg2="0">2500 altın</button>`}</div>`;
+  TR.forEach((t,i)=>{h+=`<div class="row"><div class="nm"><b>${t.n} anlaşması</b><small>Kalfa itibarı gerekir. ${t.c.map(j=>C[j].n).join(", ")} şehirlerinde lüks mallar +%8</small></div>${S.tr[i]?`<span class="px">Var</span>`:`<button data-action="dl" data-arg="tr" data-arg2="${i}">1200 altın</button>`}</div>`});
   const sImt=h;h="";
   const stripH3 = (x: string) => String(x).replace(/^\s*<h3>[\s\S]*?<\/h3>/, "");
   const sDip=stripH3(dipHtml()),sLoan=stripH3(loanHtml()),sVk=stripH3(vkHtml());
-  h+=`<p class="key">Atölyelerin üretim hızı ve depo kapasitesi <b>işçi sayısına</b>, <b>zamana</b> ve <b>şehrin üretim kapasitesine</b> bağlıdır. İşleme atölyelerine hammadde yükledikçe mamul üretilir ve ek ücret ödemeden alınır; Tuzla ve madenlerde ise stoğu alırken temel fiyatın %40’ını ödersin. İpek atölyen varsa Halı atölyesi %30 hızlanır. Bulunduğun şehir: ${C[S.at].n}.</p><div class="row"><div class="bt bws">${WS.map((t,k)=>{const ban=isAlcohol(t.g)&&isMuslimCity(S.at);return `<button${ban?" disabled title=\"Müslüman şehirlerde yasak\"":""} onclick="wsBuild(${k})">${t.e} ${t.bn||t.n.split(" ")[0]} (${t.c})</button>`;}).join("")}</div></div>`;
-  const localWs=S.ws.filter(w=>w.c===S.at&&Math.floor(w.s)>0).length;if(localWs>1)h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Atölyeleri</b><small>${localWs} atölyede alınacak stok hazır</small></div><button onclick="wsTakeAll()">📦 Tümünü Al</button></div>`;
-  S.ws.forEach((w,i)=>{const t=WS[w.k],cap=wsCap(w),stTxt=w.s>=cap?"Depo dolu":(S.gold<1?"Altın yetersiz":(t.in&&(w.in||0)<0.1?"Hammadde bekliyor":"Üretiyor"));h+=`<div class="row"><div class="nm">${t.e} <b>${t.n}</b> ${C[w.c].n} <small>(${stTxt})</small><small>Stok <span data-ws="${i}">${Math.floor(w.s)}</span>/${cap} • Kapasite %${Math.round(cityProdCap(w.c)*100)} • İşçi ${w.w}/5 • Gider ${(wsOpexPerSec(w)*10).toFixed(1)}🪙${t.in?` • Hammadde <span data-wi="${i}">${Math.floor(w.in||0)}</span>/60 (${t.in[1]} ${G[t.in[0]][0]} → ${t.in[2]} ${G[t.g][0]})`:""}</small></div><div class="bt">${t.in?`<button onclick="wsLoad(${i})">${G[t.in[0]][1]} Yükle</button>`:""}<button onclick="wsHire(${i})">İşçi 300</button><button onclick="wsTake(${i})">Stoğu al</button><button onclick="wsSellLocal(${i})">Pazara Sat</button></div></div>`});
+  h+=`<p class="key">Atölyelerin üretim hızı ve depo kapasitesi <b>işçi sayısına</b>, <b>zamana</b> ve <b>şehrin üretim kapasitesine</b> bağlıdır. İşleme atölyelerine hammadde yükledikçe mamul üretilir ve ek ücret ödemeden alınır; Tuzla ve madenlerde ise stoğu alırken temel fiyatın %40’ını ödersin. İpek atölyen varsa Halı atölyesi %30 hızlanır. Bulunduğun şehir: ${C[S.at].n}.</p><div class="row"><div class="bt bws">${WS.map((t,k)=>{const ban=isAlcohol(t.g)&&isMuslimCity(S.at);return `<button${ban?" disabled title=\"Müslüman şehirlerde yasak\"":""} data-action="wsBuild" data-arg="${k}">${t.e} ${t.bn||t.n.split(" ")[0]} (${t.c})</button>`;}).join("")}</div></div>`;
+  const localWs=S.ws.filter(w=>w.c===S.at&&Math.floor(w.s)>0).length;if(localWs>1)h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Atölyeleri</b><small>${localWs} atölyede alınacak stok hazır</small></div><button data-action="wsTakeAll">📦 Tümünü Al</button></div>`;
+  S.ws.forEach((w,i)=>{const t=WS[w.k],cap=wsCap(w),stTxt=w.s>=cap?"Depo dolu":(S.gold<1?"Altın yetersiz":(t.in&&(w.in||0)<0.1?"Hammadde bekliyor":"Üretiyor"));h+=`<div class="row"><div class="nm">${t.e} <b>${t.n}</b> ${C[w.c].n} <small>(${stTxt})</small><small>Stok <span data-ws="${i}">${Math.floor(w.s)}</span>/${cap} • Kapasite %${Math.round(cityProdCap(w.c)*100)} • İşçi ${w.w}/5 • Gider ${(wsOpexPerSec(w)*10).toFixed(1)}🪙${t.in?` • Hammadde <span data-wi="${i}">${Math.floor(w.in||0)}</span>/60 (${t.in[1]} ${G[t.in[0]][0]} → ${t.in[2]} ${G[t.g][0]})`:""}</small></div><div class="bt">${t.in?`<button data-action="wsLoad" data-arg="${i}">${G[t.in[0]][1]} Yükle</button>`:""}<button data-action="wsHire" data-arg="${i}">İşçi 300</button><button data-action="wsTake" data-arg="${i}">Stoğu al</button><button data-action="wsSellLocal" data-arg="${i}">Pazara Sat</button></div></div>`});
   const sTef=tefHtml(),sIqta=iqtaHtml(),sPorts=portsHtml(),sWh=whHtml(),sProps=propsHtml(),sAg=agentsHtml();
   const iqCnt=Object.keys(S.iqta||{}).length,ptCnt=Object.keys(S.ports||{}).length,whCnt=Object.values(S.wh||{}).filter(x=>x&&x.lv>0).length;
   const hanOwned=(S.ks||[]).filter(v=>v>0).length,trOwned=(S.tr||[]).filter(Boolean).length;
@@ -688,7 +688,7 @@ function hanTab(){
 
   const tabs=[{id:"all",l:"Tümü"},...groups.map(g=>({id:g.id,l:g.label}))];
   let out=`<div class="inv-summary"><div><b>Sv ${curLv}</b> · ${curEmpireTier().title}<small>Günlük pasif net: <span class="${passiveIn-passiveOut>=0?"pos":"neg"}">${passiveIn-passiveOut>=0?"+":""}${fmt(passiveIn-passiveOut)} 🪙/gün</span></small></div><div class="inv-tier-hint">Kademe: <span class="tag inv-lvl ok">Sv 1</span> <span class="tag inv-lvl${curLv>=3?" ok":" lock"}">Sv 3</span> <span class="tag inv-lvl${curLv>=5?" ok":" lock"}">Sv 5</span></div></div>`;
-  out+=`<div class="filter-bar sub" role="tablist" aria-label="Yatırım kategorileri">${tabs.map(t=>`<button role="tab" aria-selected="${invSub===t.id?"true":"false"}" class="${invSub===t.id?"on":""}" onclick="setInvSub('${t.id}')">${t.l}</button>`).join("")}</div>`;
+  out+=`<div class="filter-bar sub" role="tablist" aria-label="Yatırım kategorileri">${tabs.map(t=>`<button role="tab" aria-selected="${invSub===t.id?"true":"false"}" class="${invSub===t.id?"on":""}" data-action="setInvSub" data-arg="${t.id}">${t.l}</button>`).join("")}</div>`;
 
   const visibleGroups=invSub==="all"?groups:groups.filter(g=>g.id===invSub);
   for(const grp of visibleGroups){
@@ -765,10 +765,10 @@ function agentsHtml(){
   S.agents=S.agents||[];
   const tier=curEmpireTier(),cost=1200+S.agents.length*800;
   let h=`<p class="key"><b>${tier.title}</b> kademesinde en fazla <b>${tier.maxAgents}</b> temsilci atayabilirsin. Temsilciler her gün fiyatları günceller, fırsatları bildirir ve otomatik al-sat yapabilir.</p>`;
-  h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Temsilciliği</b><small>Şehirdeki fiyatları her gün takip eder ve fırsatları yakalar.</small></div><button onclick="agentHire()">Ata (${cost} 🪙)</button></div>`;
+  h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Temsilciliği</b><small>Şehirdeki fiyatları her gün takip eder ve fırsatları yakalar.</small></div><button data-action="agentHire">Ata (${cost} 🪙)</button></div>`;
   S.agents.forEach((ag,i)=>{
     const prof=cityProfile(ag.c),bestG=prof.primaryGoods[0],bp=pr(ag.c,bestG);
-    h+=`<div class="row"><div class="nm">🏛️ <b>${C[ag.c].n}</b> <small>(${ag.auto?"Otomatik Al-Sat Açık":"Yalnızca İstihbarat"})</small><small>En ucuz: ${G[bestG][1]} ${G[bestG][0]} (${bp} 🪙) • Alım: ${ag.bought||0} • Kazanç: ${Math.round(ag.earned||0)} 🪙</small></div><div class="bt"><button onclick="agentToggleAuto(${i})">${ag.auto?"Durdur":"Oto Aç"}</button><button onclick="agentDismiss(${i})">Çağır</button></div></div>`;
+    h+=`<div class="row"><div class="nm">🏛️ <b>${C[ag.c].n}</b> <small>(${ag.auto?"Otomatik Al-Sat Açık":"Yalnızca İstihbarat"})</small><small>En ucuz: ${G[bestG][1]} ${G[bestG][0]} (${bp} 🪙) • Alım: ${ag.bought||0} • Kazanç: ${Math.round(ag.earned||0)} 🪙</small></div><div class="bt"><button data-action="agentToggleAuto" data-arg="${i}">${ag.auto?"Durdur":"Oto Aç"}</button><button data-action="agentDismiss" data-arg="${i}">Çağır</button></div></div>`;
   });
   return h;
 }
@@ -778,14 +778,14 @@ function dynHtml(){return profileViews.dynHtml()}
 function settingsTab(){return profileViews.settingsTab()}
 function achHtml(){return profileViews.achHtml()}
 
-const volRow = (k: "sv" | "mv", t: string) => `<div class="row"><div class="nm"><b>${t}</b></div><div class="px"><select aria-label="${t}" onchange="setVol('${k}',this.value)">${["Düşük", "Orta", "Yüksek"].map((n, i) => `<option value="${i}"${(S[k] === undefined ? 1 : S[k]) === i ? " selected" : ""}>${n}</option>`).join("")}</select></div></div>`;
+const volRow = (k: "sv" | "mv", t: string) => `<div class="row"><div class="nm"><b>${t}</b></div><div class="px"><select aria-label="${t}" data-action="setVol" data-arg="${k}">${["Düşük", "Orta", "Yüksek"].map((n, i) => `<option value="${i}"${(S[k] === undefined ? 1 : S[k]) === i ? " selected" : ""}>${n}</option>`).join("")}</select></div></div>`;
 
 function initTutForm() {
   const nmEl = $<HTMLInputElement>("#startName"), ctEl = $<HTMLSelectElement>("#startCity");
   if (nmEl && !nmEl.dataset.inited) { nmEl.value = S.playerName || ""; nmEl.dataset.inited = "1"; }
   if (ctEl && !ctEl.options.length) {
     const sorted = C.map((c, i) => ({ i, n: c.n, st: (STATES[c.st as keyof typeof STATES] || { sn: c.st }).sn })).sort((a, b) => a.n.localeCompare(b.n, "tr"));
-    ctEl.innerHTML = sorted.map((o) => `<option value="${o.i}"${o.i === S.at ? " selected" : ""}>${o.n} (${o.st})</option>`).join("");
+    ctEl.innerHTML = sorted.map((o) => `<option value="${o.i}"${o.i === S.at ? " selected" : ""}>${escapeHtml(o.n)} (${escapeHtml(o.st)})</option>`).join("");
     ctEl.dispatchEvent(new Event("change", { bubbles: true }));
   }
 }
@@ -822,7 +822,7 @@ function skUp(i: number) {
   else { S.sk[i]++; if (i === 2) S.cap = (S.cap || CF.cap) + 3; setLog(SK[i][0] + " yükseldi.", "good"); }
   save(); render();
 }
-function skHtml() { return `<h3>Beceriler</h3><p class="key">Seviye ${lvl()}, beceri puanı: ${sps()}. Satıştan kâr ettikçe deneyim kazanırsın.</p><div class="key"><div class="pb sm"><i style="width:${xpPct()}%"></i></div></div>` + SK.map((s, i) => `<div class="row"><div class="nm"><b>${s[0]}</b> ${(S.sk || [])[i] || 0}/6<small>${s[1]}</small></div>${((S.sk || [])[i] || 0) < 6 ? `<button onclick="skUp(${i})">+1</button>` : `<span class="px">Tam</span>`}</div>`).join(""); }
+function skHtml() { return `<h3>Beceriler</h3><p class="key">Seviye ${lvl()}, beceri puanı: ${sps()}. Satıştan kâr ettikçe deneyim kazanırsın.</p><div class="key"><div class="pb sm"><i style="width:${xpPct()}%"></i></div></div>` + SK.map((s, i) => `<div class="row"><div class="nm"><b>${s[0]}</b> ${(S.sk || [])[i] || 0}/6<small>${s[1]}</small></div>${((S.sk || [])[i] || 0) < 6 ? `<button data-action="skUp" data-arg="${i}">+1</button>` : `<span class="px">Tam</span>`}</div>`).join(""); }
 
 function npcPlan(n: NpcUnitState, t: number) {
   const idx = Number.isFinite(+n.i) ? Math.abs(Math.floor(+n.i)) % RIV.length : 0;
@@ -993,7 +993,7 @@ function sparkSvg(c: number, g: number, w?: number, h?: number, x?: number, y?: 
   const ps = a.map((v) => v.p), mn = Math.min(...ps), mx = Math.max(...ps), rg = Math.max(1, mx - mn);
   const pts = ps.map((p, i) => (1 + i * (w! - 2) / (ps.length - 1)).toFixed(1) + "," + (h! - 1.5 - (p - mn) / rg * (h! - 3)).toFixed(1)).join(" ");
   const pos = (x !== undefined && y !== undefined) ? ` x="${x.toFixed(1)}" y="${y.toFixed(1)}"` : "";
-  return `<svg class="spk ${ps[ps.length - 1] >= ps[0] ? "up" : "dn"}"${pos} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" onclick="event.stopPropagation();showHist(${c},${g})" role="img" aria-label="Fiyat geçmişi"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  return `<svg class="spk ${ps[ps.length - 1] >= ps[0] ? "up" : "dn"}"${pos} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" data-action="showHist" data-arg="${c}" data-arg2="${g}" data-stop-prop="1" role="button" tabindex="0" aria-label="Fiyat geçmişi"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
 function showHist(c: number, g: number) {
   const e = (S.seen || {})[c + "-" + g], a = typeof e === "object" && e ? e.hist : undefined; if (!a || !a.length) return;
@@ -1122,7 +1122,7 @@ function wsTakeAll() {
 }
 function cvToggle(i: number) { const c = S.cv[i]; if (!c) return; c.paused = c.paused ? 0 : 1; if (!c.paused) plan(c, Date.now()); S.log = c.paused ? "Kervan beklemeye alındı." : "Kervan tekrar yola çıktı."; save(); render(); }
 let ren = -1;
-function cvName(i: number, v: string) { const c = S.cv[i]; if (!c) return; v = String(v || "").trim().slice(0, 22); if (v) c.name = v; else delete c.name; ren = -1; save(); render(); }
+function cvName(i: number, v: string) { if (ren !== i) return; const c = S.cv[i]; if (!c) return; v = String(v || "").trim().slice(0, 22); if (v) c.name = v; else delete c.name; ren = -1; save(); render(); }
 function cvShow(i: number) { const c = S.cv[i]; if (!c) return; sel = null; selRoad = null; tab = "t"; render(); try { MapEng.flyTo(...XY(c.at), Math.max(mapZoom, 3.2), 420); } catch {} }
 function cvSell(i: number) { const c = S.cv[i], ref = Math.round((TY[c.y] || TY[0]).pr * 0.5); S.gold += ref; S.cv.splice(i, 1); setLog((TY[c.y] || TY[0]).n + " kervanı " + ref + " altına devredildi.", "info"); save(); render(); }
 function setCvRes(v: string | number) { S.cvRes = Math.max(0, +v || 0); save(); render(); }
@@ -1140,7 +1140,7 @@ function cvTab() { return caravanView(); }
 const warAt = (c: number) => WARS.find((w) => { const y = yr(); return y >= w.y1 && y <= w.y2 && (C[c].st === w.a || C[c].st === w.b); });
 const evm = (c: number, g: number) => (S.ev || []).filter((e) => e.c === c && e.g === g && e.until >= day()).reduce((a, e) => a * e.m, 1) * (warAt(c) && WARG.includes(G[g][0]) ? 1.25 : 1);
 const openOrd = () => S.od ? S.od.l.filter((x) => !x.done).length : 0;
-const news = () => `<p class="key news">${ssn().e} <b>${ssn().n}:</b> ${ssn().tip}.</p>` + (era() ? `<p class="key news">Moğol dönemi: Anadolu, Doğu ve Gürcü topraklarında gümrük +%3, baskın riski +%20, ticaret anlaşmaları iki kat.</p>` : "") + (S.rm ? `<p class="key news">Söylenti: ${C[S.rm.c].n} pazarında ${G[S.rm.g][0]} ${S.rm.up ? "kıtlığı" : "bolluğu"} bekleniyor, kesin değil.</p>` : "") + (S.wk && !S.wk.done ? `<p class="key news">Haftalık sefer: ${C[S.wk.c].n} pazarına ${S.wk.n} ${G[S.wk.g][0]} götür, ödül ${S.wk.r} altın.${S.at === S.wk.c && !S.trip ? ` <button onclick="wkDo()">Teslim et</button>` : ""}</p>` : "") + (openOrd() ? `<p class="key news">${openOrd()} açık lonca siparişi var, Lonca sekmesine bak.</p>` : "") + (S.tef && day() > S.tef.due ? `<p class="key news" style="border-left-color:var(--brick)">🩸 Tefeci borcunun vadesi geçti (${S.tef.a} altın)! 4 gün gecikmede tahsilat baskını gelir.</p>` : "") + (S.fair && S.fair.until >= day() ? `<p class="key news" style="border-left-color:var(--tq)">🎪 <b>${C[S.fair.c].n} Panayırı:</b> Gümrük yarıya indi, satışlar +%8 (${S.fair.until - day() + 1} gün daha).</p>` : "") + (activeWars().length ? `<p class="key news" style="border-left-color:var(--brick)">⚔️ <b>${activeWars()[0].n}:</b> Savaşan devlet sınırlarında baskın riski +%12 arttı.</p>` : "") + (wx() > 1 ? `<p class="key news">Hava: kar ve fırtına, yolculuklar %30 uzun sürüyor.</p>` : "") + (S.ev || []).filter((e) => e.until >= day()).map((e) => `<p class="key news">${C[e.c].n}: ${G[e.g][0]} ${e.m > 1 ? "kıtlığı" : "bolluğu"}, ${e.until - day() + 1} gün daha.</p>`).join("");
+const news = () => `<p class="key news">${ssn().e} <b>${ssn().n}:</b> ${ssn().tip}.</p>` + (era() ? `<p class="key news">Moğol dönemi: Anadolu, Doğu ve Gürcü topraklarında gümrük +%3, baskın riski +%20, ticaret anlaşmaları iki kat.</p>` : "") + (S.rm ? `<p class="key news">Söylenti: ${C[S.rm.c].n} pazarında ${G[S.rm.g][0]} ${S.rm.up ? "kıtlığı" : "bolluğu"} bekleniyor, kesin değil.</p>` : "") + (S.wk && !S.wk.done ? `<p class="key news">Haftalık sefer: ${C[S.wk.c].n} pazarına ${S.wk.n} ${G[S.wk.g][0]} götür, ödül ${S.wk.r} altın.${S.at === S.wk.c && !S.trip ? ` <button data-action="wkDo">Teslim et</button>` : ""}</p>` : "") + (openOrd() ? `<p class="key news">${openOrd()} açık lonca siparişi var, Lonca sekmesine bak.</p>` : "") + (S.tef && day() > S.tef.due ? `<p class="key news" style="border-left-color:var(--brick)">🩸 Tefeci borcunun vadesi geçti (${S.tef.a} altın)! 4 gün gecikmede tahsilat baskını gelir.</p>` : "") + (S.fair && S.fair.until >= day() ? `<p class="key news" style="border-left-color:var(--tq)">🎪 <b>${C[S.fair.c].n} Panayırı:</b> Gümrük yarıya indi, satışlar +%8 (${S.fair.until - day() + 1} gün daha).</p>` : "") + (activeWars().length ? `<p class="key news" style="border-left-color:var(--brick)">⚔️ <b>${activeWars()[0].n}:</b> Savaşan devlet sınırlarında baskın riski +%12 arttı.</p>` : "") + (wx() > 1 ? `<p class="key news">Hava: kar ve fırtına, yolculuklar %30 uzun sürüyor.</p>` : "") + (S.ev || []).filter((e) => e.until >= day()).map((e) => `<p class="key news">${C[e.c].n}: ${G[e.g][0]} ${e.m > 1 ? "kıtlığı" : "bolluğu"}, ${e.until - day() + 1} gün daha.</p>`).join("");
 
 const seenCities = () => new Set(Object.keys(S.seen || {}).map((k) => k.split("-")[0])).size;
 const ACH=[
@@ -1605,11 +1605,11 @@ function cityInfoHtml(i: number){return contextViews.cityInfoHtml(i)}
 
 function dipHtml(){
   const used=[...new Set(C.map(c=>c.st))];
-  return `<h3>Diplomasi</h3><p class="key">Elçi ve hediye göndererek devletlerle ilişkini geliştir; satış yaptıkça da yavaşça artar. Dost devlette gümrük %1, Müttefikte %2, Kardeş devlette %3 düşer, kaçakçılıkta yakalanma riski azalır.</p>`+used.map(k=>{const v=dipV(k),t=dipTier(k),st=STATES_REG[k];return `<div class="row ach"><div class="nm"><i class="st-dot" style="background:${st.c}"></i> <b>${st.sn}</b>${st.r?` <span style="opacity:.82;font-weight:500">• 👑 ${st.r}</span>`:""}<small>${DIPN[t]} • ilişki ${v}/100 • gümrük %${Math.round(taxSt(k)*100)} • gelir ${stateAnnualCustoms(k).toLocaleString("tr-TR")} 🪙/yıl</small></div>${v>=100?`<span class="px">Tam</span>`:`<button onclick="dipGift('${k}')">🎁 ${dipCost(k)}</button>`}</div>`}).join("");
+  return `<h3>Diplomasi</h3><p class="key">Elçi ve hediye göndererek devletlerle ilişkini geliştir; satış yaptıkça da yavaşça artar. Dost devlette gümrük %1, Müttefikte %2, Kardeş devlette %3 düşer, kaçakçılıkta yakalanma riski azalır.</p>`+used.map(k=>{const v=dipV(k),t=dipTier(k),st=STATES_REG[k];return `<div class="row ach"><div class="nm"><i class="st-dot" style="background:${st.c}"></i> <b>${st.sn}</b>${st.r?` <span style="opacity:.82;font-weight:500">• 👑 ${st.r}</span>`:""}<small>${DIPN[t]} • ilişki ${v}/100 • gümrük %${Math.round(taxSt(k)*100)} • gelir ${stateAnnualCustoms(k).toLocaleString("tr-TR")} 🪙/yıl</small></div>${v>=100?`<span class="px">Tam</span>`:`<button data-action="dipGift" data-arg="${k}">🎁 ${dipCost(k)}</button>`}</div>`}).join("");
 }
 function smugHtml(){
   const T=TAXS_REG[C[S.at].st];
-  return `<div class="row"><div class="nm"><b>🕶️ Kaçak satış</b><small>${S.smug?`Açık: ${T.n} ödemezsin ama yakalanma riski %${Math.round(smugRisk(S.at)*100)} (müsadere + ceza)`:`Kapalı: ${T.n} %${Math.round(tax()*100)} ödersin`}</small></div><button onclick="S.smug=S.smug?0:1;render()">${S.smug?"Kapat":"Aç"}</button></div>`;
+  return `<div class="row"><div class="nm"><b>🕶️ Kaçak satış</b><small>${S.smug?`Açık: ${T.n} ödemezsin ama yakalanma riski %${Math.round(smugRisk(S.at)*100)} (müsadere + ceza)`:`Kapalı: ${T.n} %${Math.round(tax()*100)} ödersin`}</small></div><button data-action="toggleSmug">${S.smug?"Kapat":"Aç"}</button></div>`;
 }
 const ORIG={cs:C.map(c=>c.st),st:JSON.parse(JSON.stringify(STATES)),tx:JSON.parse(JSON.stringify(TAXS)),tr:TERR.map(t=>t.st)};
 const cur = (k: string): string => { const i = ORIG.tr.indexOf(k); return i < 0 ? k : TERR[i].st; };
@@ -2044,7 +2044,7 @@ function kcHtml(){
     for(let i=0;i<path.length-1;i++)sec+=edgeSecs(path[i],path[i+1],true);
     return {j,p:o.p,u:o.p-cost,sec:Math.round(sec),age:Math.max(0,Math.round((Date.now()-(o.t||Date.now()))/60000))};
   }).filter((x): x is { j: number; p: number; u: number; sec: number; age: number } => Boolean(x)).sort((a,b)=>b.u-a.u).slice(0,5);
-  let h=`<div class="card"><h4>🧮 Kâr Hesaplayıcı</h4><div class="row"><div class="nm"><select aria-label="Mal seç" onchange="kcGood=+this.value;render()">${G.map((x,i)=>`<option value="${i}"${i===g?" selected":""}>${x[1]} ${x[0]}${S.inv[i]?" ("+S.inv[i]+")":""}</option>`).join("")}</select><small>${S.inv[g]>0?"Elinde "+qty+", ortalama maliyet "+cost:"Buradan alış "+buyP+", alınabilir "+qty}</small></div></div>`;
+  let h=`<div class="card"><h4>🧮 Kâr Hesaplayıcı</h4><div class="row"><div class="nm"><select aria-label="Mal seç" data-action="setKcGood">${G.map((x,i)=>`<option value="${i}"${i===g?" selected":""}>${x[1]} ${x[0]}${S.inv[i]?" ("+S.inv[i]+")":""}</option>`).join("")}</select><small>${S.inv[g]>0?"Elinde "+qty+", ortalama maliyet "+cost:"Buradan alış "+buyP+", alınabilir "+qty}</small></div></div>`;
   if(!rows.length)h+=`<div class="qdesc">Bu mal için henüz başka şehir fiyatı görmedin. Gezdikçe liste dolar.</div>`;
   rows.forEach(r=>{h+=`<div class="row"><div class="nm"><b>${C[r.j].n}</b><small>Satış ${r.p} • yol ${r.sec<60?r.sec+" sn":Math.round(r.sec/60)+" dk"} • bilgi ${r.age} dk önce</small></div><div class="px" style="color:${r.u>0?"#2e7d32":"#c0392b"}"><b>${r.u>0?"+":""}${r.u}/adet</b><small>≈ ${r.u>0?"+":""}${r.u*qty} toplam</small></div></div>`});
   return h+`<div class="qdesc">Tahmindir: satış vergisi dahil, ama sattıkça fiyat düşer ve piyasa yolda değişebilir.</div></div>`;
@@ -2391,7 +2391,7 @@ function onMapSearch(val: string){
 }
 function searchRow({c,i}: { c: (typeof C)[number]; i: number }){
   const rt=i===S.at?null:findPath(S.at,i,true);
-  return `<button class="mx-sr" onclick="jumpToCity(${i})"><span><b>${cityDisplayName(c.n)}</b> ${stateBadgeHtml(c.st)}</span><small>${rt?(rt.hasSea?"⛵ ":"🐪 ")+rt.secs+" sn":"Buradasın"}</small></button>`;
+  return `<button class="mx-sr" data-action="jumpToCity" data-arg="${i}"><span><b>${cityDisplayName(c.n)}</b> ${stateBadgeHtml(c.st)}</span><small>${rt?(rt.hasSea?"⛵ ":"🐪 ")+rt.secs+" sn":"Buradasın"}</small></button>`;
 }
 
 /* her karede (harita çizim döngüsünden) hafif HUD güncellemesi */
@@ -2490,7 +2490,7 @@ const fmt = (n: number): string => Math.round(n).toLocaleString("tr-TR");
 function chromeSync(){
   const era_=document.getElementById("eraLbl");if(era_)era_.textContent=gameDateStr();
   document.documentElement.style.setProperty("--ssn-accent",["#2e8b57","#d49b24","#b8542a","#2d6e8c"][Math.floor((day()-1)/30)%4]);
-  const sl=document.getElementById("ssnLbl");if(sl)sl.innerHTML=`${ssn().e} ${ssn().n}`;
+  const sl=document.getElementById("ssnLbl");if(sl)sl.textContent=`${ssn().e} ${ssn().n}`;
   const pb=document.getElementById("pauseBtn");if(pb)pb.classList.toggle("on",!!isPaused);
   const sb=document.getElementById("setBtn");if(sb)sb.classList.toggle("on",tab==="a");
   const cap=totalCap(),cur_=C[S.at];
@@ -2542,13 +2542,13 @@ function goalCardHtml(){
     ];
     return `<div class="day1-strip${allOk?" ok":""}" aria-label="İlk Gün Hedefi">
       <div class="day1-steps">${steps.map(st=>`<span class="day1-step${st.ok?" done":""}"><i>${st.ok?"✓":st.n}</i><span>${st.t}</span></span>`).join("")}</div>
-      ${allOk?`<button class="btn sm gold" onclick="claimDay1Milestone()">Ödülü Al +120 🪙</button>`:`<span class="day1-rew">Ödül: +120 🪙 · +6 itibar</span>`}
+      ${allOk?`<button class="btn sm gold" data-action="claimDay1Milestone">Ödülü Al +120 🪙</button>`:`<span class="day1-rew">Ödül: +120 🪙 · +6 itibar</span>`}
     </div>`;
   }
   const goalIdx=S.goal??0;
   const q=GOALS[goalIdx];if(!q)return"";
   const v=Math.min(q[2],Math.round(q[1]())),ok=v>=q[2],pc=Math.round(v/q[2]*100);
-  return `<div class="card goal${ok?" ok":""}"><div class="goal-h"><b>${ic("target")} Hedef ${goalIdx+1}/${GOALS.length}</b><span>+${q[3]} 🪙</span></div><div class="qdesc">${q[0]} <b>(${v}/${q[2]})</b></div><div class="pb sm"><i style="width:${pc}%"></i></div>${ok?`<button class="btn pri block" onclick="goalClaim()">Ödülü al</button>`:""}</div>`;
+  return `<div class="card goal${ok?" ok":""}"><div class="goal-h"><b>${ic("target")} Hedef ${goalIdx+1}/${GOALS.length}</b><span>+${q[3]} 🪙</span></div><div class="qdesc">${q[0]} <b>(${v}/${q[2]})</b></div><div class="pb sm"><i style="width:${pc}%"></i></div>${ok?`<button class="btn pri block" data-action="goalClaim">Ödülü al</button>`:""}</div>`;
 }
 
 
@@ -2575,7 +2575,7 @@ function marketHtml(){return marketView()}
 function errLogHtml(){
   let log: Array<{ t: number; w: string; m: string }> = [];try{log=JSON.parse(localStorage.getItem("kervan_errlog")||"[]")}catch{}
   if(!log.length)return"";
-  return `<div class="card"><h4>${ic("warn")} Hata günlüğü</h4><div class="qdesc">${log.slice(-5).reverse().map(e=>`<small>${new Date(e.t).toLocaleTimeString("tr-TR")} • ${e.w}: ${String(e.m).replace(/</g,"&lt;")}</small>`).join("<br>")}</div><button class="btn sm" onclick="localStorage.removeItem('kervan_errlog');render()">Temizle</button></div>`;
+  return `<div class="card"><h4>${ic("warn")} Hata günlüğü</h4><div class="qdesc">${log.slice(-5).reverse().map(e=>`<small>${new Date(e.t).toLocaleTimeString("tr-TR")} • ${escapeHtml(e.w)}: ${escapeHtml(e.m)}</small>`).join("<br>")}</div><button class="btn sm" data-action="clearErrLog">Temizle</button></div>`;
 }
 
 /* ---------- Bindirmeler: karşılaşma, miktar seçici, açılış ---------- */
@@ -2615,26 +2615,26 @@ function overlays(){
         <div class="sh-stat"><small>Keşif</small><b>${ds.cities} şehir</b></div>
       </div>
       <div class="qdesc">Toplam miras puanı: <b>${ds.totalLeg}</b> (tüm satışlara +%${Math.min(20,ds.totalLeg)}). Toplam ticaret kârı: <b>${fmt(ds.profit)} 🪙</b>.</div>
-      <div class="sheet-acts"><button data-start="true" class="btn pri" onclick="closeDynastyModal()">Yeni Nesille Devam Et</button></div>
+      <div class="sheet-acts"><button data-start="true" class="btn pri" data-action="closeDynastyModal">Yeni Nesille Devam Et</button></div>
     </div>`;
   }
   // Duraklatma menüsü
   if(!h&&isPaused&&S.tut){
-    h+=`<div class="scrim" onclick="resumeGame()"></div><div class="sheet modal-card" role="dialog" aria-label="Oyun Duraklatıldı">
+    h+=`<div class="scrim" data-action="resumeGame"></div><div class="sheet modal-card" role="dialog" aria-label="Oyun Duraklatıldı">
       <h2>${ic("pause")} Oyun Duraklatıldı</h2>
       <p>${C[S.at].n} • ${gameDateStr()} ${ssn().e} ${ssn().n} • ${fmt(S.gold)} 🪙</p>
       <div class="sheet-acts">
-        <button class="btn pri" onclick="resumeGame()">${ic("play")} Devam Et</button>
-        <button class="btn" onclick="openSettings()">${ic("settings")} Ayarlar</button>
-        <button class="btn" onclick="openTutorial()">${ic("info")} Oyun Rehberi</button>
-        <button class="btn ghost" onclick="goTitleScreen()">Başlangıç Ekranına Dön</button>
+        <button class="btn pri" data-action="resumeGame">${ic("play")} Devam Et</button>
+        <button class="btn" data-action="openSettings">${ic("settings")} Ayarlar</button>
+        <button class="btn" data-action="openTutorial">${ic("info")} Oyun Rehberi</button>
+        <button class="btn ghost" data-action="goTitleScreen">Başlangıç Ekranına Dön</button>
       </div>
     </div>`;
   }
   // karşılaşma
   if(!h&&S.trip&&S.enc&&S.tut){
     const E=S.enc.sea?ENC_SEA[S.enc.type]:ENC_LAND[S.enc.type];
-    if(E)h+=`<div class="scrim"></div><div class="sheet enc" role="alertdialog" aria-label="${E.t}"><div class="sheet-grip"></div><h2>${S.enc.sea?ic("ship"):ic("warn")} ${E.t}</h2><p>${E.d}</p><div class="sheet-acts"><button class="btn pri" onclick="encAct(0)">${E.a}</button><button class="btn" onclick="encAct(1)">${E.b}</button>${E.c?`<button class="btn" onclick="encAct(2)">${E.c}</button>`:""}</div></div>`;
+    if(E)h+=`<div class="scrim"></div><div class="sheet enc" role="alertdialog" aria-label="${E.t}"><div class="sheet-grip"></div><h2>${S.enc.sea?ic("ship"):ic("warn")} ${E.t}</h2><p>${E.d}</p><div class="sheet-acts"><button class="btn pri" data-action="encAct" data-arg="0">${E.a}</button><button class="btn" data-action="encAct" data-arg="1">${E.b}</button>${E.c?`<button class="btn" data-action="encAct" data-arg="2">${E.c}</button>`:""}</div></div>`;
   }
   // miktar seçici
   if(!h&&qtyGood>=0&&tab==="m"&&!S.trip){
@@ -2643,14 +2643,14 @@ function overlays(){
     const maxR=Math.max(1,maxBuy,S.inv[i]);
     qtyVal=Math.max(1,Math.min(maxR,qtyVal));
     const bq=Math.min(qtyVal,maxBuy),sq=Math.min(qtyVal,S.inv[i]);
-    h+=`<div class="scrim" onclick="closeQty()"></div><div class="sheet qty" id="qtySheet" data-mb="${maxBuy}" role="dialog" aria-label="${g[0]} miktarı"><div class="sheet-grip"></div>
-      <div class="qty-h"><span class="qty-ico">${g[1]}</span><div><b>${g[0]}</b> <span class="tag">${(G_META[i]||{}).rar||"Yaygın"}</span><small>Al ${buyP} • Sat ${sellP} • Stok ${stQty} • Elde ${S.inv[i]} • ${goodWeight(i)} kg${isPerishable(i)?" • Bozulabilir":""}</small></div><button class="sh-x" onclick="closeQty()" aria-label="Kapat">${ic("close")}</button></div>
+    h+=`<div class="scrim" data-action="closeQty"></div><div class="sheet qty" id="qtySheet" data-mb="${maxBuy}" role="dialog" aria-label="${g[0]} miktarı"><div class="sheet-grip"></div>
+      <div class="qty-h"><span class="qty-ico">${g[1]}</span><div><b>${g[0]}</b> <span class="tag">${(G_META[i]||{}).rar||"Yaygın"}</span><small>Al ${buyP} • Sat ${sellP} • Stok ${stQty} • Elde ${S.inv[i]} • ${goodWeight(i)} kg${isPerishable(i)?" • Bozulabilir":""}</small></div><button class="sh-x" data-action="closeQty" aria-label="Kapat">${ic("close")}</button></div>
       <p class="key" style="margin:6px 0 8px;font-size:12px"><b>Üretim:</b> ${(G_META[i]||{}).orig||"-"}<br><b>Talep:</b> ${isAlcohol(i)&&isMuslimCity(S.at)?"Bu şehirde talep yok (yasak)":((G_META[i]||{}).dem||"-")}<br>${ENG[i]||""}</p>
-      <div class="qty-n"><button class="btn sm" onclick="qtySet(qtyVal-1)">${ic("minus")}</button><b id="qtyN">${qtyVal}</b><span>adet</span><button class="btn sm" onclick="qtySet(qtyVal+1)">${ic("plus")}</button></div>
-      <input id="qtyRange" type="range" min="1" max="${maxR}" value="${qtyVal}" oninput="qtyInput(this.value)" aria-label="Adet">
-      <div class="qty-q">${[1,5,10,25].filter(n=>n<=maxR).map(n=>`<button class="btn sm ghost" onclick="qtySet(${n})">${n}</button>`).join("")}<button class="btn sm ghost" onclick="qtySet(${maxR})">En çok</button></div>
-      ${isAlcohol(i)&&isMuslimCity(S.at)?`<p class="key" style="color:var(--bad);margin:4px 0">🚫 Müslüman ülkelerde alkol ve şarap satışı yasaktır.</p>`:""}<div class="sheet-acts"><button class="btn pri"${maxBuy>0?"":" disabled"} id="qtyBuy" onclick="qtyDo('buy')">Al • ${fmt(bq*buyP)} 🪙</button>${S.inv[i]>0?`<button class="btn gold" id="qtySell"${isAlcohol(i)&&isMuslimCity(S.at)?" disabled":""} onclick="qtyDo('sell')">Sat • ${fmt(sq*sellP)} 🪙</button>`:""}</div>
-      <div class="sheet-acts two"><button class="btn sm ghost"${maxBuy>0?"":" disabled"} onclick="qtyDo('buyall')">Hepsini al</button>${S.inv[i]>0?`<button class="btn sm ghost"${isAlcohol(i)&&isMuslimCity(S.at)?" disabled":""} onclick="qtyDo('sellall')">Hepsini sat</button>`:""}</div></div>`;
+      <div class="qty-n"><button class="btn sm" data-action="qtyDelta" data-arg="-1" aria-label="Adeti azalt">${ic("minus")}</button><b id="qtyN">${qtyVal}</b><span>adet</span><button class="btn sm" data-action="qtyDelta" data-arg="1" aria-label="Adeti artır">${ic("plus")}</button></div>
+      <input id="qtyRange" type="range" min="1" max="${maxR}" value="${qtyVal}" data-action="qtyInput" aria-label="Adet">
+      <div class="qty-q">${[1,5,10,25].filter(n=>n<=maxR).map(n=>`<button class="btn sm ghost" data-action="qtySet" data-arg="${n}">${n}</button>`).join("")}<button class="btn sm ghost" data-action="qtySet" data-arg="${maxR}">En çok</button></div>
+      ${isAlcohol(i)&&isMuslimCity(S.at)?`<p class="key" style="color:var(--bad);margin:4px 0">🚫 Müslüman ülkelerde alkol ve şarap satışı yasaktır.</p>`:""}<div class="sheet-acts"><button class="btn pri"${maxBuy>0?"":" disabled"} id="qtyBuy" data-action="qtyDo" data-arg="buy">Al • ${fmt(bq*buyP)} 🪙</button>${S.inv[i]>0?`<button class="btn gold" id="qtySell"${isAlcohol(i)&&isMuslimCity(S.at)?" disabled":""} data-action="qtyDo" data-arg="sell">Sat • ${fmt(sq*sellP)} 🪙</button>`:""}</div>
+      <div class="sheet-acts two"><button class="btn sm ghost"${maxBuy>0?"":" disabled"} data-action="qtyDo" data-arg="buyall">Hepsini al</button>${S.inv[i]>0?`<button class="btn sm ghost"${isAlcohol(i)&&isMuslimCity(S.at)?" disabled":""} data-action="qtyDo" data-arg="sellall">Hepsini sat</button>`:""}</div></div>`;
   }
   if(_ovlHtml!==h){o.innerHTML=h;_ovlHtml=h}
   o.classList.toggle("on",!!h);
@@ -2694,7 +2694,7 @@ function render(){
         drawer.classList.add("open");
         drawer.removeAttribute("aria-hidden");
         const tabNames: Record<string, string> = {m:"Piyasa ve Ticaret",k:"Kervan Yönetimi",h:"Yatırım ve Atölyeler",l:"Lonca ve Rakipler",s:"Hanedan Defteri",a:"Ayarlar"};
-        const headBar=`<div class="atlas-drawer-head"><b>${tabNames[tab]||"Panel"}</b><button class="btn sm ghost" onclick="tab='t';render()" title="Haritaya dön (Esc)">Haritaya Dön ×</button></div>`;
+        const headBar=`<div class="atlas-drawer-head"><b>${tabNames[tab]||"Panel"}</b><button class="btn sm ghost" data-action="goMapTab" title="Haritaya dön (Esc)">Haritaya Dön ×</button></div>`;
         setApp(drawer,headBar+bodyHtml());
       }
     }else{
@@ -2742,6 +2742,278 @@ histSync = function(): number {
   return changed;
 };
 
+type ActionTarget = HTMLElement | SVGElement;
+
+function getControlValue(el: ActionTarget): string {
+  if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) {
+    return el.value;
+  }
+  return "";
+}
+
+const clickActionHandlers: Record<string, (el: ActionTarget, ev: Event) => void> = {
+  // Caravan & Fleet views
+  setCvSub: (el) => setCvSub(el.dataset.arg || "land"),
+  cvToggleAll: () => cvToggleAll(),
+  cvStartRen: (el) => {
+    ren = Number(el.dataset.arg);
+    render();
+    document.querySelector<HTMLInputElement>("input.cv-nm")?.focus();
+  },
+  cvShow: (el) => cvShow(Number(el.dataset.arg)),
+  cvStrat: (el) => cvStrat(Number(el.dataset.arg)),
+  cvUp: (el) => cvUp(Number(el.dataset.arg), el.dataset.arg2 || ""),
+  cvToggle: (el) => cvToggle(Number(el.dataset.arg)),
+  cvSell: (el) => cvSell(Number(el.dataset.arg)),
+  hire: (el) => hire(Number(el.dataset.arg)),
+  shipStartRen: (el) => {
+    fleetUI.shipRen = Number(el.dataset.arg);
+    render();
+    document.querySelector<HTMLInputElement>("input.cv-nm")?.focus();
+  },
+  shipShow: (el) => shipShow(Number(el.dataset.arg)),
+  setFlagship: (el) => setFlagship(Number(el.dataset.arg)),
+  repairShip: (el) => repairShip(Number(el.dataset.arg)),
+  shipStrat: (el) => shipStrat(Number(el.dataset.arg)),
+  shipToggle: (el) => shipToggle(Number(el.dataset.arg)),
+  shipLaunchTrade: (el) => shipLaunchTrade(Number(el.dataset.arg)),
+  sellShip: (el) => sellShip(Number(el.dataset.arg)),
+  buyShip: (el) => buyShip(Number(el.dataset.arg)),
+
+  // Context & Guild views
+  toggleEncTab: (el) => {
+    const t = Number(el.dataset.arg);
+    encTab = encTab === t ? -1 : t;
+    render();
+  },
+  claimQuest: (el) => claimQuest(el.dataset.arg || ""),
+  wkDo: () => wkDo(),
+  fillOrder: (el) => fill(Number(el.dataset.arg)),
+  qClaim: (el) => qClaim(Number(el.dataset.arg), Number(el.dataset.arg2)),
+
+  // Finance & Investments
+  loanPay: (el) => loanPay(Number(el.dataset.arg)),
+  loanTake: (el) => loanTake(Number(el.dataset.arg)),
+  tefPay: (el) => tefPay(Number(el.dataset.arg)),
+  tefTake: (el) => tefTake(Number(el.dataset.arg)),
+  tefLend: (el) => tefLend(Number(el.dataset.arg)),
+  buySmugNet: () => buySmugNet(),
+  tefCollect: (el) => tefCollect(Number(el.dataset.arg)),
+  vkBuild: (el) => vkBuild(Number(el.dataset.arg)),
+  buyIqta: (el) => buyIqta(Number(el.dataset.arg)),
+  buyPortConcession: (el) => buyPortConcession(Number(el.dataset.arg)),
+  buyWarehouse: (el) => buyWarehouse(Number(el.dataset.arg)),
+  whDeposit: (el) => whDeposit(Number(el.dataset.arg), Number(el.dataset.arg2)),
+  whWithdraw: (el) => whWithdraw(Number(el.dataset.arg), Number(el.dataset.arg2)),
+  buyProperty: (el) => buyProperty(Number(el.dataset.arg)),
+  sellProperty: (el) => sellProperty(Number(el.dataset.arg)),
+
+  // Map view
+  setMapGood: (el) => setMapGood(Number(el.dataset.arg)),
+  toggleMapSearch: () => toggleMapSearch(),
+  closeMapSearch: () => toggleMapSearch(false),
+  zoomMap: (el) => zoomMap(Number(el.dataset.arg)),
+  focusCity: () => focusCity(),
+  toggleMapTools: () => toggleMapTools(),
+  toggleFull: () => toggleFull(),
+  toggleMinimap: () => toggleMinimap(),
+  toggleLegend: () => toggleLegend(),
+  toggleMapPills: () => toggleMapPills(),
+  restOnTrip: () => restOnTrip(),
+  boostTrip: () => boostTrip(),
+  clearSelRoad: () => { selRoad = null; mapUI.refresh(); },
+  clearSel: () => { sel = null; mapUI.refresh(); },
+  go: (el) => go(Number(el.dataset.arg)),
+  goMarketFromMap: () => { tab = "m"; setFull(false); render(); },
+  buyAndGo: (el) => buyAndGo(Number(el.dataset.arg), Number(el.dataset.arg2), Number(el.dataset.arg3)),
+  setRouteMode: (el) => setRouteMode(el.dataset.arg || "fast"),
+  flyToCity: (el) => {
+    const ci = Number(el.dataset.arg);
+    if (C[ci]) MapEng.flyTo(...XY(ci), Math.max(mapZoom, 3.2), 420);
+  },
+  jumpToCity: (el) => jumpToCity(Number(el.dataset.arg)),
+
+  // Market view
+  deliverTender: (el) => deliverTender(Number(el.dataset.arg)),
+  tellalGo: (el, ev) => { ev.preventDefault(); tellalGo(Number(el.dataset.arg)); },
+  buyDeal: () => buyDeal(),
+  tellalBuyAndGo: (el) => tellalBuyAndGo(Number(el.dataset.arg), Number(el.dataset.arg2), Number(el.dataset.arg3)),
+  sellAllProfitable: () => sellAllProfitable(),
+  haggleMarket: () => haggleMarket(),
+  setMktFilter: (el) => { mktFilter = el.dataset.arg || "all"; render(); },
+  toggleMktInStock: () => { mktInStock = !mktInStock; render(); },
+  setMktCat: (el) => { mktCat = el.dataset.arg || "all"; render(); },
+  buy: (el) => buy(Number(el.dataset.arg), Number(el.dataset.arg2)),
+  sell: (el) => sell(Number(el.dataset.arg), Number(el.dataset.arg2)),
+  openQty: (el) => openQty(Number(el.dataset.arg), Number(el.dataset.arg2)),
+  toggleMktAssist: () => toggleMktAssist(),
+  smartBuyBest: () => smartBuyBest(),
+  toggleKcOpen: () => { kcOpen = kcOpen ? 0 : 1; render(); },
+  toggleBoard: () => toggleBoard(),
+  enableFullUI: () => { S.fullUI = 1; save(); render(); },
+
+  // Profile, Settings & Screen views
+  heir: () => heir(),
+  openSettings: () => openSettings(),
+  cycTheme: () => cycTheme(),
+  toggleHap: () => { S.hap = hapOn() ? 0 : 1; save(); render(); },
+  toggleMus: () => { S.mus = S.mus ? 0 : 1; musSync(); save(); render(); },
+  toggleSnd: () => { S.snd = S.snd === 0 ? 1 : 0; save(); render(); },
+  openTutorial: () => openTutorial(),
+  exportSave: () => exportSave(),
+  triggerImportSave: () => { document.getElementById("impFile")?.click(); },
+  copySaveCode: () => copySaveCode(),
+  exportHtml: () => { void exportHtml(); },
+  loadSaveCode: () => loadSaveCode(),
+  resetGame: () => reset(),
+  goMapTab: () => { tab = "t"; setFull(false); render(); },
+  bkRestore: (el) => bkRestore(Number(el.dataset.arg)),
+
+  // Runtime internal screens & modals
+  openHan: () => { hanOpen = 1; render(); },
+  stayHan: (el) => stayHan(Number(el.dataset.arg)),
+  up: (el) => up(el.dataset.arg || "", Number(el.dataset.arg2)),
+  dl: (el) => dl(el.dataset.arg || "", Number(el.dataset.arg2)),
+  wsBuild: (el) => wsBuild(Number(el.dataset.arg)),
+  wsTakeAll: () => wsTakeAll(),
+  wsLoad: (el) => wsLoad(Number(el.dataset.arg)),
+  wsHire: (el) => wsHire(Number(el.dataset.arg)),
+  wsTake: (el) => wsTake(Number(el.dataset.arg)),
+  wsSellLocal: (el) => wsSellLocal(Number(el.dataset.arg)),
+  setInvSub: (el) => setInvSub(el.dataset.arg || "all"),
+  agentHire: () => agentHire(),
+  agentToggleAuto: (el) => agentToggleAuto(Number(el.dataset.arg)),
+  agentDismiss: (el) => agentDismiss(Number(el.dataset.arg)),
+  skUp: (el) => skUp(Number(el.dataset.arg)),
+  showHist: (el) => showHist(Number(el.dataset.arg), Number(el.dataset.arg2)),
+  dipGift: (el) => dipGift(el.dataset.arg || ""),
+  toggleSmug: () => { S.smug = S.smug ? 0 : 1; render(); },
+  claimDay1Milestone: () => claimDay1Milestone(),
+  goalClaim: () => goalClaim(),
+  clearErrLog: () => { try { localStorage.removeItem("kervan_errlog"); } catch {} render(); },
+  closeDynastyModal: () => closeDynastyModal(),
+  resumeGame: () => resumeGame(),
+  goTitleScreen: () => goTitleScreen(),
+  encAct: (el) => encAct(Number(el.dataset.arg)),
+  closeQty: () => closeQty(),
+  qtyDelta: (el) => qtySet(qtyVal + Number(el.dataset.arg)),
+  qtySet: (el) => qtySet(Number(el.dataset.arg)),
+  qtyDo: (el) => {
+    const kind = el.dataset.arg;
+    if (kind === "buy" || kind === "sell" || kind === "buyall" || kind === "sellall") {
+      qtyDo(kind);
+    }
+  },
+};
+
+const changeActionHandlers: Record<string, (el: ActionTarget) => void> = {
+  setCvRes: (el) => setCvRes(getControlValue(el)),
+  cvName: (el) => cvName(Number(el.dataset.arg), getControlValue(el)),
+  setHa: (el) => { hA = Number(getControlValue(el)); render(); },
+  setHb: (el) => { hB = Number(getControlValue(el)); render(); },
+  shipName: (el) => shipName(Number(el.dataset.arg), getControlValue(el)),
+  setShipA: (el) => { fleetUI.shipA = Number(getControlValue(el)); render(); },
+  setShipB: (el) => { fleetUI.shipB = Number(getControlValue(el)); render(); },
+  setIqtaSel: (el) => { investmentUI.iqtaSel = Number(getControlValue(el)); render(); },
+  setPortSel: (el) => { investmentUI.portSel = Number(getControlValue(el)); render(); },
+  setWhSel: (el) => { investmentUI.whSel = Number(getControlValue(el)); render(); },
+  setMapGood: (el) => setMapGood(Number(getControlValue(el))),
+  setMktSort: (el) => { mktSort = getControlValue(el) || "def"; render(); },
+  setFx: (el) => setFx(getControlValue(el)),
+  setDefZoom: (el) => setDefZoom(getControlValue(el)),
+  importSave: (el) => importSave(el instanceof HTMLInputElement ? el : null),
+  setVol: (el) => {
+    const k = el.dataset.arg;
+    if (k === "sv" || k === "mv") setVol(k, getControlValue(el));
+  },
+  setKcGood: (el) => { kcGood = Number(getControlValue(el)); render(); },
+};
+
+const inputActionHandlers: Record<string, (el: ActionTarget) => void> = {
+  onMapSearch: (el) => onMapSearch(getControlValue(el)),
+  setMktQuery: (el) => { mktQuery = getControlValue(el); render(); },
+  qtyInput: (el) => qtyInput(getControlValue(el)),
+};
+
+const toggleActionHandlers: Record<string, (el: HTMLDetailsElement) => void> = {
+  accSet: (el) => accSet(el.dataset.arg || "", el.open),
+  setMktStripOpen: (el) => { mktStripOpen = el.open; },
+  setMktInfoOpen: (el) => { mktInfoOpen = el.open; },
+};
+
+const blurActionHandlers: Record<string, (el: ActionTarget) => void> = {
+  cvName: (el) => cvName(Number(el.dataset.arg), getControlValue(el)),
+  shipName: (el) => shipName(Number(el.dataset.arg), getControlValue(el)),
+};
+
+function bindDelegatedEvents(): void {
+  document.addEventListener("click", (ev) => {
+    const rawTarget = ev.target;
+    if (!(rawTarget instanceof Element)) return;
+    const el = rawTarget.closest<ActionTarget>("[data-action]");
+    if (!el) return;
+    if (
+      el instanceof HTMLSelectElement ||
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLTextAreaElement ||
+      el instanceof HTMLDetailsElement
+    ) {
+      return;
+    }
+    if (el.dataset.stopProp === "1") ev.stopPropagation();
+    const action = el.dataset.action;
+    if (action && Object.prototype.hasOwnProperty.call(clickActionHandlers, action)) {
+      clickActionHandlers[action](el, ev);
+    }
+  });
+
+  document.addEventListener("change", (ev) => {
+    const rawTarget = ev.target;
+    if (!(rawTarget instanceof Element)) return;
+    const el = rawTarget.closest<ActionTarget>("[data-action]");
+    if (!el) return;
+    const action = el.dataset.action;
+    if (action && Object.prototype.hasOwnProperty.call(changeActionHandlers, action)) {
+      changeActionHandlers[action](el);
+    }
+  });
+
+  document.addEventListener("input", (ev) => {
+    const rawTarget = ev.target;
+    if (!(rawTarget instanceof Element)) return;
+    const el = rawTarget.closest<ActionTarget>("[data-action]");
+    if (!el) return;
+    const action = el.dataset.action;
+    if (action && Object.prototype.hasOwnProperty.call(inputActionHandlers, action)) {
+      inputActionHandlers[action](el);
+    }
+  });
+
+  document.addEventListener(
+    "toggle",
+    (ev) => {
+      const target = ev.target;
+      if (!(target instanceof HTMLDetailsElement)) return;
+      const action = target.dataset.action;
+      if (action && Object.prototype.hasOwnProperty.call(toggleActionHandlers, action)) {
+        toggleActionHandlers[action](target);
+      }
+    },
+    true,
+  );
+
+  document.addEventListener("focusout", (ev) => {
+    const rawTarget = ev.target;
+    if (!(rawTarget instanceof Element)) return;
+    const el = rawTarget.closest<ActionTarget>("[data-blur-action]");
+    if (!el) return;
+    const action = el.dataset.blurAction;
+    if (action && Object.prototype.hasOwnProperty.call(blurActionHandlers, action)) {
+      blurActionHandlers[action](el);
+    }
+  });
+}
+
 /** Typed UI actions exported for React bindings (`src/App.tsx`) and direct callers. */
 export const actions = {
   togglePause,
@@ -2765,72 +3037,17 @@ export const actions = {
   tellalGo,
   tellalBuyAndGo,
   onMapSearch,
+  click: clickActionHandlers,
+  change: changeActionHandlers,
+  input: inputActionHandlers,
+  toggle: toggleActionHandlers,
 } as const;
-
-/**
- * Legacy compatibility bridge for HTML-string inline `onclick=` / `onchange=` / `oninput=` / `ontoggle=`
- * handlers generated across `*View.ts` / `*Views.ts` modules. Scheduled for removal once Phase 3
- * migrates inline handlers to delegated listeners.
- */
-function bindLegacyWindowActions(): void {
-  const fns: Record<string, unknown> = {
-    accSet, beep, playSfx, bkRestore, boostTrip, restOnTrip, buy, buyAndGo, buyDeal, buyIqta, buySmugNet,
-    claimQuest, claimDay1Milestone, closeDynastyModal, closeQty, copySaveCode, cvName, cvSell, cvShow, cvStrat,
-    cvToggle, cvToggleAll, cvUp, cycTheme, dipGift, dl, encAct, exportSave, exportHtml,
-    fill, focusCity, go, goTitleScreen, goalClaim, haggleMarket, hapOn, heir, hire, importSave,
-    jumpToCity, loadSaveCode, loanPay, loanTake, musSync, onMapSearch, openQty, pick,
-    openSettings, openTutorial, qClaim, qtyDo, qtyInput, qtySet, render,
-    reset, resumeGame, save, sell, sellAllProfitable, setCvRes, setDefZoom, setFx, setInvSub,
-    setMapGood, setRouteMode, setVol, showHist, skUp, smartBuyBest, stayHan, tefCollect,
-    tefLend, tefPay, tefTake, tellalBuyAndGo, tellalGo, toggleBoard, toggleMktStrip, toggleMktAssist,
-    toggleFull, toggleLegend, toggleMapPills, toggleMapSearch, toggleMapTools, toggleMinimap, togglePause, tutOk, up,
-    agentDismiss, agentHire, agentToggleAuto, buyPortConcession, buyProperty, deliverTender, buyShip, buyWarehouse, sellProperty, whDeposit, whWithdraw, repairShip, sellShip, setCvSub, setFlagship, shipLaunchTrade, shipName, shipShow, shipStrat, shipToggle, vkBuild, wkDo, wsBuild, wsHire, wsLoad, wsSellLocal, wsTake, wsTakeAll, zoomMap,
-  };
-  for (const [key, fn] of Object.entries(fns)) {
-    Reflect.set(window, key, fn);
-  }
-
-  const props: Record<string, [() => unknown, (v: never) => void]> = {
-    S: [() => S, (v) => { S = v; }],
-    tab: [() => tab, (v) => { tab = v; }],
-    sel: [() => sel, (v) => { sel = v; }],
-    selRoad: [() => selRoad, (v) => { selRoad = v; }],
-    mapZoom: [() => mapZoom, (v) => { mapZoom = v; }],
-    mapCenter: [() => mapCenter, (v) => { mapCenter = v; }],
-    mktCat: [() => mktCat, (v) => { mktCat = v; }],
-    mktFilter: [() => mktFilter, (v) => { mktFilter = v; }],
-    mktInStock: [() => mktInStock, (v) => { mktInStock = v; }],
-    mktInfoOpen: [() => mktInfoOpen, (v) => { mktInfoOpen = v; }],
-    mktStripOpen: [() => mktStripOpen, (v) => { mktStripOpen = v; }],
-    mktAssist: [() => mktAssist, (v) => { mktAssist = v; }],
-    mktQuery: [() => mktQuery, (v) => { mktQuery = v; }],
-    mktSort: [() => mktSort, (v) => { mktSort = v; }],
-    hanOpen: [() => hanOpen, (v) => { hanOpen = v; }],
-    kcOpen: [() => kcOpen, (v) => { kcOpen = v; }],
-    kcGood: [() => kcGood, (v) => { kcGood = v; }],
-    encTab: [() => encTab, (v) => { encTab = v; }],
-    qtyVal: [() => qtyVal, (v) => { qtyVal = v; }],
-    hA: [() => hA, (v) => { hA = v; }],
-    hB: [() => hB, (v) => { hB = v; }],
-    portSel: [() => investmentUI.portSel, (v) => { investmentUI.portSel = v; }],
-    shipA: [() => fleetUI.shipA, (v) => { fleetUI.shipA = v; }],
-    shipB: [() => fleetUI.shipB, (v) => { fleetUI.shipB = v; }],
-    shipRen: [() => fleetUI.shipRen, (v) => { fleetUI.shipRen = v; }],
-    whSel: [() => investmentUI.whSel, (v) => { investmentUI.whSel = v; }],
-    iqtaSel: [() => investmentUI.iqtaSel, (v) => { investmentUI.iqtaSel = v; }],
-    ren: [() => ren, (v) => { ren = v; }],
-    showBoard: [() => showBoard, (v) => { showBoard = v; }],
-  };
-  for (const [k, [g, s]] of Object.entries(props)) {
-    Object.defineProperty(window, k, { get: g, set: s, configurable: true });
-  }
-}
 
 let _booted = false;
 export function bootKervanGame() {
   if (_booted) return;
   _booted = true;
-  bindLegacyWindowActions();
+  bindDelegatedEvents();
   initAutoplayGuard();
 
 S=load();
@@ -2922,11 +3139,43 @@ try{
       }
       return;
     }
+    if (e.key === "Enter" && ae instanceof HTMLInputElement && ae.classList.contains("cv-nm")) {
+      e.preventDefault();
+      ae.blur();
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && ae instanceof Element && ae.getAttribute("role") === "button" && ae.hasAttribute("data-action")) {
+      e.preventDefault();
+      const action = ae.getAttribute("data-action");
+      if (action && Object.prototype.hasOwnProperty.call(clickActionHandlers, action)) {
+        clickActionHandlers[action](ae as ActionTarget, e);
+      }
+      return;
+    }
     if (e.key === "Escape") {
+      if (ae instanceof HTMLInputElement && ae.classList.contains("cv-nm")) {
+        ren = -1;
+        fleetUI.shipRen = -1;
+        render();
+        return;
+      }
+      if (dynastySummary) { closeDynastyModal(); return; }
       if (qtyGood >= 0) { closeQty(); return; }
       if (mapSearchOpen) { toggleMapSearch(false); return; }
       if (mapLegend) { toggleLegend(); return; }
+      if (mapToolsOpen) { toggleMapTools(false); return; }
       if (tab === "t" && (sel !== null || selRoad !== null)) { sel = null; selRoad = null; mapUI.refresh(); return; }
+      if (tab === "t" && mapFull) { setFull(false); return; }
+      if (window.innerWidth >= 900 && window.innerHeight >= 560 && tab !== "t" && !isPaused) {
+        tab = "t";
+        render();
+        return;
+      }
+      if (tab === "a" && !isPaused) {
+        tab = "m";
+        render();
+        return;
+      }
       if (S.tut && !dynastySummary) { togglePause(); return; }
     }
     if (inInput) return;

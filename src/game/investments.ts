@@ -80,17 +80,17 @@ function iqtaHtml(){
   const curLv=S.iqta[S.at]||0;
   const curCost=curLv<3?iqtaCost(S.at,curLv):0;
   let h=`<p class="key">Yüksek bedeller karşılığında Sultan veya Emirlerden şehir iktası al. Her ikta günlük sabit öşür geliri, o şehirde gümrük indirimi (-%2/%4/%6) ve satış bonusu (+%3/%6/%10) sağlar. Günlük toplam öşür: <b>+${daily.toLocaleString("tr-TR")} 🪙/gün</b>.</p>`;
-  h+=`<div class="row"><div class="nm"><b>📜 ${C[S.at].n}</b> ${stateBadgeHtml(C[S.at].st)}<small>${curLv?IQTA_NAMES[curLv]+" (Sv."+curLv+"/3) • +"+iqtaDaily(S.at,curLv)+" 🪙/gün":"Henüz iktan yok • +"+iqtaDaily(S.at,1)+" 🪙/gün"}</small></div>${curLv>=3?`<span class="px">Has İkta</span>`:`<button onclick="buyIqta(${S.at})">${curLv?"Yükselt":"İkta Al"} (${curCost.toLocaleString("tr-TR")})</button>`}</div>`;
+  h+=`<div class="row"><div class="nm"><b>📜 ${C[S.at].n}</b> ${stateBadgeHtml(C[S.at].st)}<small>${curLv?IQTA_NAMES[curLv]+" (Sv."+curLv+"/3) • +"+iqtaDaily(S.at,curLv)+" 🪙/gün":"Henüz iktan yok • +"+iqtaDaily(S.at,1)+" 🪙/gün"}</small></div>${curLv>=3?`<span class="px">Has İkta</span>`:`<button data-action="buyIqta" data-arg="${S.at}">${curLv?"Yükselt":"İkta Al"} (${curCost.toLocaleString("tr-TR")})</button>`}</div>`;
   owned.forEach(([ciStr,lv])=>{
     const ci=+ciStr;
     if(ci===S.at)return;
     const c=C[ci],nc=lv<3?iqtaCost(ci,lv):0;
-    h+=`<div class="row"><div class="nm"><b>${c.n}</b> ${stateBadgeHtml(c.st)}<small>${IQTA_NAMES[lv]} (Sv.${lv}/3) • +${iqtaDaily(ci,lv)} 🪙/gün • -%${lv*2} gümrük</small></div>${lv>=3?`<span class="px">Has</span>`:`<button onclick="buyIqta(${ci})">Yükselt (${nc.toLocaleString("tr-TR")})</button>`}</div>`;
+    h+=`<div class="row"><div class="nm"><b>${c.n}</b> ${stateBadgeHtml(c.st)}<small>${IQTA_NAMES[lv]} (Sv.${lv}/3) • +${iqtaDaily(ci,lv)} 🪙/gün • -%${lv*2} gümrük</small></div>${lv>=3?`<span class="px">Has</span>`:`<button data-action="buyIqta" data-arg="${ci}">Yükselt (${nc.toLocaleString("tr-TR")})</button>`}</div>`;
   });
   if(owned.length<IQTA_MAX){
     const opts=C.map((c,i)=>`<option value="${i}"${i===ui.iqtaSel?" selected":""}>${c.n} (${iqtaCost(i,(S.iqta[i]||0)).toLocaleString("tr-TR")} 🪙)</option>`).join("");
     const selLv=S.iqta[ui.iqtaSel]||0;
-    h+=`<div class="row"><div class="nm">Başka şehirde ikta<small>Seçili şehir: ${C[ui.iqtaSel].n} (+${iqtaDaily(ui.iqtaSel,Math.min(3,selLv+1))} 🪙/gün)</small></div><div class="px"><select aria-label="İkta şehri" onchange="iqtaSel=+this.value;render()">${opts}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button onclick="buyIqta(${ui.iqtaSel})">${selLv?"Yükselt":"İkta Al"}</button>`}</div>`;
+    h+=`<div class="row"><div class="nm">Başka şehirde ikta<small>Seçili şehir: ${C[ui.iqtaSel].n} (+${iqtaDaily(ui.iqtaSel,Math.min(3,selLv+1))} 🪙/gün)</small></div><div class="px"><select aria-label="İkta şehri" data-action="setIqtaSel">${opts}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button data-action="buyIqta" data-arg="${ui.iqtaSel}">${selLv?"Yükselt":"İkta Al"}</button>`}</div>`;
   }
   return h;
 }
@@ -139,19 +139,19 @@ function portsHtml(){
   let h=`<p class="key">Liman şehirlerinde <b>İskele</b>, <b>Antrepo</b> ve <b>Büyük Tersane</b> imtiyazı alarak günlük palamar/liman harcı kazan, gümrüğü (-%3/%6/%10) düşür ve gemilerini ucuza inşa edip onar. Günlük liman geliri: <b>+${daily.toLocaleString("tr-TR")} 🪙/gün</b>.</p>`;
   if(herePort){
     const nc=curLv<3?portConcessionCost(isPortHub(S.at),curLv):0;
-    h+=`<div class="row"><div class="nm"><b>⚓ ${C[S.at].n}</b> ${stateBadgeHtml(C[S.at].st)}<small>${curLv?PORT_CONCESSION_NAMES[curLv]+" (Sv."+curLv+"/3) • +"+portConcessionDaily(isPortHub(S.at),curLv)+" 🪙/gün":"Henüz liman imtiyazın yok • +"+portConcessionDaily(isPortHub(S.at),1)+" 🪙/gün"}</small></div>${curLv>=3?`<span class="px">Tersane</span>`:`<button onclick="buyPortConcession(${S.at})">${curLv?"Yükselt":"İmtiyaz Al"} (${nc.toLocaleString("tr-TR")})</button>`}</div>`;
+    h+=`<div class="row"><div class="nm"><b>⚓ ${C[S.at].n}</b> ${stateBadgeHtml(C[S.at].st)}<small>${curLv?PORT_CONCESSION_NAMES[curLv]+" (Sv."+curLv+"/3) • +"+portConcessionDaily(isPortHub(S.at),curLv)+" 🪙/gün":"Henüz liman imtiyazın yok • +"+portConcessionDaily(isPortHub(S.at),1)+" 🪙/gün"}</small></div>${curLv>=3?`<span class="px">Tersane</span>`:`<button data-action="buyPortConcession" data-arg="${S.at}">${curLv?"Yükselt":"İmtiyaz Al"} (${nc.toLocaleString("tr-TR")})</button>`}</div>`;
   }
   owned.forEach(([ciStr,lv])=>{
     const ci=+ciStr;
     if(ci===S.at)return;
     const c=C[ci],nc=lv<3?portConcessionCost(isPortHub(ci),lv):0;
-    h+=`<div class="row"><div class="nm"><b>⚓ ${c.n}</b> ${stateBadgeHtml(c.st)}<small>${PORT_CONCESSION_NAMES[lv]} (Sv.${lv}/3) • +${portConcessionDaily(isPortHub(ci),lv)} 🪙/gün • -%${Math.round(portTaxDiscount(lv)*100)} gümrük</small></div>${lv>=3?`<span class="px">Tersane</span>`:`<button onclick="buyPortConcession(${ci})">Yükselt (${nc.toLocaleString("tr-TR")})</button>`}</div>`;
+    h+=`<div class="row"><div class="nm"><b>⚓ ${c.n}</b> ${stateBadgeHtml(c.st)}<small>${PORT_CONCESSION_NAMES[lv]} (Sv.${lv}/3) • +${portConcessionDaily(isPortHub(ci),lv)} 🪙/gün • -%${Math.round(portTaxDiscount(lv)*100)} gümrük</small></div>${lv>=3?`<span class="px">Tersane</span>`:`<button data-action="buyPortConcession" data-arg="${ci}">Yükselt (${nc.toLocaleString("tr-TR")})</button>`}</div>`;
   });
   if(owned.length<PORT_MAX){
     if(!PORTS_SET.has(ui.portSel))ui.portSel=PORTS[0];const ownedPorts=S.ports||{};
     const optsP=PORTS.map(i=>`<option value="${i}"${i===ui.portSel?" selected":""}>${C[i].n} (${portConcessionCost(isPortHub(i),(ownedPorts[i]||0)).toLocaleString("tr-TR")} 🪙)</option>`).join("");
     const selLv=ownedPorts[ui.portSel]||0;
-    h+=`<div class="row"><div class="nm">Başka limanda imtiyaz<small>Seçili: ${C[ui.portSel].n} (+${portConcessionDaily(isPortHub(ui.portSel),Math.min(3,selLv+1))} 🪙/gün)</small></div><div class="px"><select aria-label="Liman şehri" onchange="portSel=+this.value;render()">${optsP}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button onclick="buyPortConcession(${ui.portSel})">${selLv?"Yükselt":"İmtiyaz Al"}</button>`}</div>`;
+    h+=`<div class="row"><div class="nm">Başka limanda imtiyaz<small>Seçili: ${C[ui.portSel].n} (+${portConcessionDaily(isPortHub(ui.portSel),Math.min(3,selLv+1))} 🪙/gün)</small></div><div class="px"><select aria-label="Liman şehri" data-action="setPortSel">${optsP}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button data-action="buyPortConcession" data-arg="${ui.portSel}">${selLv?"Yükselt":"İmtiyaz Al"}</button>`}</div>`;
   }
   return h;
 }
@@ -228,17 +228,17 @@ function whHtml(){
   const curW=getWh(S.at),curLv=(curW&&curW.lv)||0;
   let h=`<p class="key">Şehirlerde ambar açarak ucuzken aldığın malları depola; fiyat fırladığında kendin sat ya da <b>Ticaret Temsilcin</b> senin yerine otomatik satsın. Günlük ambar bakımı: <b>-${whDayUpkeep()} 🪙/gün</b>.</p>`;
   const curCost=curLv<3?warehouseCost(curLv):0;
-  h+=`<div class="row"><div class="nm"><b>📦 ${C[S.at].n} Ambarı</b><small>${curLv?WAREHOUSE_NAMES[curLv]+" (Sv."+curLv+"/3) • "+whUsed(S.at)+"/"+warehouseCap(curLv)+" yük":"Henüz ambarın yok • Kapasite 40 yük"}</small></div>${curLv>=3?`<span class="px">Antrepo</span>`:`<button onclick="buyWarehouse(${S.at})">${curLv?"Yükselt":"Ambar Aç"} (${curCost.toLocaleString("tr-TR")})</button>`}</div>`;
+  h+=`<div class="row"><div class="nm"><b>📦 ${C[S.at].n} Ambarı</b><small>${curLv?WAREHOUSE_NAMES[curLv]+" (Sv."+curLv+"/3) • "+whUsed(S.at)+"/"+warehouseCap(curLv)+" yük":"Henüz ambarın yok • Kapasite 40 yük"}</small></div>${curLv>=3?`<span class="px">Antrepo</span>`:`<button data-action="buyWarehouse" data-arg="${S.at}">${curLv?"Yükselt":"Ambar Aç"} (${curCost.toLocaleString("tr-TR")})</button>`}</div>`;
   if(curW&&curLv>0){
     const carGoods=G.map((g,i)=>({g,i,n:S.inv[i]||0})).filter(x=>x.n>0);
     if(carGoods.length){
-      h+=`<div class="row"><div class="nm"><b>Kervandan Ambara Aktar</b><small>Boş ambar yeri: ${whFree(S.at)} yük</small></div><div class="bt">${carGoods.map(x=>`<button onclick="whDeposit(${x.i},5)">${x.g[1]} ${x.g[0]} (${x.n}) → Depo</button><button onclick="whDeposit(${x.i},-1)">Tümü</button>`).join("")}</div></div>`;
+      h+=`<div class="row"><div class="nm"><b>Kervandan Ambara Aktar</b><small>Boş ambar yeri: ${whFree(S.at)} yük</small></div><div class="bt">${carGoods.map(x=>`<button data-action="whDeposit" data-arg="${x.i}" data-arg2="5">${x.g[1]} ${x.g[0]} (${x.n}) → Depo</button><button data-action="whDeposit" data-arg="${x.i}" data-arg2="-1">Tümü</button>`).join("")}</div></div>`;
     }
     const stored=Object.entries(curW.inv||{}).filter(([,n])=>n>0);
     if(stored.length){
       stored.forEach(([giStr,n])=>{
         const gi=+giStr,avg=Math.round((curW.avg&&curW.avg[gi])||G[gi][2]),curSp=sp(S.at,gi),diff=curSp-avg;
-        h+=`<div class="row"><div class="nm">${G[gi][1]} <b>${G[gi][0]} ×${n}</b><small>Ort. ${avg} 🪙 • Şu an ${curSp} 🪙 (${diff>=0?"+":""}${diff})</small></div><div class="bt"><button onclick="whWithdraw(${gi},5)">+5 Çek</button><button onclick="whWithdraw(${gi},-1)">Tümünü Çek</button></div></div>`;
+        h+=`<div class="row"><div class="nm">${G[gi][1]} <b>${G[gi][0]} ×${n}</b><small>Ort. ${avg} 🪙 • Şu an ${curSp} 🪙 (${diff>=0?"+":""}${diff})</small></div><div class="bt"><button data-action="whWithdraw" data-arg="${gi}" data-arg2="5">+5 Çek</button><button data-action="whWithdraw" data-arg="${gi}" data-arg2="-1">Tümünü Çek</button></div></div>`;
       });
     }else{
       h+=`<p class="key">Bu ambarda şu an mal yok.</p>`;
@@ -249,12 +249,12 @@ function whHtml(){
     const ci=+ciStr;if(ci===S.at)return;
     const stCount=whUsed(ci),hasAg=(S.agents||[]).some(a=>a.c===ci&&a.auto);
     const itemsTxt=Object.entries(w.inv||{}).filter(([,n])=>n>0).map(([gi,n])=>`${G[+gi][1]}${n}`).join(" ");
-    h+=`<div class="row"><div class="nm"><b>📦 ${C[ci].n}</b><small>${WAREHOUSE_NAMES[w.lv]} • ${stCount}/${warehouseCap(w.lv)} yük${hasAg?" • 🤖 Temsilci aktif":""}${itemsTxt?" • "+itemsTxt:""}</small></div>${w.lv<3?`<button onclick="buyWarehouse(${ci})">Yükselt (${warehouseCost(w.lv)})</button>`:`<span class="px">Antrepo</span>`}</div>`;
+    h+=`<div class="row"><div class="nm"><b>📦 ${C[ci].n}</b><small>${WAREHOUSE_NAMES[w.lv]} • ${stCount}/${warehouseCap(w.lv)} yük${hasAg?" • 🤖 Temsilci aktif":""}${itemsTxt?" • "+itemsTxt:""}</small></div>${w.lv<3?`<button data-action="buyWarehouse" data-arg="${ci}">Yükselt (${warehouseCost(w.lv)})</button>`:`<span class="px">Antrepo</span>`}</div>`;
   });
   if(owned.length<WAREHOUSE_MAX){
     const optsW=C.map((c,i)=>`<option value="${i}"${i===ui.whSel?" selected":""}>${c.n}</option>`).join("");
     const selectedWh=getWh(ui.whSel),selLv=selectedWh?.lv||0;
-    if(ui.whSel!==S.at)h+=`<div class="row"><div class="nm">Başka şehirde ambar<small>${C[ui.whSel].n} • ${selLv?WAREHOUSE_NAMES[selLv]:"Yeni ambar"}</small></div><div class="px"><select aria-label="Ambar şehri" onchange="whSel=+this.value;render()">${optsW}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button onclick="buyWarehouse(${ui.whSel})">${selLv?"Yükselt":"Ambar Aç"} (${warehouseCost(selLv)})</button>`}</div>`;
+    if(ui.whSel!==S.at)h+=`<div class="row"><div class="nm">Başka şehirde ambar<small>${C[ui.whSel].n} • ${selLv?WAREHOUSE_NAMES[selLv]:"Yeni ambar"}</small></div><div class="px"><select aria-label="Ambar şehri" data-action="setWhSel">${optsW}</select></div>${selLv>=3?`<span class="px">Tam</span>`:`<button data-action="buyWarehouse" data-arg="${ui.whSel}">${selLv?"Yükselt":"Ambar Aç"} (${warehouseCost(selLv)})</button>`}</div>`;
   }
   return h;
 }
@@ -303,10 +303,10 @@ function propsHtml(){
   S.props=S.props||[];
   const daily=propsDayIncome();
   let h=`<p class="key">Şehirlerde <b>Bedesten Dükkânı</b>, <b>Boyahane</b> ve <b>Çiftlik</b> satın al. Kiralar sabit değildir: şehrin üretim kapasitesine, barış/şenlik veya savaş/kuşatma olaylarına göre her gün değişir; yılda bir kez bakım masrafı kesilir. Bugünkü kira geliri: <b>+${daily.toLocaleString("tr-TR")} 🪙/gün</b>.</p>`;
-  h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Mülk Piyasası (${S.props.length}/${PROP_MAX})</b><small>Şehir üretim kapasitesi: %${Math.round(cityProdCap(S.at)*100)}</small></div><div class="bt">${PROPERTY_TYPES.map((t,k)=>`<button onclick="buyProperty(${k})">${t.emoji} ${t.name} (${t.price.toLocaleString("tr-TR")})</button>`).join("")}</div></div>`;
+  h+=`<div class="row"><div class="nm"><b>${C[S.at].n} Mülk Piyasası (${S.props.length}/${PROP_MAX})</b><small>Şehir üretim kapasitesi: %${Math.round(cityProdCap(S.at)*100)}</small></div><div class="bt">${PROPERTY_TYPES.map((t,k)=>`<button data-action="buyProperty" data-arg="${k}">${t.emoji} ${t.name} (${t.price.toLocaleString("tr-TR")})</button>`).join("")}</div></div>`;
   S.props!.forEach((p,i)=>{
     const T=PROPERTY_TYPES[p.k]||PROPERTY_TYPES[0],info=propRentInfo(p);
-    h+=`<div class="row"><div class="nm">${T.emoji} <b>${T.name}</b> — ${C[p.c].n} <small>+${info.rent} 🪙/gün • Bakım ${T.annualUpkeep} 🪙/yıl${info.tags.length?" • "+info.tags.join(", "):""}</small></div><div class="px"><span>Toplam</span><span>${Math.round(p.earned||0)} 🪙</span></div><button onclick="sellProperty(${i})">Sat (+${Math.round(T.price*0.6)})</button></div>`;
+    h+=`<div class="row"><div class="nm">${T.emoji} <b>${T.name}</b> — ${C[p.c].n} <small>+${info.rent} 🪙/gün • Bakım ${T.annualUpkeep} 🪙/yıl${info.tags.length?" • "+info.tags.join(", "):""}</small></div><div class="px"><span>Toplam</span><span>${Math.round(p.earned||0)} 🪙</span></div><button data-action="sellProperty" data-arg="${i}">Sat (+${Math.round(T.price*0.6)})</button></div>`;
   });
   return h;
 }

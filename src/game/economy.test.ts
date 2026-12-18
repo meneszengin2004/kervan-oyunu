@@ -102,7 +102,14 @@ test("world economic events and empire tiers behave deterministically", () => {
 test("save backward compatibility, rival fields, and Android landscape CSS are intact", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
   const rtSrc = fs.readFileSync(path.join(root, "src/game/runtime.ts"), "utf8");
-  const cssSrc = fs.readFileSync(path.join(root, "src/index.css"), "utf8");
+  const stylesDir = path.join(root, "src/styles");
+  const cssParts = [fs.readFileSync(path.join(root, "src/index.css"), "utf8")];
+  if (fs.existsSync(stylesDir)) {
+    for (const f of fs.readdirSync(stylesDir).filter((n) => n.endsWith(".css"))) {
+      cssParts.push(fs.readFileSync(path.join(stylesDir, f), "utf8"));
+    }
+  }
+  const cssSrc = cssParts.join("\n");
   assert.ok(rtSrc.includes("s.v=13"), "save version should be 13");
   assert.ok(rtSrc.includes("s.worldEv=Array.isArray(s.worldEv)"), "old saves must migrate worldEv");
   assert.ok(rtSrc.includes("s.agents=Array.isArray(s.agents)"), "old saves must migrate agents");

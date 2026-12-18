@@ -1,4 +1,5 @@
 import type { ScreenViewDependencies } from "./types.ts";
+import { escapeHtml } from "./html.ts";
 
 /** Screen-level HTML templates; game state and actions stay owned by runtime. */
 export function createScreenViews(readDeps: () => ScreenViewDependencies) {
@@ -22,7 +23,7 @@ export function createScreenViews(readDeps: () => ScreenViewDependencies) {
   const chips=path.map((i,k)=>`<span class="rt-chip${k<=(T.passed||0)?" done":""}${k===path.length-1?" dest":""}">${C[i].n}</span>`).join(`<i class="rt-sep">›</i>`);
   const logs=(T.chronicle&&T.chronicle.length?T.chronicle:[{t:T.start,txt:`${C[T.from].n} → ${C[T.to].n} seferi sürüyor.`,tone:"info"}])
     .slice(-5).reverse()
-    .map(entry=>`<div class="chron-item ${entry.tone||"info"}"><span class="chron-dot" aria-hidden="true"></span><span>${entry.txt}</span></div>`).join("");
+    .map(entry=>`<div class="chron-item ${entry.tone||"info"}"><span class="chron-dot" aria-hidden="true"></span><span>${escapeHtml(entry.txt)}</span></div>`).join("");
 
   let h=`<div class="card trip-card">
     <div class="trip-h">
@@ -57,9 +58,9 @@ export function createScreenViews(readDeps: () => ScreenViewDependencies) {
       <div class="chron-list">${logs}</div>
     </div>
     <div class="trip-acts">
-      ${(!T.molaUsed&&!S.enc)?`<button class="btn" onclick="restOnTrip()">🕌 Kervansaray Mola (${molaCost?molaCost+" 🪙":"Ücretsiz"})</button>`:`<button class="btn" disabled>🕌 Mola Verildi</button>`}
-      ${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn gold" onclick="boostTrip()">${ic("trend")} Hızlan · Menzil Atı (120 🪙)</button>`:""}
-      <button class="btn pri" onclick="tab='t';render()">${ic("map")} Haritada İzle</button>
+      ${(!T.molaUsed&&!S.enc)?`<button class="btn" data-action="restOnTrip">🕌 Kervansaray Mola (${molaCost?molaCost+" 🪙":"Ücretsiz"})</button>`:`<button class="btn" disabled>🕌 Mola Verildi</button>`}
+      ${(!T.hasSea&&!T.boosted&&!S.enc)?`<button class="btn gold" data-action="boostTrip">${ic("trend")} Hızlan · Menzil Atı (120 🪙)</button>`:""}
+      <button class="btn pri" data-action="goMapTab">${ic("map")} Haritada İzle</button>
     </div>
   </div>`;
   const items=G.map((g,i)=>S.inv[i]?`<div class="row"><div class="nm">${g[1]} <b>${g[0]}</b></div><div class="px tabnum"><b>${S.inv[i]}</b> <small>adet</small></div></div>`:"").join("");
@@ -76,7 +77,7 @@ export function createScreenViews(readDeps: () => ScreenViewDependencies) {
     case"s":return logHtml()+stats();
     case"a":{
       const l=bkList();
-      return logHtml()+settingsTab()+`<div class="card"><h4><span>${ic("save")} Otomatik Yedekler</span><small>5 dk aralıkla son 3 kayıt</small></h4>${l.length?`<div class="desk-grid" style="margin:6px 0 0">${l.map((b,i)=>`<div class="row"><div class="nm"><b>${new Date(b.t).toLocaleString("tr-TR")}</b><small>Yıl ${+b.y} · ${+b.g} altın</small></div><div class="px"><button class="btn sm" onclick="bkRestore(${i})">Geri yükle</button></div></div>`).join("")}</div>`:'<div class="qdesc">Henüz yedek yok.</div>'}</div>`+errLogHtml();
+      return logHtml()+settingsTab()+`<div class="card"><h4><span>${ic("save")} Otomatik Yedekler</span><small>5 dk aralıkla son 3 kayıt</small></h4>${l.length?`<div class="desk-grid" style="margin:6px 0 0">${l.map((b,i)=>`<div class="row"><div class="nm"><b>${new Date(b.t).toLocaleString("tr-TR")}</b><small>Yıl ${+b.y} · ${+b.g} altın</small></div><div class="px"><button class="btn sm" data-action="bkRestore" data-arg="${i}">Geri yükle</button></div></div>`).join("")}</div>`:'<div class="qdesc">Henüz yedek yok.</div>'}</div>`+errLogHtml();
     }
     default:return S.trip?logHtml()+tripPanelHtml():marketHtml();
   }

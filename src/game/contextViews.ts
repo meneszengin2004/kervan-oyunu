@@ -1,6 +1,7 @@
 import type { City, GameState, Good, StateInfo, TaxInfo } from "./types.ts";
 import type { EmpireTier } from "./economy.ts";
 import type { RivalDef, TraitDef } from "./worldData.ts";
+import { escapeHtml } from "./html.ts";
 
 export interface EncyclopediaItem {
   id: string;
@@ -52,7 +53,7 @@ export function createContextViews(readDeps: () => ContextViewsDependencies) {
     if(e.riskMod)fx.push(`Risk ${e.riskMod>0?"+":""}${Math.round(e.riskMod*100)}%`);
     if(e.capMod)fx.push(`Kapasite ${e.capMod>0?"+":""}${Math.round(e.capMod*100)}%`);
     if(e.portMod)fx.push(`Liman ${e.portMod>0?"+":""}${Math.round(e.portMod*100)}%`);
-    return `<div class="world-ev-pill ${cls}"><div><b>${e.kind==="revival"||e.kind==="privilege"?"📈":"🌍"} ${e.title}</b> <span class="tag">${rem} gün</span>${fx.length?` <span class="tag">${fx.join(" · ")}</span>`:""}<small>${e.desc}</small></div></div>`;
+    return `<div class="world-ev-pill ${cls}"><div><b>${e.kind==="revival"||e.kind==="privilege"?"📈":"🌍"} ${escapeHtml(e.title)}</b> <span class="tag">${rem} gün</span>${fx.length?` <span class="tag">${fx.join(" · ")}</span>`:""}<small>${escapeHtml(e.desc)}</small></div></div>`;
   }).join("")}</div>`;
     },
     rivHtml() {
@@ -71,7 +72,7 @@ export function createContextViews(readDeps: () => ContextViewsDependencies) {
       const { S,ENCL,encTab } = readDeps();
 
   S.ency=S.ency||[];
-  let h=`<h3>Ansiklopedi (${S.ency.length}/${ENCL.length})</h3><p class="key">Malları ticaret ettikçe ve devletleri ziyaret ettikçe maddeler açılır; her madde +20 altın verir.</p><div class="filter-bar"><button class="${encTab===0?"on":""}" onclick="encTab=encTab===0?-1:0;render()">📦 Mallar</button><button class="${encTab===1?"on":""}" onclick="encTab=encTab===1?-1:1;render()">🏛️ Devletler</button></div>`;
+  let h=`<h3>Ansiklopedi (${S.ency.length}/${ENCL.length})</h3><p class="key">Malları ticaret ettikçe ve devletleri ziyaret ettikçe maddeler açılır; her madde +20 altın verir.</p><div class="filter-bar"><button class="${encTab===0?"on":""}" data-action="toggleEncTab" data-arg="0">📦 Mallar</button><button class="${encTab===1?"on":""}" data-action="toggleEncTab" data-arg="1">🏛️ Devletler</button></div>`;
   if(encTab>=0)h+=`<div class="desk-grid">`+ENCL.filter(e=>e.c===encTab).map(e=>{const ok=S.ency.includes(e.id);return `<div class="row ach${ok?"":" lock"}"><div class="nm">${ok?e.e+" <b>"+e.n+"</b>":"🔒 <b>???</b>"}<small>${ok?e.t:e.h}</small></div></div>`}).join("")+`</div>`;
   return h;
     },

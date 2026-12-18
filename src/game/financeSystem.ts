@@ -1,5 +1,6 @@
 import type { FinanceDependencies, GameState } from "./types.ts";
 import { MUSLIM_ST } from "./goods.ts";
+import { escapeHtml } from "./html.ts";
 
 /** Credit, diplomacy, waqf and informal lending actions and panels. */
 export function createFinanceSystem(deps: FinanceDependencies) {
@@ -62,8 +63,8 @@ function loanDay(){
 function loanHtml(){
   const t=loanType(S.at),L0=S.loan,lim=loanLimit(),room=Math.max(0,lim-(L0?L0.a:0));
   let h=`<h3>${t==="mud"?"Sarraf (Ortaklık)":"Banker (Faizli Kredi)"}</h3><p class="key">${t==="mud"?"Müslüman sarraflar faiz almaz: borca %15 ek yazar ve her kârlı satışının %30'unu borçtan keser.":"Hristiyan bankerler faizle borç verir: günlük %"+(loanRate(S.at)*100).toFixed(1)+" (bileşik)."} Limitin ${lim} altın (net varlığın, itibarın, atölye ve kervanların teminat sayılır). Vade 24 gün; geçerse faiz günlük %2,5 olur, 16 gün sonra haciz gelir.</p>`;
-  if(L0)h+=`<div class="row"><div class="nm"><b>Borcun: ${L0.a} altın</b><small>${L0.t==="mud"?"Ortaklık":"Faizli"} • ${L0.due>=day()?(L0.due-day())+" gün vade kaldı":"VADE GEÇTİ ("+(day()-L0.due)+" gün)"}</small></div><div class="bt"><button onclick="loanPay(250)">250 öde</button><button onclick="loanPay(-1)">Hepsini öde</button></div></div>`;
-  h+=`<div class="row"><div class="nm"><b>Kredi çek</b><small>Kullanılabilir: ${room} altın${(S.noLoan||0)>day()?" • kredi yasağı "+(S.noLoan-day())+" gün":""}</small></div><div class="bt"><button onclick="loanTake(500)">500</button><button onclick="loanTake(1500)">1500</button><button onclick="loanTake(-1)">Limit</button></div></div>`;
+  if(L0)h+=`<div class="row"><div class="nm"><b>Borcun: ${L0.a} altın</b><small>${L0.t==="mud"?"Ortaklık":"Faizli"} • ${L0.due>=day()?(L0.due-day())+" gün vade kaldı":"VADE GEÇTİ ("+(day()-L0.due)+" gün)"}</small></div><div class="bt"><button data-action="loanPay" data-arg="250">250 öde</button><button data-action="loanPay" data-arg="-1">Hepsini öde</button></div></div>`;
+  h+=`<div class="row"><div class="nm"><b>Kredi çek</b><small>Kullanılabilir: ${room} altın${(S.noLoan||0)>day()?" • kredi yasağı "+(S.noLoan-day())+" gün":""}</small></div><div class="bt"><button data-action="loanTake" data-arg="500">500</button><button data-action="loanTake" data-arg="1500">1500</button><button data-action="loanTake" data-arg="-1">Limit</button></div></div>`;
   return h;
 }
 const VK=[
@@ -166,20 +167,20 @@ function tefHtml(){
   let h=`<h3>🩸 Tefecilik (Yeraltı)</h3><p class="key">Sarraflar kredi vermediğinde tefeciden %15 açılış farkı ve <b>günlük %4 faizle</b> (10 gün vade, gecikmede %7 + baskın) acil nakit alabilir veya elindeki altını yüksek getiriyle (%28–%35, 6 gün, %20 batma riski, -4 Ahi itibarı) tefe verebilirsin.</p>`;
   if(T0){
     const od=day()>T0.due;
-    h+=`<div class="row" style="border-left-color:var(--brick)"><div class="nm"><b>Tefeci Borcun: ${T0.a} altın</b><small>${od?"⚠️ VADE GEÇTİ ("+(day()-T0.due)+"/4 gün sonra baskın!)":(T0.due-day())+" gün vade kaldı • günlük %4"}</small></div><div class="bt"><button onclick="tefPay(250)">250 öde</button><button onclick="tefPay(1000)">1000 öde</button><button onclick="tefPay(-1)">Hepsini öde</button></div></div>`;
+    h+=`<div class="row" style="border-left-color:var(--brick)"><div class="nm"><b>Tefeci Borcun: ${T0.a} altın</b><small>${od?"⚠️ VADE GEÇTİ ("+(day()-T0.due)+"/4 gün sonra baskın!)":(T0.due-day())+" gün vade kaldı • günlük %4"}</small></div><div class="bt"><button data-action="tefPay" data-arg="250">250 öde</button><button data-action="tefPay" data-arg="1000">1000 öde</button><button data-action="tefPay" data-arg="-1">Hepsini öde</button></div></div>`;
   }
-  h+=`<div class="row"><div class="nm"><b>Tefeciden Acil Nakit Al</b><small>Kullanılabilir tavan: ${room} altın (itibar -2)</small></div><div class="bt"><button onclick="tefTake(500)">500 Al</button><button onclick="tefTake(1500)">1500 Al</button><button onclick="tefTake(3000)">3000 Al</button></div></div>`;
-  h+=`<div class="row"><div class="nm"><b>Tefe Ver (Yüksek Faizle Borç Dağıt)</b><small>6 gün vade • +%28–35 getiri • %20 batma riski • -4 itibar (${out.length}/3)</small></div><div class="bt"><button onclick="tefLend(1000)">1000 Ver</button><button onclick="tefLend(2500)">2500 Ver</button></div></div>`;
-  h+=`<div class="row"><div class="nm"><b>🕶️ Gizli Mahzen (Kaçakçı Ağı)</b><small>Kaçak satışta yakalanma riskini %40 düşürür (-5 itibar)</small></div>${S.smugNet?`<span class="px">Aktif ✓</span>`:`<button onclick="buySmugNet()">1000 🪙</button>`}</div>`;
+  h+=`<div class="row"><div class="nm"><b>Tefeciden Acil Nakit Al</b><small>Kullanılabilir tavan: ${room} altın (itibar -2)</small></div><div class="bt"><button data-action="tefTake" data-arg="500">500 Al</button><button data-action="tefTake" data-arg="1500">1500 Al</button><button data-action="tefTake" data-arg="3000">3000 Al</button></div></div>`;
+  h+=`<div class="row"><div class="nm"><b>Tefe Ver (Yüksek Faizle Borç Dağıt)</b><small>6 gün vade • +%28–35 getiri • %20 batma riski • -4 itibar (${out.length}/3)</small></div><div class="bt"><button data-action="tefLend" data-arg="1000">1000 Ver</button><button data-action="tefLend" data-arg="2500">2500 Ver</button></div></div>`;
+  h+=`<div class="row"><div class="nm"><b>🕶️ Gizli Mahzen (Kaçakçı Ağı)</b><small>Kaçak satışta yakalanma riskini %40 düşürür (-5 itibar)</small></div>${S.smugNet?`<span class="px">Aktif ✓</span>`:`<button data-action="buySmugNet">1000 🪙</button>`}</div>`;
   out.forEach((o,i)=>{
-    h+=`<div class="row"><div class="nm"><b>${o.to}</b> (${o.a} → ${o.ret} 🪙)<small>${o.busted?"💸 Borçlu kaçtı!":o.done?"✅ Vade doldu, tahsilata hazır":"⏳ "+(o.due-day())+" gün kaldı"}</small></div>${o.done?`<button onclick="tefCollect(${i})">${o.busted?"Sil":"Tahsil Et"}</button>`:`<span class="px">Bekliyor</span>`}</div>`;
+    h+=`<div class="row"><div class="nm"><b>${escapeHtml(o.to)}</b> (${o.a} → ${o.ret} 🪙)<small>${o.busted?"💸 Borçlu kaçtı!":o.done?"✅ Vade doldu, tahsilata hazır":"⏳ "+(o.due-day())+" gün kaldı"}</small></div>${o.done?`<button data-action="tefCollect" data-arg="${i}">${o.busted?"Sil":"Tahsil Et"}</button>`:`<span class="px">Bekliyor</span>`}</div>`;
   });
   return h;
 }
 
 function vkHtml(){
   S.vk=S.vk||[];const own=S.vk.map(v=>vkE(v.t,v.c)+" "+vkN(v.t,v.c)+" ("+C[v.c].n+")").join(", ")||"henüz yok";
-  return `<h3>Hayır İşleri (Vakıf)</h3><p class="key">Bulunduğun şehre hayır eseri yaptır: o şehirde gümrük eser başına %1 düşer, devletle ilişkin ve itibarın artar, bir sonraki mirasına puan eklenir. Yaptırdıkların: ${own}.</p>`+VK.map((T,t)=>{const done=S.vk.some(v=>v.t===t&&v.c===S.at);return `<div class="row"><div class="nm">${vkE(t,S.at)} <b>${vkN(t,S.at)}</b><small>${T.c} altın • ilişki +${T.d}, itibar +${T.r}, miras +${T.p}</small></div>${done?`<span class="px">Var</span>`:`<button onclick="vkBuild(${t})">Yaptır</button>`}</div>`}).join("");
+  return `<h3>Hayır İşleri (Vakıf)</h3><p class="key">Bulunduğun şehre hayır eseri yaptır: o şehirde gümrük eser başına %1 düşer, devletle ilişkin ve itibarın artar, bir sonraki mirasına puan eklenir. Yaptırdıkların: ${own}.</p>`+VK.map((T,t)=>{const done=S.vk.some(v=>v.t===t&&v.c===S.at);return `<div class="row"><div class="nm">${vkE(t,S.at)} <b>${vkN(t,S.at)}</b><small>${T.c} altın • ilişki +${T.d}, itibar +${T.r}, miras +${T.p}</small></div>${done?`<span class="px">Var</span>`:`<button data-action="vkBuild" data-arg="${t}">Yaptır</button>`}</div>`}).join("");
 }
 
   return {

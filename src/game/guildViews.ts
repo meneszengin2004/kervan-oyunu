@@ -13,18 +13,18 @@ export function createGuildViews(readDeps: () => GuildViewDependencies) {
       <h4><span>${done?"✅":"⚖️"} ${q.t}</span><small class="tabnum">${cur}/${q.goal}</small></h4>
       <div class="qdesc">${q.d}<br><b>Ödül:</b> ${q.rGold} altın · +${q.rRep} itibar · <b>${q.perk}</b></div>
       <div class="pb sm"><i style="width:${pct}%"></i></div>
-      ${done?"":(cur>=q.goal?`<button class="btn gold block" style="margin-top:10px" onclick="claimQuest('${q.id}')">Ödülü Al (+${q.rGold} 🪙)</button>`:"")}
+      ${done?"":(cur>=q.goal?`<button class="btn gold block" style="margin-top:10px" data-action="claimQuest" data-arg="${q.id}">Ödülü Al (+${q.rGold} 🪙)</button>`:"")}
     </div>`;
   });
   h+=`</div>`;
   const w=S.wk;
   if(w){
-    h+=`<h3>Haftalık Lonca Seferi</h3><div class="card ${w.done?"tq-b":"gold-b"}"><h4><span>🚩 ${C[w.c].n} Seferi</span><small>${w.done?`<span class="tag good">Tamamlandı ✓</span>`:`Ödül ${w.r} 🪙`}</small></h4><div class="qdesc">${C[w.c].n} pazarına ${w.n} adet ${G[w.g][1]} ${G[w.g][0]} teslim et. Elinde: <b class="tabnum">${S.inv[w.g]}</b></div>${!w.done&&S.at===w.c&&!S.trip?`<button class="btn pri block" onclick="wkDo()">Seferi Teslim Et</button>`:""}</div>`;
+    h+=`<h3>Haftalık Lonca Seferi</h3><div class="card ${w.done?"tq-b":"gold-b"}"><h4><span>🚩 ${C[w.c].n} Seferi</span><small>${w.done?`<span class="tag good">Tamamlandı ✓</span>`:`Ödül ${w.r} 🪙`}</small></h4><div class="qdesc">${C[w.c].n} pazarına ${w.n} adet ${G[w.g][1]} ${G[w.g][0]} teslim et. Elinde: <b class="tabnum">${S.inv[w.g]}</b></div>${!w.done&&S.at===w.c&&!S.trip?`<button class="btn pri block" data-action="wkDo">Seferi Teslim Et</button>`:""}</div>`;
   }
   const o=S.od;
   if(o){
     h+=`<h3>Günlük Lonca Siparişleri</h3><p class="key">Siparişler ${Math.max(0,5-(day()-o.d))} gün sonra yenilenir.</p><div class="desk-grid">`;
-    h+=o.l.map((x,i)=>`<div class="row"><div class="nm">${G[x.g][1]} <b>${x.n} ${G[x.g][0]}</b><small>Ödül ${x.r} altın · Elinde ${S.inv[x.g]}</small></div>${x.done?`<span class="tag good">Teslim edildi</span>`:`<button class="btn sm pri" onclick="fill(${i})">Teslim et</button>`}</div>`).join("");
+    h+=o.l.map((x,i)=>`<div class="row"><div class="nm">${G[x.g][1]} <b>${x.n} ${G[x.g][0]}</b><small>Ödül ${x.r} altın · Elinde ${S.inv[x.g]}</small></div>${x.done?`<span class="tag good">Teslim edildi</span>`:`<button class="btn sm pri" data-action="fillOrder" data-arg="${i}">Teslim et</button>`}</div>`).join("");
     h+=`</div>`;
   }
   return h;
@@ -35,7 +35,7 @@ export function createGuildViews(readDeps: () => GuildViewDependencies) {
   if(!S.dq||!S.wq)qCheck();
   const dq=S.dq,wq=S.wq;
   if(!dq||!wq)return "";
-  const sec=(t: string,Q: QuestListState,w: number,nt: string)=>`<h3>${t}</h3><p class="key">${nt}</p><div class="desk-grid">`+Q.l.map((q,i)=>{const p=qProg(q),ok=p>=q.n,f=(v: number)=>v.toLocaleString("tr-TR");return `<div class="row ach${q.c?" lock":""}"><div class="nm"><b>${q.x.replace("{n}",f(q.n))}</b><small>${f(p)}/${f(q.n)} · Ödül ${q.r} altın</small></div>${q.c?`<span class="tag good">✓ Alındı</span>`:ok?`<button class="btn sm gold" onclick="qClaim(${w},${i})">Ödülü Al</button>`:`<span class="px tabnum">%${Math.round(p/q.n*100)}</span>`}</div>`}).join("")+`</div>`;
+  const sec=(t: string,Q: QuestListState,w: number,nt: string)=>`<h3>${t}</h3><p class="key">${nt}</p><div class="desk-grid">`+Q.l.map((q,i)=>{const p=qProg(q),ok=p>=q.n,f=(v: number)=>v.toLocaleString("tr-TR");return `<div class="row ach${q.c?" lock":""}"><div class="nm"><b>${q.x.replace("{n}",f(q.n))}</b><small>${f(p)}/${f(q.n)} · Ödül ${q.r} altın</small></div>${q.c?`<span class="tag good">✓ Alındı</span>`:ok?`<button class="btn sm gold" data-action="qClaim" data-arg="${w}" data-arg2="${i}">Ödülü Al</button>`:`<span class="px tabnum">%${Math.round(p/q.n*100)}</span>`}</div>`}).join("")+`</div>`;
   return sec("Günlük Görevler",dq,0,"Her gün yenilenir. Üçünü de bitirirsen +300 altın bonus.")+sec("Haftalık Görevler",wq,1,"Her hafta (Pazartesi) yenilenir. Üçünü de bitirirsen +1500 altın bonus.");
     },
   };
